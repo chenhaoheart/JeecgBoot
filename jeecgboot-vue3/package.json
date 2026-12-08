@@ -1,6 +1,6 @@
 {
   "name": "jeecgboot-vue3",
-  "version": "3.9.5",
+  "version": "3.9.6",
   "author": {
     "name": "北京国炬信息技术有限公司",
     "email": "jeecgos@163.com",
@@ -26,7 +26,7 @@
     "@ant-design/colors": "^7.2.1",
     "@ant-design/icons-vue": "^7.0.1",
     "@iconify/iconify": "^3.1.1",
-    "@jeecg/aiflow": "3.9.5-beta",
+    "@jeecg/aiflow": "3.9.6-beta",
     "@logicflow/core": "^2.2.4",
     "@logicflow/extension": "^2.3.0",
     "@logicflow/vue-node-registry": "^1.2.4",
@@ -121,6 +121,7 @@
     "@vue/vue3-jest": "29.0.0",
     "autoprefixer": "^10.5.2",
     "big.js": "^6.2.2",
+    "clean-css": "^5.3.3",
     "commitizen": "^4.3.2",
     "conventional-changelog-cli": "^4.1.0",
     "cross-env": "^7.0.3",

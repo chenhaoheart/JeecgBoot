@@ -37,8 +37,8 @@ import java.util.Set;
 @ConditionalOnMissingClass("org.jeecg.modules.system.service.impl.SysBaseApiImpl")
 public interface ISysBaseAPI extends CommonAPI {
 
-    /**
-     * 1发送系统消息
+	/**
+	 * 1发送系统消息
      * @param message 使用构造器赋值参数 如果不设置category(消息类型)则默认为2 发送系统消息
      */
     @PostMapping("/sys/api/sendSysAnnouncement")
