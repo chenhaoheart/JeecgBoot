@@ -10,7 +10,7 @@ enum Api {
   stats = '/sh/report/map/stats',
 }
 
-export type MapLayer = 'watershed' | 'section' | 'prevention' | 'hazard';
+export type MapLayer = 'watershed' | 'section' | 'prevention' | 'hazard' | 'river' | 'water' | 'danger' | 'admin' | 'village';
 
 export interface IMapConfig {
   tiandituKey: string;
@@ -60,6 +60,11 @@ export interface IMapStats {
   crossPointCount?: number;
   longPointCount?: number;
   surveyObjectCount?: number;
+  riverCount?: number;
+  waterCount?: number;
+  dangerCount?: number;
+  adminCount?: number;
+  villageCount?: number;
   sectionByType?: Record<string, number>;
   preventionByType?: Record<string, number>;
   hazardByType?: Record<string, number>;
@@ -91,8 +96,9 @@ export const getMapConfig = () => defHttp.get<IMapConfig>({ url: Api.config });
 
 export const getMapFilters = (countyAdcd?: string) => defHttp.get<IMapFilters>({ url: Api.filters, params: { countyAdcd: countyAdcd || undefined } });
 
+// geojson 大图层（河流/水面/危险区等全视野拉取可达数万要素、20MB+），放宽超时到 60s
 export const getMapGeojson = (layer: MapLayer, params?: { wscd?: string; adcd?: string; types?: string; bbox?: string }) =>
-  defHttp.get<IGeoJSON>({ url: Api.geojson, params: { layer, ...params } });
+  defHttp.get<IGeoJSON>({ url: Api.geojson, params: { layer, ...params }, timeout: 60000 });
 
 export const getPreventionList = (params: { pageNo?: number; pageSize?: number; search?: string; wscd?: string; adcd?: string }) =>
   defHttp.get<IPaged>({ url: Api.prevention, params });

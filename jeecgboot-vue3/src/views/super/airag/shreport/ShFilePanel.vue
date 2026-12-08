@@ -15,13 +15,25 @@
         <a-input-search v-model:value="filters.search" placeholder="文件名 / 隐患点编码" style="width: 200px" size="small" allowClear @search="reload" />
       </div>
       <div class="fp-right">
+        <a-input
+          v-model:value="rootPath"
+          style="width: 340px"
+          size="small"
+          allowClear
+          placeholder="照片根目录（服务器路径，可点「浏览」选择）"
+          @press-enter="onScan"
+        />
+        <a-button size="small" @click="openDirBrowser">
+          <FolderOpenOutlined /> 浏览
+        </a-button>
         <a-button size="small" type="primary" :loading="scanning" @click="onScan">
           <ReloadOutlined /> 扫描索引
         </a-button>
       </div>
     </div>
     <div class="fp-tip" v-if="scanResult">
-      最近扫描：共 {{ scanResult.total }} 个文件，新增 {{ scanResult.inserted }}，更新 {{ scanResult.updated }}；
+      最近扫描（{{ scanResult.root }}）：共 {{ scanResult.total }} 个文件，新增 {{ scanResult.inserted }}，更新
+      {{ scanResult.updated }}<template v-if="scanResult.cleared">，清空旧目录索引 {{ scanResult.cleared }} 条</template>；
       文件夹名能匹配库内隐患点的 {{ scanResult.matchedPids ?? 0 }} / {{ scanResult.allPids ?? 0 }} 个编码（覆盖 {{ scanResult.matchedFiles ?? 0 }} 个文件）。
       <span v-if="scanResult.errors?.length" class="fp-err">部分文件登记失败：{{ scanResult.errors[0] }}</span>
     </div>
@@ -115,14 +127,44 @@
         </a-form-item>
       </a-form>
     </a-modal>
+
+    <!-- 服务器目录浏览：像文件管理器一样逐级选择照片根目录 -->
+    <a-modal
+      :open="dirOpen"
+      title="选择照片根目录（服务器磁盘）"
+      width="560px"
+      :confirm-loading="false"
+      ok-text="选这个目录"
+      cancel-text="取消"
+      @ok="confirmDir"
+      @cancel="dirOpen = false"
+    >
+      <div class="dir-bar">
+        <a-button size="small" :disabled="!dirState.parent" @click="openDir(dirState.parent)">
+          <ArrowUpOutlined /> 上一级
+        </a-button>
+        <a-button size="small" @click="openDir('')">磁盘</a-button>
+        <span class="dir-cur" :title="dirState.current">{{ dirState.current || '我的电脑（请选择磁盘）' }}</span>
+      </div>
+      <a-spin :spinning="dirLoading">
+        <div class="dir-list">
+          <div v-if="!dirLoading && !dirState.dirs.length" class="dir-empty">（没有子目录）</div>
+          <div v-for="d in dirState.dirs" :key="d.path" class="dir-item" :title="d.path" @click="openDir(d.path)">
+            <FolderOutlined class="dir-ico" />
+            <span class="dir-name">{{ d.name }}</span>
+          </div>
+        </div>
+      </a-spin>
+      <div class="dir-note">扫描在后端服务器磁盘上进行：选中目录后点「选这个目录」回填，再点「扫描索引」导入其中的照片/视频。</div>
+    </a-modal>
   </div>
 </template>
 
 <script lang="ts" setup>
   import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
   import { message } from 'ant-design-vue';
-  import { CloseOutlined, LeftOutlined, OneToOneOutlined, ReloadOutlined, RightOutlined, ZoomInOutlined, ZoomOutOutlined } from '@ant-design/icons-vue';
-  import { bindFile, filePreviewUrl, getFileFacets, getFileList, scanFiles } from './ShMapDataAdmin.api';
+  import { ArrowUpOutlined, CloseOutlined, FolderOpenOutlined, FolderOutlined, LeftOutlined, OneToOneOutlined, ReloadOutlined, RightOutlined, ZoomInOutlined, ZoomOutOutlined } from '@ant-design/icons-vue';
+  import { bindFile, filePreviewUrl, getDirList, getFileFacets, getFileList, getFileRoot, scanFiles } from './ShMapDataAdmin.api';
 
   defineOptions({ name: 'ShFilePanel' });
 
@@ -133,6 +175,8 @@
   const pageSize = ref(20);
   const scanning = ref(false);
   const scanResult = ref<Recordable | null>(null);
+  /** 扫描的照片根目录：进入页面预填当前生效目录，可改成其他服务器目录再扫描 */
+  const rootPath = ref('');
 
   const facets = ref<{ categories: string[]; wsnms: string[] }>({ categories: [], wsnms: [] });
   const filters = reactive<Recordable>({ category: null, filePosition: null, matched: null, wsnm: null, search: '' });
@@ -205,7 +249,7 @@
   async function onScan() {
     scanning.value = true;
     try {
-      scanResult.value = await scanFiles();
+      scanResult.value = await scanFiles(rootPath.value || undefined);
       message.success('扫描完成');
       await Promise.all([load(), loadFacets()]);
     } catch (e: any) {
@@ -213,6 +257,43 @@
     } finally {
       scanning.value = false;
     }
+  }
+
+  // ---------------------------------------------------------------- 目录浏览（选择照片根目录）
+
+  const dirOpen = ref(false);
+  const dirLoading = ref(false);
+  const dirState = reactive<{ current: string; parent: string | null; dirs: { name: string; path: string }[] }>({
+    current: '',
+    parent: null,
+    dirs: [],
+  });
+
+  function openDirBrowser() {
+    dirOpen.value = true;
+    openDir(rootPath.value || '');
+  }
+
+  /** 进入某级目录；path 为空表示回到磁盘根列表 */
+  async function openDir(path?: string | null) {
+    dirLoading.value = true;
+    try {
+      const res = await getDirList(path || undefined);
+      dirState.current = res?.current || '';
+      dirState.parent = res?.parent ?? null;
+      dirState.dirs = res?.dirs || [];
+    } catch (e: any) {
+      message.error(e?.message || '目录读取失败');
+    } finally {
+      dirLoading.value = false;
+    }
+  }
+
+  function confirmDir() {
+    if (dirState.current) {
+      rootPath.value = dirState.current;
+    }
+    dirOpen.value = false;
   }
 
   // ---------------------------------------------------------------- 预览（上一张/下一张）
@@ -353,6 +434,15 @@
   }
 
   onMounted(async () => {
+    // 预填当前生效的照片根目录，用户可改成其他目录后重新扫描
+    try {
+      const root = await getFileRoot();
+      if (root && !rootPath.value) {
+        rootPath.value = root;
+      }
+    } catch {
+      // 接口异常时不预填
+    }
     await Promise.all([load(), loadFacets()]);
   });
 </script>
@@ -405,6 +495,74 @@
       color: #cf1322;
       font-size: 12px;
     }
+  }
+
+  /* 目录浏览弹窗（a-modal 传送到 body，样式放顶层） */
+  .dir-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+
+    .dir-cur {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 12px;
+      color: #475467;
+    }
+  }
+
+  .dir-list {
+    max-height: 320px;
+    overflow-y: auto;
+    border: 1px solid #f0f0f0;
+    border-radius: 6px;
+    padding: 4px;
+    min-height: 64px;
+
+    .dir-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 10px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 13px;
+      color: #344054;
+      transition: background 0.15s;
+
+      &:hover {
+        background: #f5f7fa;
+        color: #1677ff;
+      }
+
+      .dir-ico {
+        flex: none;
+        color: #f7b500;
+      }
+
+      .dir-name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+    }
+
+    .dir-empty {
+      padding: 14px;
+      text-align: center;
+      color: #98a2b3;
+      font-size: 12px;
+    }
+  }
+
+  .dir-note {
+    margin-top: 10px;
+    font-size: 12px;
+    color: #98a2b3;
   }
 
   /* 全屏预览（Teleport 到 body）：固定满屏，无窗口尺寸计算，切换不抖动 */

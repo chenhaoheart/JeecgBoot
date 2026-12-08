@@ -88,6 +88,17 @@ public class ShReportMapAdminService {
                 "name", "名称", "code", "编码", "stype", "类型(A/B/C)", "lgtd", "经度|N", "lttd", "纬度|N",
                 "width", "宽度(m)", "deep", "深度(m)", "dmform", "占地形态", "zsmj", "占地面积",
                 "rvnm", "河流名称", "rvcd", "河流代码", "comments", "备注", "wsnm", "小流域名称", "wscd", "小流域编码");
+        ds("river", "sh_map_river", "河流线", "geom", null, null,
+                "rvcd", "河流代码", "rvnm", "河流名称", "gb", "国标分类", "rvtype", "河流类型",
+                "rv_level", "河流等级|N", "rvlen", "河流长度|N");
+        ds("water", "sh_map_water", "水面面", "geom", null, null,
+                "wscd", "水面编码", "wsnm", "名称", "wstype", "类型", "wsarea", "面积(m²)|N");
+        ds("danger", "sh_map_danger_zone", "危险区图斑", "geom", null, null,
+                "pid", "危险区编码", "name", "名称", "adcd", "政区代码", "wscd", "小流域编码(多个)");
+        ds("admin", "sh_map_admin_region", "政区点", "geom", null, null,
+                "adcd", "政区代码", "adnm", "名称", "levels", "层级|N", "superior", "上级代码");
+        ds("village", "sh_map_riverside_village", "沿河村落点", "geom", "lgtd", "lttd",
+                "adcd", "政区代码", "adnm", "村落名称", "lgtd", "经度|N", "lttd", "纬度|N", "fhnl", "防洪标准");
     }
 
     @Autowired
@@ -213,7 +224,12 @@ public class ShReportMapAdminService {
             args.add(townAdcd.trim());
         }
         if (wscd != null && !wscd.isBlank() && hasCol(d, "wscd")) {
-            where.append(" AND wscd = ? ");
+            if ("danger".equals(d.key())) {
+                // 危险区表的 wscd 是逗号分隔的多流域编码，用精确成员匹配
+                where.append(" AND ? = ANY(string_to_array(wscd, ',')) ");
+            } else {
+                where.append(" AND wscd = ? ");
+            }
             args.add(wscd.trim());
         }
         if (year != null) {
@@ -341,7 +357,12 @@ public class ShReportMapAdminService {
             "watershed", List.of("Polygon", "MultiPolygon"),
             "section", List.of("LineString", "MultiLineString"),
             "prevention", List.of("Polygon", "MultiPolygon"),
-            "hazard", List.of("Point"));
+            "hazard", List.of("Point"),
+            "river", List.of("LineString", "MultiLineString"),
+            "water", List.of("Polygon", "MultiPolygon"),
+            "danger", List.of("Polygon", "MultiPolygon"),
+            "admin", List.of("Point"),
+            "village", List.of("Point"));
 
     /** 读取一行的空间几何（GeoJSON geometry），geom 为空时 geometry 为 null */
     public Map<String, Object> getGeometry(String ds, long id) {
@@ -419,11 +440,11 @@ public class ShReportMapAdminService {
         }
     }
 
-    /** 各数据集用于外部关联的编码列：流域 wscd / 断面、隐患点 pid / 防治对象 obj_pid */
+    /** 各数据集用于外部关联的编码列：流域 wscd / 断面、隐患点、危险区 pid / 防治对象 obj_pid */
     private String pidColOf(DsConf d) {
         return switch (d.key()) {
             case "watershed" -> "wscd";
-            case "section", "hazard" -> "pid";
+            case "section", "hazard", "danger" -> "pid";
             case "prevention" -> "obj_pid";
             default -> null;
         };

@@ -20,6 +20,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.alibaba.fastjson.JSONObject;
 
+import org.jeecg.common.constant.CommonConstant;
+
 import java.nio.file.Path;
 
 /**
@@ -36,11 +38,41 @@ public class ShFileObjectController {
     @Autowired
     private ShFileObjectService fileService;
 
-    @Operation(summary = "扫描照片根目录并登记文件对象（按相对路径幂等 upsert）")
-    @PostMapping("/scan")
-    public Result<?> scan() {
+    @Operation(summary = "当前生效的照片根目录（最近扫描指定目录，否则为配置默认值）")
+    @GetMapping("/root")
+    public Result<String> root() {
+        // 不能用 Result.OK(字符串)：会命中 OK(String msg) 重载把路径塞进 message，前端读不到 result
+        Result<String> res = new Result<>();
+        res.setSuccess(true);
+        res.setCode(CommonConstant.SC_OK_200);
+        res.setResult(fileService.currentRoot().toString());
+        return res;
+    }
+
+    @Operation(summary = "浏览服务器目录（path 为空返回磁盘根列表；供前端弹窗选择照片根目录）")
+    @GetMapping("/dir")
+    public Result<?> dir(@RequestParam(required = false) String path) {
         try {
-            return Result.OK(fileService.scan());
+            return Result.OK(fileService.listDirs(path));
+        } catch (IllegalArgumentException e) {
+            return Result.error(e.getMessage());
+        } catch (Exception e) {
+            log.error("目录浏览失败 path={}", path, e);
+            return Result.error("目录浏览失败：" + e.getMessage());
+        }
+    }
+
+    @Operation(summary = "扫描照片根目录并登记文件对象（rootPath 可指定服务器目录，不传用上次/配置目录；按相对路径幂等 upsert）")
+    @PostMapping("/scan")
+    public Result<?> scan(@RequestParam(required = false) String rootPath,
+                          @RequestBody(required = false) JSONObject body) {
+        // 前端 POST 把参数放 JSON body；同时兼容 query 参数写法
+        String specified = body == null ? null : body.getString("rootPath");
+        if (specified == null || specified.isBlank()) {
+            specified = rootPath;
+        }
+        try {
+            return Result.OK(fileService.scan(specified));
         } catch (IllegalArgumentException e) {
             return Result.error(e.getMessage());
         } catch (Exception e) {

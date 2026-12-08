@@ -161,10 +161,11 @@
       margin-bottom: 8px;
       cursor: pointer;
       transition: all 0.2s;
+      background: rgba(255, 255, 255, 0.88);
 
       &:hover {
         border-color: #bfdbfe;
-        background: #f8fbff;
+        background: rgba(255, 255, 255, 0.96);
       }
 
       .seq {

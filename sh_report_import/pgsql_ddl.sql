@@ -175,3 +175,68 @@ CREATE TABLE IF NOT EXISTS sh_section_long_point (
 );
 CREATE INDEX IF NOT EXISTS idx_sh_section_long_pid  ON sh_section_long_point (pid, point_no);
 CREATE INDEX IF NOT EXISTS idx_sh_section_long_wscd ON sh_section_long_point (wscd);
+
+-- 10. 河流线（RIVL，~2.7万条）
+CREATE TABLE IF NOT EXISTS sh_map_river (
+  id       bigserial PRIMARY KEY,
+  rvcd     VARCHAR(64),                         -- 河流代码
+  rvnm     VARCHAR(255),                        -- 河流名称
+  gb       VARCHAR(16),                         -- 国标分类
+  rvtype   VARCHAR(8),                          -- 河流类型
+  rv_level INTEGER,                             -- 河流等级(LEVEL)
+  rvlen    NUMERIC,                             -- 河流长度
+  geom     GEOMETRY(MultiLineString, 4326)
+);
+CREATE INDEX IF NOT EXISTS idx_sh_map_river_rvcd ON sh_map_river (rvcd);
+CREATE INDEX IF NOT EXISTS idx_sh_map_river_level ON sh_map_river (rv_level);
+CREATE INDEX IF NOT EXISTS idx_sh_map_river_geom ON sh_map_river USING GIST (geom);
+
+-- 11. 水面面（WATA，~2.7万个）
+CREATE TABLE IF NOT EXISTS sh_map_water (
+  id       bigserial PRIMARY KEY,
+  wscd     VARCHAR(32),                         -- 水面编码
+  wsnm     VARCHAR(255),                        -- 名称
+  wstype   VARCHAR(8),                          -- 类型
+  wsarea   NUMERIC,                             -- 面积(m²)
+  geom     GEOMETRY(MultiPolygon, 4326)
+);
+CREATE INDEX IF NOT EXISTS idx_sh_map_water_wscd ON sh_map_water (wscd);
+CREATE INDEX IF NOT EXISTS idx_sh_map_water_geom ON sh_map_water USING GIST (geom);
+
+-- 12. 危险区图斑（DANAD，~2.2万个）
+CREATE TABLE IF NOT EXISTS sh_map_danger_zone (
+  id       bigserial PRIMARY KEY,
+  pid      VARCHAR(64),                         -- 危险区编码
+  name     VARCHAR(255),                        -- 名称
+  adcd     VARCHAR(20),                         -- 行政区划代码(村级)
+  wscd     VARCHAR(255),                        -- 小流域编码(逗号分隔多个)
+  geom     GEOMETRY(MultiPolygon, 4326)
+);
+CREATE INDEX IF NOT EXISTS idx_sh_map_danger_pid ON sh_map_danger_zone (pid);
+CREATE INDEX IF NOT EXISTS idx_sh_map_danger_adcd ON sh_map_danger_zone (adcd);
+CREATE INDEX IF NOT EXISTS idx_sh_map_danger_geom ON sh_map_danger_zone USING GIST (geom);
+
+-- 13. 政区点（TabZQ_GS，~8.5万个，LEVELS 1省/2市/3县/4乡/5村/6组）
+CREATE TABLE IF NOT EXISTS sh_map_admin_region (
+  id       bigserial PRIMARY KEY,
+  adcd     VARCHAR(20),                         -- 行政区划代码
+  adnm     VARCHAR(255),                        -- 名称
+  levels   INTEGER,                             -- 层级
+  superior VARCHAR(20),                         -- 上级代码
+  geom     GEOMETRY(Point, 4326)
+);
+CREATE INDEX IF NOT EXISTS idx_sh_map_admin_adcd ON sh_map_admin_region (adcd);
+CREATE INDEX IF NOT EXISTS idx_sh_map_admin_levels ON sh_map_admin_region (levels);
+CREATE INDEX IF NOT EXISTS idx_sh_map_admin_geom ON sh_map_admin_region USING GIST (geom);
+
+-- 14. 沿河村落点（~7千个）
+CREATE TABLE IF NOT EXISTS sh_map_riverside_village (
+  id       bigserial PRIMARY KEY,
+  adcd     VARCHAR(20),                         -- 行政区划代码
+  adnm     VARCHAR(255),                        -- 村落名称
+  lgtd     NUMERIC, lttd NUMERIC,
+  fhnl     VARCHAR(16),                         -- 防洪标准(年一遇)
+  geom     GEOMETRY(Point, 4326)
+);
+CREATE INDEX IF NOT EXISTS idx_sh_map_village_adcd ON sh_map_riverside_village (adcd);
+CREATE INDEX IF NOT EXISTS idx_sh_map_village_geom ON sh_map_riverside_village USING GIST (geom);

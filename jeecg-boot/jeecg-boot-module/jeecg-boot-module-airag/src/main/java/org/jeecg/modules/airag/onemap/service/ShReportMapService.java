@@ -118,8 +118,24 @@ public class ShReportMapService {
             case "hazards":
             case "hazard_elements":
                 return hazardGeojson(wscd, adcd, typeSet);
+            case "river":
+            case "rivers":
+                return riverGeojson(typeSet, box);
+            case "water":
+            case "waters":
+                return waterGeojson(typeSet, box);
+            case "danger":
+            case "danger_zones":
+                return dangerGeojson(wscd, box);
+            case "admin":
+            case "admin_regions":
+                return adminGeojson(adcd, typeSet, box);
+            case "village":
+            case "villages":
+                return villageGeojson(adcd, typeSet, box);
             default:
-                throw new IllegalArgumentException("layer 仅允许 watershed / section / prevention / hazard");
+                throw new IllegalArgumentException(
+                        "layer 仅允许 watershed / section / prevention / hazard / river / water / danger / admin / village");
         }
     }
 
@@ -265,6 +281,167 @@ public class ShReportMapService {
             props.put("lgtd", r.get("lng"));
             props.put("lttd", r.get("lat"));
             props.put("layer", "hazard");
+            features.add(geometryFeature(props, str(r.get("geo"))));
+        }
+        return ShReportMapGeometry.featureCollection(features);
+    }
+
+    /** 按视野跨度动态决定简化容差：视野越大（zoom 越小）简化越狠，控制响应体积与渲染开销 */
+    private double simplifyTolerance(double[] box) {
+        double span = box == null ? 120 : Math.max(box[2] - box[0], box[3] - box[1]);
+        if (span > 30) {
+            return 0.02;
+        }
+        if (span > 10) {
+            return 0.004;
+        }
+        if (span > 3) {
+            return 0.0008;
+        }
+        return 0.0002;
+    }
+
+    /** 河流线（RIVL）。量大（2.7万），按视口 bbox 拉取 + 按视野动态简化；types 传河流等级。 */
+    private Map<String, Object> riverGeojson(Set<String> types, double[] box) {
+        StringBuilder sql = new StringBuilder(
+                "SELECT r.id, r.rvcd, r.rvnm, r.gb, r.rvtype, r.rv_level, r.rvlen, "
+                        + "ST_AsGeoJSON(ST_SimplifyPreserveTopology(r.geom, " + simplifyTolerance(box) + ")) AS geo "
+                        + "FROM sh_map_river r WHERE r.geom IS NOT NULL AND ST_Intersects(r.geom, " + CHINA_ENVELOPE + ") ");
+        List<Object> args = new ArrayList<>();
+        appendTypeFilter(sql, args, "r.rv_level::text", types);
+        appendBboxFilter(sql, args, "r.geom", box);
+        sql.append("LIMIT 8000 ");
+        List<Map<String, Object>> features = new ArrayList<>();
+        for (Map<String, Object> r : query(sql.toString(), args.toArray())) {
+            Map<String, Object> props = new LinkedHashMap<>();
+            props.put("id", String.valueOf(r.get("id")));
+            props.put("rvcd", r.get("rvcd"));
+            props.put("name", r.get("rvnm"));
+            props.put("rvnm", r.get("rvnm"));
+            props.put("gb", r.get("gb"));
+            props.put("rv_level", r.get("rv_level"));
+            props.put("rvlen", r.get("rvlen"));
+            props.put("layer", "river");
+            features.add(geometryFeature(props, str(r.get("geo"))));
+        }
+        return ShReportMapGeometry.featureCollection(features);
+    }
+
+    /** 水面面（WATA）。wscd 为水面编码（非小流域编码，与小流域无关联），仅按视口 bbox 拉取。 */
+    private Map<String, Object> waterGeojson(Set<String> types, double[] box) {
+        StringBuilder sql = new StringBuilder(
+                "SELECT w2.id, w2.wscd, w2.wsnm, w2.wstype, w2.wsarea, "
+                        + "ST_AsGeoJSON(ST_SimplifyPreserveTopology(w2.geom, " + simplifyTolerance(box) + ")) AS geo "
+                        + "FROM sh_map_water w2 WHERE w2.geom IS NOT NULL AND ST_Intersects(w2.geom, " + CHINA_ENVELOPE + ") ");
+        List<Object> args = new ArrayList<>();
+        appendTypeFilter(sql, args, "w2.wstype", types);
+        appendBboxFilter(sql, args, "w2.geom", box);
+        sql.append("LIMIT 8000 ");
+        List<Map<String, Object>> features = new ArrayList<>();
+        for (Map<String, Object> r : query(sql.toString(), args.toArray())) {
+            Map<String, Object> props = new LinkedHashMap<>();
+            props.put("id", String.valueOf(r.get("id")));
+            props.put("wscd", r.get("wscd"));
+            props.put("name", r.get("wsnm"));
+            props.put("wsnm", r.get("wsnm"));
+            props.put("wstype", r.get("wstype"));
+            props.put("wsarea", r.get("wsarea"));
+            props.put("layer", "water");
+            features.add(geometryFeature(props, str(r.get("geo"))));
+        }
+        return ShReportMapGeometry.featureCollection(features);
+    }
+
+    /** 危险区图斑（DANAD）。wscd 列为逗号分隔的多流域编码，用 string_to_array 精确匹配。 */
+    private Map<String, Object> dangerGeojson(String wscd, double[] box) {
+        StringBuilder sql = new StringBuilder(
+                "SELECT d.id, d.pid, d.name, d.adcd, d.wscd, "
+                        + "ST_AsGeoJSON(ST_SimplifyPreserveTopology(d.geom, " + simplifyTolerance(box) + ")) AS geo "
+                        + "FROM sh_map_danger_zone d "
+                        + "WHERE d.geom IS NOT NULL AND ST_Intersects(d.geom, " + CHINA_ENVELOPE + ") ");
+        List<Object> args = new ArrayList<>();
+        if (wscd != null && !wscd.isBlank()) {
+            sql.append("AND ? = ANY(string_to_array(d.wscd, ',')) ");
+            args.add(wscd.trim());
+        }
+        appendBboxFilter(sql, args, "d.geom", box);
+        sql.append("LIMIT 8000 ");
+        List<Map<String, Object>> features = new ArrayList<>();
+        for (Map<String, Object> r : query(sql.toString(), args.toArray())) {
+            Map<String, Object> props = new LinkedHashMap<>();
+            props.put("id", String.valueOf(r.get("id")));
+            props.put("pid", r.get("pid"));
+            props.put("name", r.get("name"));
+            props.put("adcd", r.get("adcd"));
+            props.put("wscd", r.get("wscd"));
+            props.put("layer", "danger");
+            features.add(geometryFeature(props, str(r.get("geo"))));
+        }
+        return ShReportMapGeometry.featureCollection(features);
+    }
+
+    /** 政区点（TabZQ_GS）。默认（未传 types）只出县级(3)/乡级(4)点，村级以上通过 types 按层级取。 */
+    private Map<String, Object> adminGeojson(String adcd, Set<String> types, double[] box) {
+        StringBuilder sql = new StringBuilder(
+                "SELECT a.id, a.adcd, a.adnm, a.levels, a.superior, "
+                        + "ST_X(a.geom) AS lng, ST_Y(a.geom) AS lat, ST_AsGeoJSON(a.geom) AS geo "
+                        + "FROM sh_map_admin_region a "
+                        + "WHERE a.geom IS NOT NULL AND ST_X(a.geom) BETWEEN 70 AND 140 AND ST_Y(a.geom) BETWEEN 10 AND 60 ");
+        List<Object> args = new ArrayList<>();
+        if (types.isEmpty()) {
+            sql.append("AND a.levels <= 4 ");
+        } else {
+            appendTypeFilter(sql, args, "a.levels::text", types);
+        }
+        if (adcd != null && !adcd.isBlank()) {
+            sql.append("AND a.adcd LIKE ? ");
+            args.add(adcd.trim() + "%");
+        }
+        appendBboxFilter(sql, args, "a.geom", box);
+        sql.append("LIMIT 8000 ");
+        List<Map<String, Object>> features = new ArrayList<>();
+        for (Map<String, Object> r : query(sql.toString(), args.toArray())) {
+            Map<String, Object> props = new LinkedHashMap<>();
+            props.put("id", String.valueOf(r.get("id")));
+            props.put("adcd", r.get("adcd"));
+            props.put("name", r.get("adnm"));
+            props.put("adnm", r.get("adnm"));
+            props.put("levels", r.get("levels"));
+            props.put("superior", r.get("superior"));
+            props.put("lgtd", r.get("lng"));
+            props.put("lttd", r.get("lat"));
+            props.put("layer", "admin");
+            features.add(geometryFeature(props, str(r.get("geo"))));
+        }
+        return ShReportMapGeometry.featureCollection(features);
+    }
+
+    /** 沿河村落点。按县/乡政区编码前缀过滤 + 视口 bbox。 */
+    private Map<String, Object> villageGeojson(String adcd, Set<String> types, double[] box) {
+        StringBuilder sql = new StringBuilder(
+                "SELECT v.id, v.adcd, v.adnm, v.lgtd, v.lttd, v.fhnl, "
+                        + "ST_X(v.geom) AS lng, ST_Y(v.geom) AS lat, ST_AsGeoJSON(v.geom) AS geo "
+                        + "FROM sh_map_riverside_village v "
+                        + "WHERE v.geom IS NOT NULL AND ST_X(v.geom) BETWEEN 70 AND 140 AND ST_Y(v.geom) BETWEEN 10 AND 60 ");
+        List<Object> args = new ArrayList<>();
+        if (adcd != null && !adcd.isBlank()) {
+            sql.append("AND v.adcd LIKE ? ");
+            args.add(adcd.trim() + "%");
+        }
+        appendTypeFilter(sql, args, "v.fhnl", types);
+        appendBboxFilter(sql, args, "v.geom", box);
+        sql.append("LIMIT 8000 ");
+        List<Map<String, Object>> features = new ArrayList<>();
+        for (Map<String, Object> r : query(sql.toString(), args.toArray())) {
+            Map<String, Object> props = new LinkedHashMap<>();
+            props.put("id", String.valueOf(r.get("id")));
+            props.put("adcd", r.get("adcd"));
+            props.put("name", r.get("adnm"));
+            props.put("adnm", r.get("adnm"));
+            props.put("fhnl", r.get("fhnl"));
+            props.put("lgtd", r.get("lng"));
+            props.put("lttd", r.get("lat"));
+            props.put("layer", "village");
             features.add(geometryFeature(props, str(r.get("geo"))));
         }
         return ShReportMapGeometry.featureCollection(features);
@@ -517,6 +694,11 @@ public class ShReportMapService {
         out.put("crossPointCount", queryInt("SELECT COUNT(*) FROM sh_section_cross_point"));
         out.put("longPointCount", queryInt("SELECT COUNT(*) FROM sh_section_long_point"));
         out.put("surveyObjectCount", queryInt("SELECT COUNT(*) FROM sh_survey_object"));
+        out.put("riverCount", queryInt("SELECT COUNT(*) FROM sh_map_river WHERE geom IS NOT NULL"));
+        out.put("waterCount", queryInt("SELECT COUNT(*) FROM sh_map_water WHERE geom IS NOT NULL"));
+        out.put("dangerCount", queryInt("SELECT COUNT(*) FROM sh_map_danger_zone WHERE geom IS NOT NULL"));
+        out.put("adminCount", queryInt("SELECT COUNT(*) FROM sh_map_admin_region WHERE geom IS NOT NULL"));
+        out.put("villageCount", queryInt("SELECT COUNT(*) FROM sh_map_riverside_village WHERE geom IS NOT NULL"));
 
         Map<String, Integer> sectionByType = new LinkedHashMap<>();
         for (Map<String, Object> r : query("SELECT sec_type, COUNT(*) AS n FROM sh_map_section GROUP BY sec_type")) {

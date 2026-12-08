@@ -167,8 +167,13 @@
       display: flex;
       align-items: center;
       gap: 6px;
-      padding: 0 0 8px;
+      padding: 0 10px 8px;
       flex: 0 0 auto;
+
+      :deep(.ant-input-affix-wrapper),
+      :deep(.ant-input) {
+        background: rgba(255, 255, 255, 0.85);
+      }
     }
 
     .pane {
@@ -207,7 +212,7 @@
       flex: 1;
       min-height: 0;
       overflow: auto;
-      padding: 8px;
+      padding: 0 10px 8px;
       display: flex;
       flex-direction: column;
       gap: 6px;
@@ -220,9 +225,9 @@
       gap: 2px;
       width: 100%;
       padding: 7px 8px;
-      border: 1px solid #e2e8f0;
+      border: 1px solid rgba(226, 232, 240, 0.8);
       border-radius: 8px;
-      background: #fff;
+      background: rgba(255, 255, 255, 0.85);
       cursor: pointer;
       text-align: left;
 
@@ -232,7 +237,7 @@
 
       &.on {
         border-color: #2563eb;
-        background: #eff6ff;
+        background: rgba(219, 234, 254, 0.92);
       }
 
       .nm {

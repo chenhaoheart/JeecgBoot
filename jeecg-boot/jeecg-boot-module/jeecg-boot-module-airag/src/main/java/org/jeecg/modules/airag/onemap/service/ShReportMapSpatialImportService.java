@@ -52,14 +52,25 @@ public class ShReportMapSpatialImportService {
                     Map.entry("山洪沟道条数", "gully_count"), Map.entry("涉及水库", "reservoirs")),
             "section", Map.of("types", "sec_type", "name", "sec_name", "wswscd", "wscd"),
             "prevention", Map.of("pid", "obj_pid", "name", "obj_name", "types", "obj_type", "wswscd", "wscd"),
-            "hazard", Map.of("types", "hz_type", "wswscd", "wscd"));
+            "hazard", Map.of("types", "hz_type", "wswscd", "wscd"),
+            "river", Map.of("rvcd", "rvcd", "rvnm", "rvnm", "gb", "gb", "rvtype", "rvtype",
+                    "level", "rv_level", "rvlen", "rvlen"),
+            "water", Map.of("wscd", "wscd", "wsnm", "wsnm", "wstype", "wstype", "wsarea", "wsarea"),
+            "danger", Map.of("pid", "pid", "name", "name", "adcd", "adcd", "wscd", "wscd"),
+            "admin", Map.of("adcd", "adcd", "adnm", "adnm", "levels", "levels", "superior", "superior"),
+            "village", Map.of("adcd", "adcd", "adnm", "adnm", "lgtd", "lgtd", "lttd", "lttd", "fhnl", "fhnl"));
 
     /** 各数据集允许写入的 GeoJSON 几何类型（同 ShReportMapAdminService.GEOM_TYPES） */
     private static final Map<String, List<String>> GEOM_TYPES = Map.of(
             "watershed", List.of("Polygon", "MultiPolygon"),
             "section", List.of("LineString", "MultiLineString"),
             "prevention", List.of("Polygon", "MultiPolygon"),
-            "hazard", List.of("Point"));
+            "hazard", List.of("Point"),
+            "river", List.of("LineString", "MultiLineString"),
+            "water", List.of("Polygon", "MultiPolygon"),
+            "danger", List.of("Polygon", "MultiPolygon"),
+            "admin", List.of("Point"),
+            "village", List.of("Point"));
 
     /** 类型同义归并（同 import_shmap.py TYPE_SYNONYMS） */
     private static final Map<String, String> TYPE_SYNONYMS = Map.of(

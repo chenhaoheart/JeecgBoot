@@ -2,6 +2,7 @@ package org.jeecg.modules.airag.shreport.util;
 
 import org.apache.poi.util.Units;
 import org.apache.poi.xwpf.usermodel.*;
+import org.apache.xmlbeans.XmlCursor;
 import org.jeecg.common.util.oConvertUtils;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTBody;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTPPr;
@@ -26,6 +27,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import javax.xml.namespace.QName;
 
 /**
  * 山洪报告 Word 构建：Markdown 标题/列表/加粗/表格按公文风格渲染为 docx。
@@ -132,6 +134,10 @@ public final class ReportWordBuilder {
         }
         // 文末节承载表格之后的所有内容，固定回竖版（横版节只能到表格为止）
         applyBodyPortrait(doc);
+        // Word 要求 wp:docPr id 全文档唯一且非 0：POI 的 drawingIdManager 从 0 起算
+        // （XWPFDocument new IdentifierManager(0L, ...)），首张照片 id=0 会被 Word 判为
+        // 「文件已损坏」，写盘前统一重排为 1..N（pic:cNvPr id=0 是规范允许的，不用动）
+        renumberDrawingIds(doc);
 
         File dir = new File(oConvertUtils.isEmpty(uploadPath) ? "./upFiles" : uploadPath);
         if (!dir.exists()) {
@@ -250,6 +256,27 @@ public final class ReportWordBuilder {
         CTBody body = doc.getDocument().getBody();
         CTSectPr sect = body.isSetSectPr() ? body.getSectPr() : body.addNewSectPr();
         applyOrientation(sect, false);
+    }
+
+    /** 遍历正文里所有 wp:docPr，把 id 重排为 1..N（顺带刷新 name 保持一致） */
+    private static void renumberDrawingIds(XWPFDocument doc) {
+        QName docPr = new QName("http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing", "docPr");
+        QName id = new QName("id");
+        QName name = new QName("name");
+        int next = 1;
+        XmlCursor cur = doc.getDocument().newCursor();
+        try {
+            cur.toStartDoc();
+            while (cur.toNextToken() != XmlCursor.TokenType.NONE) {
+                if (cur.currentTokenType().isStart() && docPr.equals(cur.getName())) {
+                    cur.setAttributeText(id, String.valueOf(next));
+                    cur.setAttributeText(name, "Drawing " + next);
+                    next++;
+                }
+            }
+        } finally {
+            cur.dispose();
+        }
     }
 
     private static void applyOrientation(CTSectPr sect, boolean landscape) {

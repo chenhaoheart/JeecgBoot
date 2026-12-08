@@ -143,8 +143,12 @@
     multiPart.value = false;
     coords.value = [];
     if (!geometry) {
-      // 无几何时按数据集类型从零绘制：隐患点/断面线/面图层
-      kind.value = props.dsKey === 'hazard' ? 'point' : props.dsKey === 'section' ? 'line' : 'poly';
+      // 无几何时按数据集类型从零绘制：点图层(隐患/政区/村落)/线图层(断面/河流)/面图层
+      kind.value = ['hazard', 'admin', 'village'].includes(props.dsKey)
+        ? 'point'
+        : ['section', 'river'].includes(props.dsKey)
+          ? 'line'
+          : 'poly';
       rebuild();
       return;
     }

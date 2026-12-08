@@ -8,20 +8,46 @@
       </button>
     </div>
     <div v-show="!collapsed" class="lc-body" :style="{ height: bodyHeight + 'px' }">
-      <label v-for="ly in layers" :key="ly.key" class="lc-row">
-        <a-checkbox :checked="visible[ly.key]" @change="(e: any) => emit('toggle', ly.key, e.target.checked)" />
-        <span class="dot" :style="{ background: ly.color }"></span>
-        <span>{{ ly.label }}</span>
-        <span class="n">{{ ly.count }}</span>
-      </label>
+      <div v-for="g in groups" :key="g.title" class="lc-group">
+        <div class="lc-row group">
+          <a-checkbox
+            :checked="g.checked"
+            :indeterminate="g.indeterminate"
+            @change="(e: any) => emit('toggleGroup', g.keys, e.target.checked)"
+          />
+          <span class="g-title" @click="toggleGroupCollapse(g.title)">{{ g.title }}</span>
+          <span class="n">{{ g.onCount }}/{{ g.keys.length }}</span>
+          <span class="chev" :class="{ open: !collapsedGroups[g.title] }" @click="toggleGroupCollapse(g.title)">
+            <DownOutlined />
+          </span>
+        </div>
+        <template v-if="!collapsedGroups[g.title]">
+          <label v-for="ly in g.items" :key="ly.key" class="lc-row member">
+            <a-checkbox :checked="visible[ly.key]" @change="(e: any) => emit('toggle', ly.key, e.target.checked)" />
+            <span class="dot" :style="{ background: ly.color }"></span>
+            <span>{{ ly.label }}</span>
+            <span class="n">{{ ly.count }}</span>
+          </label>
+        </template>
+      </div>
 
-      <div v-if="legendItems.length" class="lc-title sub">图例筛选</div>
-      <label v-for="it in legendItems" :key="it.layer + it.value" class="lc-row legend">
-        <a-checkbox :checked="isOn(it.layer, it.value)" @change="() => emit('toggleType', it.layer, it.value)" />
-        <span class="dot" :style="{ background: it.color }"></span>
-        <span>{{ it.value }}</span>
-        <span class="n">{{ it.count }}</span>
-      </label>
+      <div v-if="legendGroups.length" class="lc-title sub">图例筛选</div>
+      <div v-for="lg in legendGroups" :key="lg.title" class="lc-legend-group">
+        <div class="lc-legend-title" @click="toggleLegendCollapse(lg.title)">
+          <span>{{ lg.title }}</span>
+          <span class="chev" :class="{ open: !collapsedLegend[lg.title] }">
+            <DownOutlined />
+          </span>
+        </div>
+        <template v-if="!collapsedLegend[lg.title]">
+          <label v-for="it in lg.items" :key="it.layer + it.value" class="lc-row legend">
+            <a-checkbox :checked="isOn(it.layer, it.value)" @change="() => emit('toggleType', it.layer, it.value)" />
+            <span class="dot" :style="{ background: it.color }"></span>
+            <span>{{ it.value }}</span>
+            <span class="n">{{ it.count }}</span>
+          </label>
+        </template>
+      </div>
     </div>
     <div v-if="!collapsed" class="lc-resize" title="拖动调整高度" @mousedown="onResizeStart"></div>
   </div>
@@ -35,7 +61,17 @@
   defineOptions({ name: 'ShOneMapLayerControl' });
 
   const props = defineProps<{
-    visible: { watershed: boolean; section: boolean; prevention: boolean; hazard: boolean };
+    visible: {
+      watershed: boolean;
+      section: boolean;
+      prevention: boolean;
+      hazard: boolean;
+      river: boolean;
+      water: boolean;
+      danger: boolean;
+      admin: boolean;
+      village: boolean;
+    };
     sectionTypes: Record<string, number>;
     preventionTypes: Record<string, number>;
     hazardTypes: Record<string, number>;
@@ -44,42 +80,101 @@
     sectionCount: number;
     preventionCount: number;
     hazardCount: number;
+    riverCount?: number;
+    waterCount?: number;
+    dangerCount?: number;
+    adminCount?: number;
+    villageCount?: number;
   }>();
 
   const emit = defineEmits<{
-    (e: 'toggle', key: 'watershed' | 'section' | 'prevention' | 'hazard', on: boolean): void;
+    (e: 'toggle', key: string, on: boolean): void;
+    (e: 'toggleGroup', keys: string[], on: boolean): void;
     (e: 'toggleType', layer: 'section' | 'prevention' | 'hazard', value: string): void;
   }>();
 
   const collapsed = ref(false);
   const bodyHeight = ref(220);
 
+  /** 分组折叠状态（点击组标题/箭头收起展开，勾选框独立控制显隐） */
+  const collapsedGroups = ref<Record<string, boolean>>({});
+  const collapsedLegend = ref<Record<string, boolean>>({});
+  function toggleGroupCollapse(title: string) {
+    collapsedGroups.value[title] = !collapsedGroups.value[title];
+  }
+  function toggleLegendCollapse(title: string) {
+    collapsedLegend.value[title] = !collapsedLegend.value[title];
+  }
+
   const layers = computed(() => [
     { key: 'watershed' as const, label: '小流域', color: '#2563eb', count: props.watershedCount },
     { key: 'section' as const, label: '断面平面位置', color: '#e11d48', count: props.sectionCount },
     { key: 'prevention' as const, label: '防治对象', color: '#10b981', count: props.preventionCount },
     { key: 'hazard' as const, label: '隐患要素', color: '#ef4444', count: props.hazardCount },
+    { key: 'river' as const, label: '河流线', color: '#1d7bd0', count: props.riverCount || 0 },
+    { key: 'water' as const, label: '水面', color: '#7cc3ea', count: props.waterCount || 0 },
+    { key: 'danger' as const, label: '危险区', color: '#f97316', count: props.dangerCount || 0 },
+    { key: 'admin' as const, label: '政区点', color: '#94a3b8', count: props.adminCount || 0 },
+    { key: 'village' as const, label: '沿河村落', color: '#0d9488', count: props.villageCount || 0 },
   ]);
 
-  const legendItems = computed(() => {
-    const items: { layer: 'section' | 'prevention' | 'hazard'; value: string; color: string; count: number }[] = [];
-    if (props.visible.section) {
-      for (const [value, count] of Object.entries(props.sectionTypes || {})) {
-        items.push({ layer: 'section', value, color: typeColor('section', value, SECTION_TYPE_COLORS['横断面']), count });
-      }
-    }
-    if (props.visible.prevention) {
-      for (const [value, count] of Object.entries(props.preventionTypes || {})) {
-        items.push({ layer: 'prevention', value, color: typeColor('prevention', value, PREVENTION_TYPE_COLORS['其他']), count });
-      }
-    }
-    if (props.visible.hazard) {
-      for (const [value, count] of Object.entries(props.hazardTypes || {})) {
-        items.push({ layer: 'hazard', value, color: typeColor('hazard', value, HAZARD_TYPE_COLORS['跨沟道路']), count });
-      }
-    }
-    return items;
+  /** 图层大类分组：大类勾选框一键控制组内显隐 */
+  const GROUP_DEFS: { title: string; keys: string[] }[] = [
+    { title: '流域业务', keys: ['watershed', 'section', 'prevention', 'hazard'] },
+    { title: '河流水系', keys: ['river', 'water'] },
+    { title: '危险区', keys: ['danger'] },
+    { title: '政区村落', keys: ['admin', 'village'] },
+  ];
+
+  const groups = computed(() => {
+    const byKey = new Map(layers.value.map((l) => [l.key, l]));
+    return GROUP_DEFS.map((g) => {
+      const items = g.keys.map((k) => byKey.get(k)!).filter(Boolean);
+      const onCount = g.keys.filter((k) => props.visible[k as keyof typeof props.visible]).length;
+      return {
+        title: g.title,
+        keys: g.keys,
+        items,
+        onCount,
+        checked: onCount === g.keys.length,
+        indeterminate: onCount > 0 && onCount < g.keys.length,
+      };
+    });
   });
+
+  /** 图例筛选按图层分组：断面 / 防治对象 / 隐患要素（图层隐藏时整组不显示） */
+  const legendGroups = computed(() => {
+    const build = (
+      title: string,
+      layer: 'section' | 'prevention' | 'hazard',
+      types: Record<string, number>,
+      fallback: string
+    ) => {
+      if (!props.visible[layer]) {
+        return null;
+      }
+      const entries = Object.entries(types || {});
+      if (!entries.length) {
+        return null;
+      }
+      return {
+        title,
+        items: entries.map(([value, count]) => ({
+          layer,
+          value,
+          color: typeColor(layer, value, fallback),
+          count,
+        })),
+      };
+    };
+    return [
+      build('断面', 'section', props.sectionTypes, SECTION_TYPE_COLORS['横断面']),
+      build('防治对象', 'prevention', props.preventionTypes, PREVENTION_TYPE_COLORS['其他']),
+      build('隐患要素', 'hazard', props.hazardTypes, HAZARD_TYPE_COLORS['跨沟道路']),
+    ].filter(Boolean) as { title: string; items: { layer: 'section' | 'prevention' | 'hazard'; value: string; color: string; count: number }[] }[];
+  });
+
+  const legendItems = computed(() => legendGroups.value.flatMap((g) => g.items));
 
   function isOn(layer: string, value: string) {
     const cur = props.categoryFilters[layer];
@@ -159,6 +254,85 @@
       color: #64748b;
     }
 
+    .lc-legend-group {
+      margin-bottom: 6px;
+
+      .lc-legend-title {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-weight: 600;
+        color: #0f172a;
+        margin: 6px 0 3px;
+        cursor: pointer;
+        user-select: none;
+
+        span:first-child {
+          flex: 1 1 auto;
+        }
+
+        &:hover {
+          color: #2563eb;
+        }
+
+        .chev {
+          color: #94a3b8;
+          transition: transform 0.2s;
+          line-height: 1;
+
+          &.open {
+            transform: rotate(180deg);
+          }
+        }
+      }
+
+      .lc-row.legend {
+        padding-left: 8px;
+        margin-bottom: 4px;
+      }
+    }
+
+    .lc-group {
+      margin-bottom: 6px;
+
+      .lc-row.group {
+        font-weight: 600;
+        color: #0f172a;
+        margin-bottom: 3px;
+
+        .g-title {
+          flex: 1 1 auto;
+          cursor: pointer;
+          user-select: none;
+
+          &:hover {
+            color: #2563eb;
+          }
+        }
+
+        .n {
+          color: #64748b;
+          font-weight: 400;
+        }
+
+        .chev {
+          flex: 0 0 auto;
+          color: #94a3b8;
+          cursor: pointer;
+          transition: transform 0.2s;
+          line-height: 1;
+
+          &.open {
+            transform: rotate(180deg);
+          }
+        }
+      }
+
+      .lc-row.member {
+        padding-left: 22px;
+      }
+    }
+
     .lc-row {
       display: flex;
       align-items: center;
@@ -175,7 +349,7 @@
 
       .n {
         margin-left: auto;
-        color: #94a3b8;
+        color: #64748b;
       }
     }
 

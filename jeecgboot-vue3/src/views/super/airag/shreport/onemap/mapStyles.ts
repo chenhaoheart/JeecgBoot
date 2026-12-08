@@ -63,6 +63,39 @@ export const WATERSHED_SELECTED_STYLE = {
   fillOpacity: 0.22,
 };
 
+/** 扩展图层样式：河流线 / 水面面 / 危险区图斑 / 沿河村落点 */
+export const RIVER_STYLE = {
+  color: '#1d7bd0',
+  weight: 1.5,
+  fillOpacity: undefined as number | undefined,
+};
+
+export const WATER_STYLE = {
+  color: '#3a9ad9',
+  weight: 1,
+  fillColor: '#7cc3ea',
+  fillOpacity: 0.3,
+};
+
+export const DANGER_STYLE = {
+  color: '#ea580c',
+  weight: 1.5,
+  fillColor: '#f97316',
+  fillOpacity: 0.3,
+};
+
+export const VILLAGE_COLOR = '#0d9488';
+
+/** 政区层级标签（TabZQ_GS.LEVELS） */
+export const ADMIN_LEVEL_LABELS: Record<string, string> = {
+  '1': '省级',
+  '2': '市级',
+  '3': '县级',
+  '4': '乡级',
+  '5': '村级',
+  '6': '组级',
+};
+
 /** 防治对象面样式（按类型描边 + 淡填充） */
 export function preventionStyle(type: string) {
   return {

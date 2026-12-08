@@ -9,6 +9,8 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
+import java.nio.file.DirectoryStream;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -16,6 +18,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -30,8 +33,9 @@ import java.util.regex.Pattern;
  * （根目录/流域/县/电子数据/照片/类别/河流代码/隐患点编码/文件）登记到
  * sh_file_object 表，并提供分页筛选、按隐患点取文件、手动绑定与安全预览。
  * <p>
- * 库表只存相对路径（与操作系统无关），物理位置由 shreport.file.root-path 配置：
- * Windows 用盘符，Linux 部署改为挂载目录即可，无需迁移数据结构。
+ * 库表只存相对路径（与操作系统无关），物理位置默认由 shreport.file.root-path 配置，
+ * 扫描时也可指定其他服务器目录（记录在 sh_file_object_meta，预览/取图按最近一次
+ * 扫描的根目录解析），Windows 用盘符，Linux 部署改为挂载目录即可，无需迁移数据结构。
  */
 @Slf4j
 @Service
@@ -50,6 +54,9 @@ public class ShFileObjectService {
     @Value("${shreport.file.root-path:F:\\甘肃\\甘肃审核汇集2025一期126}")
     private String rootPath;
 
+    /** 最近一次扫描指定的照片根目录存库，key 固定 */
+    private static final String META_KEY_ROOT = "file_root_path";
+
     @Value("${shreport.file.allowed-ext:jpg,jpeg,png,webp,bmp,mp4,mov,webm}")
     private String allowedExt;
 
@@ -59,6 +66,87 @@ public class ShFileObjectService {
 
     public Path root() {
         return Paths.get(rootPath).toAbsolutePath().normalize();
+    }
+
+    /** 当前生效的照片根目录：最近一次扫描指定的目录（存库）优先，其次配置文件默认值 */
+    public Path currentRoot() {
+        String stored = storedRoot();
+        String effective = notBlank(stored) ? stored : cleanPathInput(rootPath);
+        return Paths.get(effective).toAbsolutePath().normalize();
+    }
+
+    private String storedRoot() {
+        try {
+            return pgQueryService.queryForObject(
+                    "SELECT value FROM sh_file_object_meta WHERE key = ?", String.class, META_KEY_ROOT);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** 扫描根目录解析：优先接口指定的目录，其次库里上次扫描的目录，最后配置文件默认值 */
+    private Path scanRoot(String rootParam) {
+        String specified = cleanPathInput(rootParam);
+        if (!notBlank(specified)) {
+            String stored = storedRoot();
+            specified = notBlank(stored) ? stored : cleanPathInput(rootPath);
+        }
+        return Paths.get(specified).toAbsolutePath().normalize();
+    }
+
+    /** 用户从资源管理器复制的路径可能带引号或首尾空格，先清理再解析 */
+    static String cleanPathInput(String raw) {
+        String s = raw == null ? "" : raw.trim();
+        while (s.length() >= 2
+                && ((s.startsWith("\"") && s.endsWith("\"")) || (s.startsWith("'") && s.endsWith("'")))) {
+            s = s.substring(1, s.length() - 1).trim();
+        }
+        return s;
+    }
+
+    // ---------------------------------------------------------------- 目录浏览
+
+    /**
+     * 浏览服务器目录供前端弹窗选择照片根目录：path 为空时返回磁盘根列表（Windows 盘符）。
+     * 只列子目录；无权限的目录返回空列表不报错，便于继续浏览其他位置。
+     */
+    public Map<String, Object> listDirs(String pathParam) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        List<Map<String, Object>> dirs = new ArrayList<>();
+        String spec = cleanPathInput(pathParam);
+        if (spec.isEmpty()) {
+            out.put("current", "");
+            out.put("parent", null);
+            for (Path root : FileSystems.getDefault().getRootDirectories()) {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("name", root.toString());
+                m.put("path", root.toString());
+                dirs.add(m);
+            }
+            out.put("dirs", dirs);
+            return out;
+        }
+        Path dir = Paths.get(spec).toAbsolutePath().normalize();
+        if (!Files.isDirectory(dir)) {
+            throw new IllegalArgumentException("目录不存在或不可读: " + dir);
+        }
+        try (DirectoryStream<Path> stream = Files.newDirectoryStream(dir, Files::isDirectory)) {
+            for (Path p : stream) {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("name", p.getFileName() == null ? p.toString() : p.getFileName().toString());
+                m.put("path", p.toString());
+                dirs.add(m);
+            }
+        } catch (IOException e) {
+            log.warn("读取目录失败 {}: {}", dir, e.getMessage());
+        }
+        dirs.sort(Comparator.comparing((Map<String, Object> m) -> String.valueOf(m.get("name")),
+                String.CASE_INSENSITIVE_ORDER));
+        out.put("current", dir.toString());
+        Path parent = dir.getParent();
+        out.put("parent", parent == null ? null : parent.toString());
+        out.put("dirs", dirs);
+        return out;
     }
 
     /** 应用就绪后建文件对象表（幂等） */
@@ -85,7 +173,8 @@ public class ShFileObjectService {
                     + "CONSTRAINT uk_sh_file_object_path UNIQUE (relative_path))");
             pgQueryService.execute("CREATE INDEX IF NOT EXISTS idx_sh_file_object_pid ON sh_file_object (pid)");
             pgQueryService.execute("CREATE INDEX IF NOT EXISTS idx_sh_file_object_category ON sh_file_object (category)");
-            log.info("一张图文件对象表 sh_file_object 就绪，根目录: {}", root());
+            pgQueryService.execute("CREATE TABLE IF NOT EXISTS sh_file_object_meta (key TEXT PRIMARY KEY, value TEXT)");
+            log.info("一张图文件对象表 sh_file_object 就绪，根目录: {}", currentRoot());
         } catch (Exception e) {
             log.warn("创建 sh_file_object 表失败: {}", e.getMessage());
         }
@@ -93,12 +182,28 @@ public class ShFileObjectService {
 
     // ---------------------------------------------------------------- 扫描索引
 
-    /** 扫描结果统计 */
-    public Map<String, Object> scan() {
-        Path root = root();
+    /**
+     * 扫描照片根目录并登记文件（只收白名单扩展名的照片/视频）。
+     * rootParam 为空时沿用上次扫描的目录（无记录则用配置默认值）；
+     * 换了目录扫描会清空旧索引（同目录重复扫描走 upsert，保留手动绑定）。
+     */
+    public Map<String, Object> scan(String rootParam) {
+        Path root = scanRoot(rootParam);
         if (!Files.isDirectory(root)) {
             throw new IllegalArgumentException("照片根目录不存在或不可读: " + root);
         }
+        String rootText = root.toString();
+        String previous = storedRoot();
+        if (!notBlank(previous)) {
+            previous = cleanPathInput(rootPath);
+        }
+        int cleared = 0;
+        if (!previous.equalsIgnoreCase(rootText)) {
+            cleared = pgQueryService.update("DELETE FROM sh_file_object");
+            log.info("照片根目录变更为 {}，清空旧索引 {} 条", rootText, cleared);
+        }
+        pgQueryService.update("INSERT INTO sh_file_object_meta (key, value) VALUES (?,?) "
+                + "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", META_KEY_ROOT, rootText);
         Set<String> exts = extWhitelist();
         int inserted = 0;
         int updated = 0;
@@ -138,6 +243,8 @@ public class ShFileObjectService {
             throw new IllegalArgumentException("扫描目录失败: " + e.getMessage());
         }
         Map<String, Object> out = new LinkedHashMap<>();
+        out.put("root", rootText);
+        out.put("cleared", cleared);
         out.put("total", total);
         out.put("inserted", inserted);
         out.put("updated", updated);
@@ -411,7 +518,7 @@ public class ShFileObjectService {
         if (rel.contains("..") || rel.startsWith("/")) {
             throw new IllegalArgumentException("非法文件路径");
         }
-        Path root = root();
+        Path root = currentRoot();
         Path target = root.resolve(rel).normalize();
         if (!target.startsWith(root)) {
             throw new IllegalArgumentException("非法文件路径");

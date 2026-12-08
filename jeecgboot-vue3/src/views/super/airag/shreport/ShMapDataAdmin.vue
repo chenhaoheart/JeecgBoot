@@ -329,7 +329,7 @@
   const kgRevision = ref(0);
 
   /** 左侧列表分组：数据图层（空间图层）/ 调查成果（名录表）/ 文件系统 */
-  const LAYER_KEYS = ['watershed', 'section', 'prevention', 'hazard'];
+  const LAYER_KEYS = ['watershed', 'section', 'prevention', 'hazard', 'river', 'water', 'danger', 'admin', 'village'];
   const SURVEY_KEYS = ['survey_object', 'survey_road', 'survey_gully'];
   const sideGroups = computed(() => {
     const byKeys = (keys: string[]) => datasets.value.filter((d) => keys.includes(d.key));
@@ -344,7 +344,17 @@
   const isSurveyDs = computed(() => SURVEY_KEYS.includes(currentDs.value));
 
   /** 左侧列表的几何类型角标 */
-  const GEOM_KIND: Record<string, string> = { watershed: '面', section: '线', prevention: '面', hazard: '点' };
+  const GEOM_KIND: Record<string, string> = {
+    watershed: '面',
+    section: '线',
+    prevention: '面',
+    hazard: '点',
+    river: '线',
+    water: '面',
+    danger: '面',
+    admin: '点',
+    village: '点',
+  };
   const geomKind = (key: string) => GEOM_KIND[key] || '';
 
   /** 照片/视频列只在隐患点详情弹窗中管理，不出现在表格与普通编辑表单 */

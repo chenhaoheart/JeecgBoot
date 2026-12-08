@@ -2,11 +2,16 @@
 """
 山洪一张图 空间数据导入脚本（PostgreSQL + PostGIS）
 
-数据源：省平台数据汇总_V20260208_修订版_合并之后直接入库格式（不含隐患tif）
-  - 126个小流域/126个小流域.shp        -> sh_map_watershed
+数据源（可分目录多次导入，缺失的图层自动跳过）：
+  - 126个小流域(或126小流域图层)/126个小流域.shp -> sh_map_watershed
   - 空间数据/断面平面位置.geojson       -> sh_map_section
   - 空间数据/防治对象.geojson           -> sh_map_prevention_area
   - 空间数据/隐患要素分布.geojson       -> sh_map_hazard_point
+  - rivl_wata/RIVL.shp                  -> sh_map_river      （河流线）
+  - rivl_wata/WATA.shp                  -> sh_map_water      （水面面）
+  - 危险区防治区/DANAD.shp              -> sh_map_danger_zone（危险区图斑）
+  - 政区/TabZQ_GS.shp                   -> sh_map_admin_region（政区面）
+  - 政区/甘肃沿河村落.shp               -> sh_map_riverside_village（沿河村落点）
   - 风险隐患/1.山洪灾害防治对象名录.xlsx -> sh_survey_object
   - 风险隐患/2.跨沟道路桥涵塘坝.xlsx     -> sh_survey_road
   - 风险隐患/3.沟滩占地调查成果表.xlsx   -> sh_survey_gully
@@ -16,7 +21,7 @@
 用法：
   python import_shmap.py --dry-run                 # 只解析出统计报告，不连库
   python import_shmap.py --host 127.0.0.1 --db shreport_map --user postgres --password xxx
-  python import_shmap.py --rebuild ...             # 导入前清空 9 张表
+  python import_shmap.py --rebuild ...             # 导入前清空全部图层表
 报告输出：import_report.txt
 """
 import argparse
@@ -61,7 +66,11 @@ REPORT_LINES = []
 
 
 def report(msg=""):
-    print(msg)
+    try:
+        print(msg)
+    except UnicodeEncodeError:
+        # Windows GBK 控制台打不出 ↔ 等字符时降级替换，不影响报告文件
+        print(str(msg).encode("gbk", "replace").decode("gbk"))
     REPORT_LINES.append(str(msg))
 
 
@@ -192,6 +201,16 @@ class WscdCleaner:
         for prefix in ("GS", "SW"):
             if s.startswith(prefix) and s[len(prefix):] in self.base:
                 return s[len(prefix):]
+        # 基准编码集缺失时（126个小流域.shp 未提供）按启发式剥离 GS/SW 前缀：
+        # 剩余部分以 W 开头且长度 >=15 才剥离，避免误伤本身以 GS/SW 开头的编码
+        if not self.base:
+            for prefix in ("GS", "SW"):
+                rest = s[len(prefix):]
+                if s.startswith(prefix) and rest.startswith("W") and len(rest) >= 15:
+                    s = rest
+                    break
+        if s in self.base:
+            return s
         if s in MANUAL_WSCD_MAP:
             return MANUAL_WSCD_MAP[s]
         self.unmapped[s] = self.unmapped.get(s, 0) + 1
@@ -199,8 +218,32 @@ class WscdCleaner:
 
 
 def shp_to_geojson_geom(shp):
-    """pyshp shape -> GeoJSON Polygon/MultiPolygon coordinates（ring 闭合）。"""
+    """pyshp shape -> GeoJSON Point/MultiPoint/LineString/MultiLineString/Polygon/MultiPolygon。
+    按 shapeType 分派：1点/8多点、3/23折线、5/15/25多边形。"""
+    t = shp.shapeType
+    if t in (1, 11):  # Point / PointZ
+        if not shp.points:
+            return None
+        return {"type": "Point", "coordinates": [shp.points[0][0], shp.points[0][1]]}
+    if t in (8, 28, 18):  # MultiPoint
+        pts = [[p[0], p[1]] for p in shp.points]
+        return {"type": "MultiPoint", "coordinates": pts} if pts else None
+
     parts = list(shp.parts) + [len(shp.points)]
+
+    def seg(i):
+        return [[p[0], p[1]] for p in shp.points[parts[i]:parts[i + 1]]]
+
+    if t in (3, 23):  # PolyLine / PolyLineZ
+        lines = [seg(i) for i in range(len(parts) - 1)]
+        lines = [ln for ln in lines if len(ln) >= 2]
+        if not lines:
+            return None
+        if len(lines) == 1:
+            return {"type": "LineString", "coordinates": lines[0]}
+        return {"type": "MultiLineString", "coordinates": lines}
+
+    # Polygon / PolygonZ / PolygonM：环（外环逆时针、内环顺时针由源数据保证，这里不做定向判断）
     rings = []
     for i in range(len(parts) - 1):
         pts = shp.points[parts[i]:parts[i + 1]]
@@ -250,8 +293,22 @@ def xlsx_rows(path, sheet=None):
 
 # ---------------------------------------------------------------- 各数据源
 
+def find_watershed_shp(data_dir):
+    """兼容两种目录命名：126个小流域 / 126小流域图层。"""
+    for sub in ("126个小流域", "126小流域图层"):
+        p = os.path.join(data_dir, sub, "126个小流域.shp")
+        if os.path.exists(p):
+            return p
+    return os.path.join(data_dir, "126个小流域", "126个小流域.shp")
+
+
 def load_watershed(data_dir, cleaner, stats):
-    path = os.path.join(data_dir, "126个小流域", "126个小流域.shp")
+    path = find_watershed_shp(data_dir)
+    stats.setdefault("watershed", 0)
+    if not os.path.exists(path):
+        # 流域面 shp 缺失时跳过该层，其余 8 层照常导入（后续补齐 shp 可 --rebuild 重导）
+        report("  【跳过】未找到流域面 shp：" + path)
+        return []
     r = shapefile.Reader(path, encoding="gbk")
     fields = [f[0] for f in r.fields if f[0] != "DeletionFlag"]
     rows = []
@@ -313,10 +370,59 @@ def load_geojson_layer(path, stats_key, stats, wscd_field="wswscd"):
     return rows
 
 
+def shp_encoding(path):
+    """按 .cpg 判定 shp 属性表编码，缺省依序尝试 utf-8/gbk。"""
+    cpg = os.path.splitext(path)[0] + ".cpg"
+    if os.path.exists(cpg):
+        v = open(cpg, encoding="utf-8", errors="replace").read().strip().upper()
+        if "UTF" in v:
+            return "utf-8"
+        if "GBK" in v or "936" in v:
+            return "gbk"
+    for enc in ("utf-8", "gbk"):
+        try:
+            shapefile.Reader(path, encoding=enc).record(0)
+            return enc
+        except Exception:
+            continue
+    return "gbk"
+
+
+def load_shp_layer(path, stats_key, stats, mapper, numeric_keys=()):
+    """通用 shp 加载：mapper {源字段: 行键}；全部原始字段保留进 attrs；几何转 GeoJSON。
+    numeric_keys 中的行键转数值。文件缺失时返回空列表并记入报告。"""
+    if not os.path.exists(path):
+        report("  【跳过】未找到 " + path)
+        stats[stats_key] = 0
+        return []
+    r = shapefile.Reader(path, encoding=shp_encoding(path))
+    fields = [f[0] for f in r.fields if f[0] != "DeletionFlag"]
+    rows = []
+    for shp, rec in zip(r.shapes(), r.records()):
+        d = dict(zip(fields, rec))
+        row = {}
+        for src, key in mapper.items():
+            v = d.get(src)
+            row[key] = to_float(v) if key in numeric_keys else to_str(v)
+        geom = shp_to_geojson_geom(shp)
+        if geom is None:
+            stats[stats_key + "_skipped"] = stats.get(stats_key + "_skipped", 0) + 1
+            continue
+        row["attrs"] = json.dumps(d, ensure_ascii=False)
+        row["geom_json"] = json.dumps(geom, ensure_ascii=False)
+        rows.append(row)
+    stats[stats_key] = len(rows)
+    return rows
+
+
 def load_named_sheet(path, cols, stats_key, stats):
     """风险隐患 xlsx：第1行中文表头，第2行英文字段名，第3行起为数据。
-    cols: {列下标: 业务字段名}"""
+    cols: {列下标: 业务字段名}。文件缺失时返回空（允许分目录多次导入）。"""
     rows = []
+    if not os.path.exists(path):
+        report("  【跳过】未找到 " + path)
+        stats[stats_key] = 0
+        return []
     it = xlsx_rows(path)
     next(it)  # 中文表头
     next(it)  # 英文字段名
@@ -442,6 +548,11 @@ def load_section_points(path, kind, stats):
                       11: "wscd", 12: "wsnm"}})[kind]
     rows = []
     pids = set()
+    if not os.path.exists(path):
+        report("  【跳过】未找到 " + path)
+        stats["section_" + kind] = 0
+        stats["section_" + kind + "_pids"] = 0
+        return rows, pids
     it = xlsx_rows(path)
     next(it)  # 表头
     for row in it:
@@ -494,6 +605,26 @@ INSERTS = {
         SELECT pid, name, hz_type, rvname, rvcd, wscd, fcd, fnm, lgtd, lttd,
         ST_SetSRID(ST_GeomFromGeoJSON(geom), 4326)
         FROM (VALUES %s) AS v(pid, name, hz_type, rvname, rvcd, wscd, fcd, fnm, lgtd, lttd, geom)""",
+    "sh_map_river": """INSERT INTO sh_map_river (rvcd, rvnm, gb, rvtype, rv_level, rvlen, geom)
+        SELECT rvcd, rvnm, gb, rvtype, rv_level, rvlen,
+        ST_Multi(ST_SetSRID(ST_GeomFromGeoJSON(geom), 4326))
+        FROM (VALUES %s) AS v(rvcd, rvnm, gb, rvtype, rv_level, rvlen, geom)""",
+    "sh_map_water": """INSERT INTO sh_map_water (wscd, wsnm, wstype, wsarea, geom)
+        SELECT wscd, wsnm, wstype, wsarea,
+        ST_Multi(ST_SetSRID(ST_GeomFromGeoJSON(geom), 4326))
+        FROM (VALUES %s) AS v(wscd, wsnm, wstype, wsarea, geom)""",
+    "sh_map_danger_zone": """INSERT INTO sh_map_danger_zone (pid, name, adcd, wscd, geom)
+        SELECT pid, name, adcd, wscd,
+        ST_Multi(ST_SetSRID(ST_GeomFromGeoJSON(geom), 4326))
+        FROM (VALUES %s) AS v(pid, name, adcd, wscd, geom)""",
+    "sh_map_admin_region": """INSERT INTO sh_map_admin_region (adcd, adnm, levels, superior, geom)
+        SELECT adcd, adnm, levels, superior,
+        ST_SetSRID(ST_GeomFromGeoJSON(geom), 4326)
+        FROM (VALUES %s) AS v(adcd, adnm, levels, superior, geom)""",
+    "sh_map_riverside_village": """INSERT INTO sh_map_riverside_village (adcd, adnm, lgtd, lttd, fhnl, geom)
+        SELECT adcd, adnm, lgtd, lttd, fhnl,
+        ST_SetSRID(ST_GeomFromGeoJSON(geom), 4326)
+        FROM (VALUES %s) AS v(adcd, adnm, lgtd, lttd, fhnl, geom)""",
     "sh_survey_object": """INSERT INTO sh_survey_object (src_id, county_name, county_adcd, town_name, town_adcd,
         fnm, fcd, ftp, pcount, rvnm, rvcd, wsnm, wscd, lgtd, lttd, base_lgtd, base_lttd, elevation,
         river_section_name, comments, risk_flags, attrs) VALUES %s""",
@@ -605,6 +736,27 @@ def run_import(args, data, stats):
             lgtd, lttd, r["geom_json"]))
     counts["sh_map_hazard_point"] = pg_insert(cur, "sh_map_hazard_point", hz_vals)
     conn.commit()
+    # 4a 河流线 / 4b 水面面 / 4c 危险区 / 4d 政区 / 4e 沿河村落
+    counts["sh_map_river"] = pg_insert(cur, "sh_map_river", [(
+        r["rvcd"], r["rvnm"], r["gb"], r["rvtype"], r["rv_level"], r["rvlen"], r["geom_json"])
+        for r in data["river"]])
+    conn.commit()
+    counts["sh_map_water"] = pg_insert(cur, "sh_map_water", [(
+        r["wscd"], r["wsnm"], r["wstype"], r["wsarea"], r["geom_json"])
+        for r in data["water"]])
+    conn.commit()
+    counts["sh_map_danger_zone"] = pg_insert(cur, "sh_map_danger_zone", [(
+        r["pid"], r["name"], r["adcd"], r["wscd"], r["geom_json"])
+        for r in data["danger"]])
+    conn.commit()
+    counts["sh_map_admin_region"] = pg_insert(cur, "sh_map_admin_region", [(
+        r["adcd"], r["adnm"], r["levels"], r["superior"], r["geom_json"])
+        for r in data["admin"]])
+    conn.commit()
+    counts["sh_map_riverside_village"] = pg_insert(cur, "sh_map_riverside_village", [(
+        r["adcd"], r["adnm"], r["lgtd"], r["lttd"], r["fhnl"], r["geom_json"])
+        for r in data["village"]])
+    conn.commit()
     # 5-7 调查表
     counts["sh_survey_object"] = pg_insert(cur, "sh_survey_object", [(
         r["src_id"], r["county_name"], r["county_adcd"], r["town_name"], r["town_adcd"],
@@ -654,7 +806,7 @@ def main():
     ap.add_argument("--user", default=os.environ.get("PGUSER", "postgres"))
     ap.add_argument("--password", default=os.environ.get("PGPASSWORD", ""))
     ap.add_argument("--dry-run", action="store_true", help="只解析出统计报告，不连库")
-    ap.add_argument("--rebuild", action="store_true", help="导入前清空 9 张表")
+    ap.add_argument("--rebuild", action="store_true", help="导入前清空全部图层表")
     args = ap.parse_args()
 
     data_dir = args.data_dir
@@ -666,21 +818,63 @@ def main():
     report("=" * 72)
 
     t0 = time.time()
-    # 先读流域面拿到基准编码集
-    pre_reader = shapefile.Reader(os.path.join(data_dir, "126个小流域", "126个小流域.shp"), encoding="gbk")
-    wscd_field_idx = [f[0] for f in pre_reader.fields if f[0] != "DeletionFlag"].index("WSWSCD")
-    base_codes = [rec[wscd_field_idx] for rec in pre_reader.records()]
+    # 先读流域面拿到基准编码集（shp 缺失时基准为空，编码清洗退化为启发式剥离 GS/SW 前缀）
+    ws_shp = find_watershed_shp(data_dir)
+    if os.path.exists(ws_shp):
+        pre_reader = shapefile.Reader(ws_shp, encoding="gbk")
+        wscd_field_idx = [f[0] for f in pre_reader.fields if f[0] != "DeletionFlag"].index("WSWSCD")
+        base_codes = [rec[wscd_field_idx] for rec in pre_reader.records()]
+    else:
+        base_codes = []
+        report("【警告】未找到 126个小流域/126个小流域.shp：流域面层跳过，编码清洗使用启发式规则")
     cleaner = WscdCleaner(base_codes)
     stats["base_codes"] = len(base_codes)
 
     data = {}
     data["watershed"] = load_watershed(data_dir, cleaner, stats)
-    data["sections"] = load_geojson_layer(os.path.join(data_dir, "空间数据", "断面平面位置.geojson"),
-                                          "section", stats)
-    data["preventions"] = load_geojson_layer(os.path.join(data_dir, "空间数据", "防治对象.geojson"),
-                                             "prevention_area", stats)
-    data["hazards"] = load_geojson_layer(os.path.join(data_dir, "空间数据", "隐患要素分布.geojson"),
-                                         "hazard_point", stats)
+
+    def load_geojson_if_exists(rel, stats_key):
+        """geojson 源缺失时跳过（允许分目录多次导入不同图层）。"""
+        p = os.path.join(data_dir, rel)
+        if not os.path.exists(p):
+            report("  【跳过】未找到 " + p)
+            stats[stats_key] = 0
+            return []
+        return load_geojson_layer(p, stats_key, stats)
+
+    data["sections"] = load_geojson_if_exists(os.path.join("空间数据", "断面平面位置.geojson"), "section")
+    prevention_json = os.path.join(data_dir, "空间数据", "防治对象.geojson")
+    if not os.path.exists(prevention_json):
+        # 兼容「保护对象分布.geojson」命名
+        prevention_json = os.path.join(data_dir, "空间数据", "保护对象分布.geojson")
+    if os.path.exists(prevention_json):
+        data["preventions"] = load_geojson_layer(prevention_json, "prevention_area", stats)
+    else:
+        report("  【跳过】未找到 " + prevention_json)
+        data["preventions"] = []
+        stats["prevention_area"] = 0
+    data["hazards"] = load_geojson_if_exists(os.path.join("空间数据", "隐患要素分布.geojson"), "hazard_point")
+
+    # ---- 扩展图层：河流线/水面面/危险区/政区/沿河村落 ----
+    data["river"] = load_shp_layer(
+        os.path.join(data_dir, "rivl_wata", "RIVL.shp"), "river", stats,
+        {"RVCD": "rvcd", "RVNM": "rvnm", "GB": "gb", "RVTYPE": "rvtype",
+         "LEVEL": "rv_level", "RVLEN": "rvlen"}, numeric_keys=("rv_level", "rvlen"))
+    data["water"] = load_shp_layer(
+        os.path.join(data_dir, "rivl_wata", "WATA.shp"), "water", stats,
+        {"WSCD": "wscd", "WSNM": "wsnm", "WSTYPE": "wstype", "WSAREA": "wsarea"},
+        numeric_keys=("wsarea",))
+    data["danger"] = load_shp_layer(
+        os.path.join(data_dir, "危险区防治区", "DANAD.shp"), "danger", stats,
+        {"PID": "pid", "NAME": "name", "ADCD": "adcd", "WSCD": "wscd"})
+    data["admin"] = load_shp_layer(
+        os.path.join(data_dir, "政区", "TabZQ_GS.shp"), "admin", stats,
+        {"ADCD": "adcd", "ADNM": "adnm", "LEVELS": "levels", "SUPERIOR": "superior"},
+        numeric_keys=("levels",))
+    data["village"] = load_shp_layer(
+        os.path.join(data_dir, "政区", "甘肃沿河村落.shp"), "village", stats,
+        {"ADCD": "adcd", "ADNM": "adnm", "LGTD": "lgtd", "LTTD": "lttd", "FHNL": "fhnl"},
+        numeric_keys=("lgtd", "lttd"))
     data["survey_object"] = load_survey_object(data_dir, stats)
     data["survey_road"] = load_survey_road(data_dir, stats)
     data["survey_gully"] = load_survey_gully(data_dir, stats)
@@ -715,6 +909,15 @@ def main():
         t = norm_type(r.get("types")) or "未知"
         by_type[t] = by_type.get(t, 0) + 1
     report(f"    隐患类型分布（清洗后）: {by_type}")
+    report(f"  sh_map_river            河流线: {stats.get('river', 0)}（跳过 {stats.get('river_skipped', 0)}）")
+    report(f"  sh_map_water            水面面: {stats.get('water', 0)}（跳过 {stats.get('water_skipped', 0)}）")
+    report(f"  sh_map_danger_zone      危险区: {stats.get('danger', 0)}（跳过 {stats.get('danger_skipped', 0)}）")
+    admin_levels = {}
+    for r in data["admin"]:
+        lv = to_str(r.get("levels")) or "未知"
+        admin_levels[lv] = admin_levels.get(lv, 0) + 1
+    report(f"  sh_map_admin_region     政区面: {stats.get('admin', 0)}（层级 {dict(sorted(admin_levels.items()))}）")
+    report(f"  sh_map_riverside_village 沿河村落点: {stats.get('village', 0)}（跳过 {stats.get('village_skipped', 0)}）")
     report(f"  sh_survey_object        防治对象名录: {stats['survey_object']}（人均风险标志 {stats.get('survey_object_flags_avg', 0):.2f} 个）")
     report(f"  sh_survey_road          跨沟道路桥涵塘坝: {stats['survey_road']}")
     report(f"  sh_survey_gully         沟滩占地: {stats['survey_gully']}")

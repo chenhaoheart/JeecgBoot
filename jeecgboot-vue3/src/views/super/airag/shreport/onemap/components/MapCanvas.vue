@@ -9,7 +9,19 @@
   import L, { GeoJSON as LGeoJSON, LayerGroup, Map as LMap, TileLayer } from 'leaflet';
   import 'leaflet/dist/leaflet.css';
   import type { IGeoJSON, IMapConfig } from '../ShOneMap.api';
-  import { DEFAULT_TIANDITU_KEY, TIANDITU_LAYERS, preventionStyle, typeColor, WATERSHED_SELECTED_STYLE, WATERSHED_STYLE } from '../mapStyles';
+  import {
+    ADMIN_LEVEL_LABELS,
+    DEFAULT_TIANDITU_KEY,
+    DANGER_STYLE,
+    preventionStyle,
+    RIVER_STYLE,
+    TIANDITU_LAYERS,
+    typeColor,
+    VILLAGE_COLOR,
+    WATERSHED_SELECTED_STYLE,
+    WATERSHED_STYLE,
+    WATER_STYLE,
+  } from '../mapStyles';
   import { getFileAccessHttpUrl } from '/@/utils/common/compUtils';
 
   defineOptions({ name: 'ShOneMapCanvas' });
@@ -22,7 +34,22 @@
     section: IGeoJSON | null;
     prevention: IGeoJSON | null;
     hazard: IGeoJSON | null;
-    visible: { watershed: boolean; section: boolean; prevention: boolean; hazard: boolean };
+    river: IGeoJSON | null;
+    water: IGeoJSON | null;
+    danger: IGeoJSON | null;
+    admin: IGeoJSON | null;
+    village: IGeoJSON | null;
+    visible: {
+      watershed: boolean;
+      section: boolean;
+      prevention: boolean;
+      hazard: boolean;
+      river: boolean;
+      water: boolean;
+      danger: boolean;
+      admin: boolean;
+      village: boolean;
+    };
     categoryFilters: Record<string, string[]>;
     selectedWscd?: string;
     flyTo?: { lat: number; lng: number; zoom?: number; key: number } | null;
@@ -44,8 +71,21 @@
   let secLayer: LGeoJSON | null = null;
   let poLayer: LGeoJSON | null = null;
   let hzLayer: LGeoJSON | null = null;
+  let rvLayer: LGeoJSON | null = null;
+  let wtLayer: LGeoJSON | null = null;
+  let dzLayer: LGeoJSON | null = null;
+  let adLayer: LGeoJSON | null = null;
+  let vgLayer: LGeoJSON | null = null;
   let highlightLayer: LayerGroup | null = null;
   const overlay = L.featureGroup();
+  /** 新图层（河流/水面/危险区/政区/沿河村落）要素量大，统一走 canvas 渲染器，避免 SVG 卡顿 */
+  let heavyRenderer: L.Canvas | null = null;
+  function heavyR() {
+    if (!heavyRenderer) {
+      heavyRenderer = L.canvas({ padding: 0.5 });
+    }
+    return heavyRenderer;
+  }
   /** 当前打开的要素弹出窗口（redraw 重建图层后据此恢复） */
   let activePopup: { layer: 'prevention' | 'hazard'; id: string } | null = null;
   let resizeObs: ResizeObserver | null = null;
@@ -118,7 +158,19 @@
   let prevPo: IGeoJSON | null = null;
   let prevHz: IGeoJSON | null = null;
   watch(
-    () => [props.watershed, props.section, props.prevention, props.hazard, props.visible, props.selectedWscd],
+    () => [
+      props.watershed,
+      props.section,
+      props.prevention,
+      props.hazard,
+      props.river,
+      props.water,
+      props.danger,
+      props.admin,
+      props.village,
+      props.visible,
+      props.selectedWscd,
+    ],
     () => {
       // 选中流域后数据变化才缩放视野；全量浏览时保持默认中国视野，
       // 避免个别越界/异常坐标把 fitBounds 拉到错误范围
@@ -230,7 +282,7 @@
     // 记录当前是否打开了要素弹出窗口（clearLayers 会将其关闭）
     const hadOpenPopup = !!(map as any)._popup;
     overlay.clearLayers();
-    wsLayer = secLayer = poLayer = hzLayer = null;
+    wsLayer = secLayer = poLayer = hzLayer = rvLayer = wtLayer = dzLayer = adLayer = vgLayer = null;
 
     if (props.visible.watershed && props.watershed) {
       wsLayer = L.geoJSON(props.watershed as any, {
@@ -332,6 +384,87 @@
       overlay.addLayer(hzLayer);
     }
 
+    if (props.visible.river && props.river) {
+      rvLayer = L.geoJSON(props.river as any, {
+        renderer: heavyR(),
+        style: RIVER_STYLE,
+        onEachFeature: (feat, layer) => {
+          const p = feat.properties || {};
+          const len = Number(p.rvlen);
+          const lenTxt = Number.isFinite(len) && len > 0 ? `，${(len / 1000).toFixed(1)} km` : '';
+          layer.bindTooltip(`${p.rvnm || p.rvcd || '河流'}${lenTxt}`, { sticky: true });
+        },
+      });
+      overlay.addLayer(rvLayer);
+    }
+
+    if (props.visible.water && props.water) {
+      wtLayer = L.geoJSON(props.water as any, {
+        renderer: heavyR(),
+        style: WATER_STYLE,
+        onEachFeature: (feat, layer) => {
+          const p = feat.properties || {};
+          layer.bindTooltip(p.wsnm || p.wscd || '水面', { sticky: true });
+        },
+      });
+      overlay.addLayer(wtLayer);
+    }
+
+    if (props.visible.danger && props.danger) {
+      dzLayer = L.geoJSON(props.danger as any, {
+        renderer: heavyR(),
+        style: DANGER_STYLE,
+        onEachFeature: (feat, layer) => {
+          const p = feat.properties || {};
+          layer.bindTooltip(`${p.name || '危险区'}（${p.adcd || ''}）`, { sticky: true });
+        },
+      });
+      overlay.addLayer(dzLayer);
+    }
+
+    if (props.visible.admin && props.admin) {
+      adLayer = L.geoJSON(props.admin as any, {
+        renderer: heavyR(),
+        pointToLayer: (feat, latlng) => {
+          const lv = Number(feat.properties?.levels);
+          return L.circleMarker(latlng, {
+            radius: lv <= 3 ? 6 : 4,
+            color: '#475569',
+            weight: 1.5,
+            fillColor: lv <= 3 ? '#94a3b8' : '#cbd5e1',
+            fillOpacity: 0.9,
+          });
+        },
+        onEachFeature: (feat, layer) => {
+          const p = feat.properties || {};
+          const lvName = ADMIN_LEVEL_LABELS[String(p.levels)] || `层级${p.levels ?? '?'}`;
+          layer.bindTooltip(`${p.adnm || p.adcd || '政区'}（${lvName}）`, { sticky: true });
+        },
+      });
+      overlay.addLayer(adLayer);
+    }
+
+    if (props.visible.village && props.village) {
+      vgLayer = L.geoJSON(props.village as any, {
+        renderer: heavyR(),
+        pointToLayer: (feat, latlng) => {
+          return L.circleMarker(latlng, {
+            radius: 5,
+            color: '#fff',
+            weight: 1,
+            fillColor: VILLAGE_COLOR,
+            fillOpacity: 0.9,
+          });
+        },
+        onEachFeature: (feat, layer) => {
+          const p = feat.properties || {};
+          const fhnl = p.fhnl ? `，防洪${p.fhnl}年一遇` : '';
+          layer.bindTooltip(`${p.adnm || p.adcd || '沿河村落'}${fhnl}`, { sticky: true });
+        },
+      });
+      overlay.addLayer(vgLayer);
+    }
+
     if (fit) {
       fitIfNeeded();
     }
@@ -350,7 +483,9 @@
     try {
       // 逐图层取 bounds：空图层的 getBounds 会抛错或无效，不能依赖 featureGroup 整体 getBounds
       let bounds: L.LatLngBounds | null = null;
-      for (const layer of [wsLayer, secLayer, poLayer, hzLayer]) {
+      // 选中流域时按流域面范围取景，避免个别离群要素（脏点位）把视野拉到全流域之外
+      const layers = props.selectedWscd ? [wsLayer] : [wsLayer, secLayer, poLayer, hzLayer];
+      for (const layer of layers) {
         if (!layer) {
           continue;
         }

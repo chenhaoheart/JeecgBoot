@@ -10,6 +10,11 @@
         :section="geo.section"
         :prevention="geo.prevention"
         :hazard="geo.hazard"
+        :river="geo.river"
+        :water="geo.water"
+        :danger="geo.danger"
+        :admin="geo.admin"
+        :village="geo.village"
         :visible="visible"
         :category-filters="categoryFilters"
         :selected-wscd="wscd || selected.lybm"
@@ -37,6 +42,15 @@
                 <button type="button" :class="{ on: filterMode === 'admin' }" @click="filterMode = 'admin'">政区</button>
                 <button type="button" :class="{ on: filterMode === 'watershed' }" @click="filterMode = 'watershed'">流域</button>
               </div>
+              <a-button
+                v-if="filterMode === 'watershed'"
+                type="primary"
+                size="small"
+                :disabled="!selected.lybm"
+                @click="openConfirm()"
+              >
+                生成报告
+              </a-button>
               <button type="button" class="icon-btn" title="收起" @click="leftCollapsed = true">
                 <DoubleLeftOutlined />
               </button>
@@ -54,8 +68,34 @@
               @update:townAdcd="onTown"
               @reset="resetFilter"
             />
+            <div v-if="filterMode === 'watershed'" class="map-stats">
+              流域 {{ stats.watershedCount || 0 }} · 断面 {{ stats.sectionCount || 0 }} · 防治 {{ stats.preventionCount || 0 }} · 隐患
+              {{ stats.hazardCount || 0 }}
+            </div>
           </div>
-          <div class="float-card layer-card">
+        </template>
+      </aside>
+
+      <!-- 图层控制：地球按钮与面板表头融合为同一行，点击按钮在表头下方无缝展开/收起面板 -->
+      <div class="layer-wrap" :class="{ open: layerPanelVisible }">
+        <div class="layer-head">
+          <a-button
+            size="small"
+            :type="layerPanelVisible ? 'primary' : 'default'"
+            title="图层控制"
+            @click="layerPanelVisible = !layerPanelVisible"
+          >
+            <GlobalOutlined style="font-size: 14px" />
+          </a-button>
+          <template v-if="layerPanelVisible">
+            <span class="lh-title">图层</span>
+            <span class="chev open">
+              <DownOutlined />
+            </span>
+          </template>
+        </div>
+        <transition name="layer-pop">
+          <div v-show="layerPanelVisible" class="layer-body">
             <LayerControl
               :visible="visible"
               :section-types="stats.sectionByType || {}"
@@ -66,21 +106,17 @@
               :section-count="secCount"
               :prevention-count="poCount"
               :hazard-count="hzCount"
+              :river-count="riverCount"
+              :water-count="waterCount"
+              :danger-count="dangerCount"
+              :admin-count="adminCount"
+              :village-count="villageCount"
               @toggle="onToggleLayer"
+              @toggle-group="onToggleGroup"
               @toggle-type="onToggleType"
             />
           </div>
-        </template>
-      </aside>
-
-      <div class="om-tools">
-        <div class="om-toolbar om-actions">
-          <div class="stats">
-            流域 {{ stats.watershedCount || 0 }} · 断面 {{ stats.sectionCount || 0 }} · 防治 {{ stats.preventionCount || 0 }} · 隐患
-            {{ stats.hazardCount || 0 }}
-          </div>
-          <a-button type="primary" size="small" :disabled="!selected.lybm" @click="openConfirm()">生成报告</a-button>
-        </div>
+        </transition>
       </div>
 
       <div class="om-map-ctrls">
@@ -137,7 +173,7 @@
 <script lang="ts" setup>
   import { computed, onMounted, reactive, ref, watch } from 'vue';
   import { useRouter } from 'vue-router';
-  import { DoubleLeftOutlined, DoubleRightOutlined } from '@ant-design/icons-vue';
+  import { DownOutlined, DoubleLeftOutlined, DoubleRightOutlined, GlobalOutlined } from '@ant-design/icons-vue';
   import FilterBar from './components/FilterBar.vue';
   import LayerControl from './components/LayerControl.vue';
   import MapCanvas from './components/MapCanvas.vue';
@@ -145,7 +181,7 @@
   import SectionProfileDrawer from './components/SectionProfileDrawer.vue';
   import FeatureDetailDrawer from './components/FeatureDetailDrawer.vue';
   import GenerateConfirm from './components/GenerateConfirm.vue';
-  import { getMapConfig, getMapFilters, getMapGeojson, getMapStats, IGeoJSON, IMapConfig, IMapFilters, IMapStats } from './ShOneMap.api';
+  import { getMapConfig, getMapFilters, getMapGeojson, getMapStats, IGeoJSON, IMapConfig, IMapFilters, IMapStats, MapLayer } from './ShOneMap.api';
 
   defineOptions({ name: 'ShOneMapBoard' });
 
@@ -173,12 +209,19 @@
     section: IGeoJSON | null;
     prevention: IGeoJSON | null;
     hazard: IGeoJSON | null;
-  }>({ watershed: null, section: null, prevention: null, hazard: null });
-  const visible = reactive({ watershed: true, section: true, prevention: true, hazard: true });
+    river: IGeoJSON | null;
+    water: IGeoJSON | null;
+    danger: IGeoJSON | null;
+    admin: IGeoJSON | null;
+    village: IGeoJSON | null;
+  }>({ watershed: null, section: null, prevention: null, hazard: null, river: null, water: null, danger: null, admin: null, village: null });
+  const visible = reactive({ watershed: true, section: true, prevention: true, hazard: true, river: true, water: false, danger: false, admin: false, village: true });
   const categoryFilters = reactive<Record<string, string[]>>({});
   const mapType = ref<'img' | 'vec' | 'ter'>('img');
   const mapRef = ref<{ zoomIn: () => void; zoomOut: () => void; openFeaturePopup?: (layer: 'prevention' | 'hazard', id: string | number) => void } | null>(null);
   const leftCollapsed = ref(false);
+  /** 图层控制卡片显隐：由顶部工具栏「图层控制」按钮切换 */
+  const layerPanelVisible = ref(false);
   const rightCollapsed = ref(false);
   const listTab = ref<'prevention' | 'hazard'>('prevention');
   const filterMode = ref<'admin' | 'watershed'>('watershed');
@@ -199,6 +242,7 @@
   const detailItem = computed(() => ({ id: detailId.value }));
   let lastBbox = '';
   let lastFetchedSectionKey = '';
+  let lastFetchedHeavyKey = '';
   let bboxTimer: ReturnType<typeof setTimeout> | null = null;
 
   const adcd = computed(() => townAdcd.value || countyAdcd.value);
@@ -206,6 +250,12 @@
   const secCount = computed(() => geo.section?.features?.length || 0);
   const poCount = computed(() => geo.prevention?.features?.length || 0);
   const hzCount = computed(() => geo.hazard?.features?.length || 0);
+  // 扩展图层按 bbox 分页取，图层控制里的计数用全表总量（stats），避免随视野跳动
+  const riverCount = computed(() => stats.riverCount || 0);
+  const waterCount = computed(() => stats.waterCount || 0);
+  const dangerCount = computed(() => stats.dangerCount || 0);
+  const adminCount = computed(() => stats.adminCount || 0);
+  const villageCount = computed(() => stats.villageCount || 0);
   const empty = computed(() => !loading.value && !wsCount.value && !poCount.value && !hzCount.value);
 
   function zoomIn() {
@@ -276,7 +326,9 @@
       loading.value = false;
     }
     lastFetchedSectionKey = '';
+    lastFetchedHeavyKey = '';
     await loadSections();
+    await loadHeavyLayers();
   }
 
   /**
@@ -309,15 +361,63 @@
     }
   }
 
+  /**
+   * 扩展图层（河流/水面/危险区/政区/沿河村落）按需加载：统一按当前视野 bbox 取，
+   * 后端做简化 + GIST 过滤；共用一个去重 key（同参数一次拉全部可见层）。
+   * 视野过大（省级概览）时不拉取——数万要素的传输与渲染会拖死页面，放大到流域/县级才加载。
+   */
+  async function loadHeavyLayers() {
+    const heavy: MapLayer[] = ['river', 'water', 'danger', 'admin', 'village'];
+    const on = heavy.filter((k) => visible[k]);
+    if (!on.length) {
+      return;
+    }
+    if (!lastBbox) {
+      return; // 等待首次视野事件
+    }
+    const box = lastBbox.split(',').map(Number);
+    const span = Math.max(box[2] - box[0], box[3] - box[1]);
+    if (span > 6) {
+      lastFetchedHeavyKey = 'skipped:' + lastBbox;
+      return;
+    }
+    const params: Record<string, string> = { bbox: lastBbox, adcd: adcd.value || '' };
+    if (wscd.value) {
+      params.wscd = wscd.value;
+    }
+    const key = `${on.join(',')}|${params.wscd || ''}|${params.adcd}|${lastBbox}`;
+    if (key === lastFetchedHeavyKey) {
+      return;
+    }
+    lastFetchedHeavyKey = key;
+    await Promise.all(
+      on.map(async (k) => {
+        try {
+          (geo as any)[k] = await getMapGeojson(k, params);
+        } catch {
+          (geo as any)[k] = { type: 'FeatureCollection', features: [] };
+        }
+      })
+    );
+  }
+
   function onBoundsChange(p: { bbox: string }) {
     lastBbox = p.bbox;
-    if (!visible.section || wscd.value) {
+    if ((!visible.section || wscd.value) && !heavyVisible()) {
       return;
     }
     if (bboxTimer) {
       clearTimeout(bboxTimer);
     }
-    bboxTimer = setTimeout(loadSections, 300);
+    bboxTimer = setTimeout(() => {
+      loadSections();
+      loadHeavyLayers();
+    }, 300);
+  }
+
+  /** 任一扩展图层可见即需要随视野刷新（wscd 选中时 river/water/admin 不受流域过滤，仍随视野刷新） */
+  function heavyVisible(): boolean {
+    return visible.river || visible.water || visible.danger || visible.admin || visible.village;
   }
 
   function applySelected(lybm: string, lymc: string, extra?: { objectCount?: number; population?: number }) {
@@ -371,12 +471,37 @@
     loadGeo();
   }
 
-  function onToggleLayer(key: 'watershed' | 'section' | 'prevention' | 'hazard', on: boolean) {
+  function onToggleLayer(key: MapLayer, on: boolean) {
     visible[key] = on;
     if (key === 'section' && on) {
       lastFetchedSectionKey = '';
       loadSections();
     }
+    if (heavyKeys().includes(key) && on) {
+      lastFetchedHeavyKey = ''; // 重新打开时按当前视野刷新
+      loadHeavyLayers();
+    }
+  }
+
+  /** 大类开关：一键切换组内全部图层显隐；开启时对涉及图层触发按需加载 */
+  function onToggleGroup(keys: string[], on: boolean) {
+    for (const k of keys) {
+      visible[k as MapLayer] = on;
+    }
+    if (on) {
+      if (keys.includes('section')) {
+        lastFetchedSectionKey = '';
+        loadSections();
+      }
+      if (keys.some((k) => heavyKeys().includes(k))) {
+        lastFetchedHeavyKey = '';
+        loadHeavyLayers();
+      }
+    }
+  }
+
+  function heavyKeys(): MapLayer[] {
+    return ['river', 'water', 'danger', 'admin', 'village'];
   }
 
   function onToggleType(layer: 'section' | 'prevention' | 'hazard', value: string) {
@@ -529,11 +654,24 @@
       inset: 0;
       z-index: 700;
       pointer-events: none;
+
+      /* 隐藏各浮动面板滚动条，保留滚动能力 */
+      :deep(::-webkit-scrollbar) {
+        width: 0;
+        height: 0;
+        display: none;
+      }
+
+      :deep(*) {
+        scrollbar-width: none;
+        -ms-overflow-style: none;
+      }
     }
 
     .om-float,
     .om-tools,
     .om-toolbar,
+    .om-layer-toggle,
     .om-map-ctrls,
     .dock-fab {
       pointer-events: auto;
@@ -550,9 +688,10 @@
     }
 
     .float-card {
-      background: rgba(255, 255, 255, 0.92);
-      backdrop-filter: blur(10px);
-      border: 1px solid rgba(255, 255, 255, 0.7);
+      background: rgba(255, 255, 255, 0.42);
+      backdrop-filter: blur(18px) saturate(1.5);
+      -webkit-backdrop-filter: blur(18px) saturate(1.5);
+      border: 1px solid rgba(255, 255, 255, 0.5);
       border-radius: 10px;
       box-shadow: 0 10px 28px rgba(15, 23, 42, 0.16);
       overflow: hidden;
@@ -641,7 +780,9 @@
 
     .dock-fab {
       border: 0;
-      background: rgba(255, 255, 255, 0.94);
+      background: rgba(255, 255, 255, 0.5);
+      backdrop-filter: blur(18px) saturate(1.5);
+      -webkit-backdrop-filter: blur(18px) saturate(1.5);
       box-shadow: 0 8px 20px rgba(15, 23, 42, 0.16);
       border-radius: 8px;
       padding: 8px 10px;
@@ -675,14 +816,115 @@
         :deep(.filter-bar) {
           flex: 1;
           min-height: 0;
-          padding: 8px 8px 0;
+          padding: 8px 0 0;
         }
       }
 
-      .layer-card {
+      /** 流域统计条：流域 tab 底部 */
+      .map-stats {
         flex: 0 0 auto;
-        max-height: 55%;
+        padding: 7px 12px;
+        font-size: 12px;
+        color: #475569;
+        border-top: 1px solid #eef1f6;
+        background: rgba(255, 255, 255, 0.35);
+        text-align: center;
+        white-space: nowrap;
       }
+    }
+
+    /** 图层控制：地球按钮与面板表头融合，面板从表头下方无缝展开 */
+    .layer-wrap {
+      position: absolute;
+      top: 12px;
+      left: 344px;
+      width: auto;
+      z-index: 30;
+      pointer-events: auto;
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(18px) saturate(1.5);
+      -webkit-backdrop-filter: blur(18px) saturate(1.5);
+      border: 1px solid rgba(255, 255, 255, 0.5);
+      border-radius: 10px;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.16);
+      overflow: hidden;
+    }
+
+    .om-left.collapsed ~ .layer-wrap {
+      left: 72px;
+    }
+
+    .layer-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 8px;
+    }
+
+    .layer-wrap.open .layer-head {
+      border-bottom: 1px solid #eef1f6;
+    }
+
+    .lh-title {
+      flex: 1 1 auto;
+      font-size: 13px;
+      font-weight: 600;
+      color: #0f172a;
+      user-select: none;
+    }
+
+    .chev {
+      color: #64748b;
+      transition: transform 0.2s;
+      line-height: 1;
+
+      &.open {
+        transform: rotate(180deg);
+      }
+    }
+
+    .layer-body {
+      width: 320px;
+      max-height: calc(100vh - 170px);
+      overflow: auto;
+
+      /* 面板内嵌时隐藏 LayerControl 自带表头（由融合表头替代），内容区自适应高度 */
+      :deep(.lc-head),
+      :deep(.lc-resize) {
+        display: none;
+      }
+
+      :deep(.lc-body) {
+        height: auto !important;
+        max-height: none;
+      }
+    }
+
+    .layer-pop-enter-active,
+    .layer-pop-leave-active {
+      transition: opacity 0.18s ease, transform 0.18s ease;
+      transform-origin: top left;
+    }
+
+    .layer-pop-enter-from,
+    .layer-pop-leave-to {
+      opacity: 0;
+      transform: translateY(-10px) scale(0.97);
+    }
+
+    .layer-pop-enter-active,
+    .layer-pop-leave-active {
+      transition: opacity 0.18s ease, transform 0.18s ease;
+    }
+
+    .layer-pop-enter-from,
+    .layer-pop-leave-to {
+      opacity: 0;
+      transform: translateY(-12px) translateX(8px) scale(0.95);
+    }
+
+    .om-left.collapsed ~ .layer-pop {
+      left: 72px;
     }
 
     .om-right {
@@ -733,9 +975,10 @@
       align-items: center;
       gap: 8px;
       padding: 6px 8px;
-      background: rgba(255, 255, 255, 0.92);
-      backdrop-filter: blur(10px);
-      border: 1px solid rgba(255, 255, 255, 0.7);
+      background: rgba(255, 255, 255, 0.42);
+      backdrop-filter: blur(18px) saturate(1.5);
+      -webkit-backdrop-filter: blur(18px) saturate(1.5);
+      border: 1px solid rgba(255, 255, 255, 0.5);
       border-radius: 10px;
       box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12);
       pointer-events: auto;
@@ -766,9 +1009,10 @@
     .om-zoom {
       display: flex;
       overflow: hidden;
-      background: rgba(255, 255, 255, 0.92);
-      backdrop-filter: blur(10px);
-      border: 1px solid rgba(255, 255, 255, 0.7);
+      background: rgba(255, 255, 255, 0.42);
+      backdrop-filter: blur(18px) saturate(1.5);
+      -webkit-backdrop-filter: blur(18px) saturate(1.5);
+      border: 1px solid rgba(255, 255, 255, 0.5);
       border-radius: 10px;
       box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12);
 

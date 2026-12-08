@@ -14,6 +14,8 @@ enum Api {
   geomUpdate = '/sh/report/map/admin/geom/update',
   geomByPid = '/sh/report/map/admin/geom/by-pid',
   fileScan = '/sh/report/map/file/scan',
+  fileRoot = '/sh/report/map/file/root',
+  fileDir = '/sh/report/map/file/dir',
   fileList = '/sh/report/map/file/list',
   fileFacets = '/sh/report/map/file/facets',
   fileByPid = '/sh/report/map/file/by-pid',
@@ -98,7 +100,19 @@ export const uploadCommonFile = (file: File) =>
 
 // ---------------------------------------------------------------- 文件对象管理（磁盘照片/视频索引）
 
-export const scanFiles = () => defHttp.post({ url: Api.fileScan });
+/** 扫描照片根目录（rootPath 指定服务器目录；不传沿用上次扫描/配置目录） */
+export const scanFiles = (rootPath?: string) =>
+  defHttp.post<Recordable>({ url: Api.fileScan, params: { rootPath: rootPath || undefined } });
+
+/** 当前生效的照片根目录（预填扫描输入框用） */
+export const getFileRoot = () => defHttp.get<string>({ url: Api.fileRoot });
+
+/** 浏览服务器目录（path 为空返回磁盘根列表），供目录选择弹窗逐级进入；错误自行提示 */
+export const getDirList = (path?: string) =>
+  defHttp.get<{ current: string; parent: string | null; dirs: { name: string; path: string }[] }>(
+    { url: Api.fileDir, params: { path: path || undefined } },
+    { errorMessageMode: 'none' }
+  );
 
 export const getFileList = (params: Recordable) => defHttp.get({ url: Api.fileList, params });
 
