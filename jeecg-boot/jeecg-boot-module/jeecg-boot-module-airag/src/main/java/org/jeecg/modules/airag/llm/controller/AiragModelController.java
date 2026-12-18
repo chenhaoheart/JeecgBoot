@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.alibaba.fastjson2.JSONObject;
 import dev.langchain4j.data.message.UserMessage;
 import dev.langchain4j.model.embedding.EmbeddingModel;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -269,6 +270,13 @@ public class AiragModelController extends JeecgController<AiragModel, IAiragMode
                     aiChatHandler.imageGenerate(airagModel, "Generate a picture of a cartoon cat", aiChatParams);
                 }
                 //update-end---author:wangshuai---date:2026-03-02---for:兼容图生图模型测试---
+            } else if (LLMConsts.MODEL_TYPE_VOICE.equals(airagModel.getModelType())) {
+                // 火山方舟语音模型使用 openspeech 的 X-Api-Key + X-Api-Resource-Id 协议，
+                // 与 langchain4j 的 LLM/EMBED/IMAGE 测试通道不同，这里先校验必填配置。
+                JSONObject voiceCredential = JSONObject.parseObject(airagModel.getCredential());
+                AssertUtils.assertNotEmpty("语音模型需要配置 API Key", voiceCredential == null ? null : voiceCredential.getString("apiKey"));
+                AssertUtils.assertNotEmpty("语音模型需要配置 X-Api-Resource-Id", voiceCredential == null ? null : voiceCredential.getString("resourceId"));
+                AssertUtils.assertNotEmpty("语音模型接口地址不能为空", airagModel.getBaseUrl());
             }
             //update-end---author:wangshuai---date:2026-01-07---for:【QQYUN-12145】【AI】AI 绘画创作---
         }catch (Exception e){

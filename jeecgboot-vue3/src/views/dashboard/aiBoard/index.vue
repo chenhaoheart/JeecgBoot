@@ -19,13 +19,13 @@
     </a-row>
 
     <a-row v-if="isWork" :gutter="[12, 12]" class="section">
-      <a-col :xs="24" :lg="8">
+      <a-col :xs="24" :lg="6">
         <a-card title="章节状态" :bordered="false" :loading="loading">
-          <Pie v-if="reportStatus.length" :chartData="reportStatus" height="280px" />
+          <Pie v-if="reportStatus.length" :chartData="reportStatus" :option="statusPieOption" height="280px" />
           <a-empty v-else-if="!loading" description="还没有生成章节" />
         </a-card>
       </a-col>
-      <a-col :xs="24" :lg="16">
+      <a-col :xs="24" :lg="18">
         <a-card title="全部报告" :bordered="false" :loading="loading">
           <div class="report-tools">
             <a-input-search v-model:value="keyword" allow-clear placeholder="搜索流域或批次" style="width: 240px" />
@@ -118,6 +118,26 @@
   const barOption = {
     grid: { left: 8, right: 8, bottom: 4, top: 24, containLabel: true },
     xAxis: { type: 'category', axisLabel: { interval: 0, rotate: 28, fontSize: 11 } },
+  };
+
+  // 1/4 宽度下适度放大饼图，标签移到内部，避免外侧标签被卡片裁掉
+  const statusPieOption = {
+    legend: {
+      bottom: 0,
+      left: 'center',
+      icon: 'circle',
+      itemWidth: 8,
+      itemHeight: 8,
+      textStyle: { fontSize: 11, color: 'rgba(0,0,0,0.45)' },
+    },
+    series: [
+      {
+        type: 'pie',
+        radius: '80%',
+        center: ['50%', '45%'],
+        label: { show: true, position: 'inside', formatter: '{d}%', color: '#fff', fontSize: 12, fontWeight: 600 },
+      },
+    ],
   };
 
   const keyword = ref('');

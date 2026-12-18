@@ -53,6 +53,7 @@
                     <span v-if="item === 'LLM'">语言模型</span>
                     <span v-else-if="item === 'EMBED'">向量模型</span>
                     <span v-else-if="item === 'IMAGE'">图像模型</span>
+                    <span v-else-if="item === 'VOICE'">语音模型</span>
                   </a-select-option>
                 </a-select>
               </template>
@@ -77,7 +78,7 @@
               </template>
 
               <template #modelName="{ model, field }">
-                <AutoComplete v-model:value="model[field]" :options="modelNameAddOption" :filter-option="filterOption">
+                <AutoComplete v-model:value="model[field]" :options="modelNameAddOption" :filter-option="filterOption" @change="handleModelNameChange">
                   <template #option="{ value, label, descr, type }">
                     <a-tooltip placement="right" color="#ffffff" :overlayInnerStyle="{ color:'#646a73' }">
                       <template #title>
@@ -94,6 +95,8 @@
                           <a-tag v-if="type && type.split(',').includes('image')" color="#C3D9DC">图像分析</a-tag>
                           <a-tag v-if="type && type.split(',').includes('vector')" color="#D4E0D8">向量</a-tag>
                           <a-tag v-if="type && type.split(',').includes('embeddings')" color="#FFEBD3">文本嵌入</a-tag>
+                          <a-tag v-if="type && type.split(',').includes('tts')" color="#D9CCF2">语音合成</a-tag>
+                          <a-tag v-if="type && type.split(',').includes('asr')" color="#C3D9DC">语音识别</a-tag>
                         </div>
                       </div>
                     </a-tooltip>
@@ -278,6 +281,9 @@
               if (credential.httpVersionOne) {
                 values.result.httpVersionOne = credential.httpVersionOne;
               }
+              if (credential.resourceId) {
+                values.result.resourceId = credential.resourceId;
+              }
             }
             let provider = values.result.provider;
             let data = model.data.filter((item) => {
@@ -297,6 +303,15 @@
             }
             if(values.result.modelParams){
               let allParams = JSON.parse(values.result.modelParams);
+              // 语音模型的音色/语速保存在 model_params 顶层，编辑时回填到表单
+              if (allParams.voice !== undefined) {
+                values.result.voice = allParams.voice;
+                delete allParams.voice;
+              }
+              if (allParams.speed !== undefined) {
+                values.result.speed = allParams.speed;
+                delete allParams.speed;
+              }
               if (allParams.extraParams) {
                 values.result.extraParams = JSON.stringify(allParams.extraParams, null, 2);
                 delete allParams.extraParams;
@@ -386,7 +401,31 @@
         modelTypeAddOption.value = item.type;
         setTimeout(()=>{
           setFieldsValue({ 'provider': item.value, 'baseUrl': item.baseUrl })
+          if (item.value === 'VOLCENGINE_VOICE') {
+            modelNameAddOption.value = item.VOICE;
+            modelParamsShow.value = false;
+            const first = item.VOICE[0];
+            setFieldsValue({
+              modelType: 'VOICE',
+              modelName: item.VOICEDefaultValue,
+              resourceId: first.resourceId,
+              baseUrl: first.baseUrl,
+            })
+          }
         },100)
+      }
+
+      /**
+       * 切换火山方舟语音模型时，自动带出 X-Api-Resource-Id 和接口地址
+       */
+      function handleModelNameChange(value: string) {
+        if (modelData.value.value !== 'VOLCENGINE_VOICE' || !value) {
+          return;
+        }
+        const item = (modelData.value.VOICE || []).find((v) => v.value === value);
+        if (item) {
+          setFieldsValue({ resourceId: item.resourceId, baseUrl: item.baseUrl });
+        }
       }
 
       /**
@@ -400,8 +439,19 @@
             apiKey: values.apiKey,
             secretKey: values.secretKey,
             httpVersionOne: values.httpVersionOne,
+            resourceId: values.resourceId,
           }
           let params = {};
+          if (values.provider === 'VOLCENGINE_VOICE') {
+            if (values.voice) {
+              params.voice = values.voice;
+            }
+            if (values.speed !== undefined && values.speed !== null && values.speed !== '') {
+              params.speed = Number(values.speed);
+            }
+            delete values.voice;
+            delete values.speed;
+          }
           if(modelParamsRef.value){
             let seniorParams = modelParamsRef.value.emitChange();
             if(seniorParams){
@@ -471,8 +521,19 @@
             apiKey: values.apiKey,
             secretKey: values.secretKey,
             httpVersionOne: values.httpVersionOne,
+            resourceId: values.resourceId,
           };
           let params = {};
+          if (values.provider === 'VOLCENGINE_VOICE') {
+            if (values.voice) {
+              params.voice = values.voice;
+            }
+            if (values.speed !== undefined && values.speed !== null && values.speed !== '') {
+              params.speed = Number(values.speed);
+            }
+            delete values.voice;
+            delete values.speed;
+          }
           if (modelParamsRef.value) {
             //update-begin---author:wangshuai---date:2026-03-20---for:【issues/8】保存激活qwen-vl-ocr模型报错---
             let seniorParams = modelParamsRef.value.emitChange();
@@ -572,6 +633,7 @@
         cancel,
         registerForm,
         handleModelTypeChange,
+        handleModelNameChange,
         modelTypeAddOption,
         modelNameAddOption,
         goToList,

@@ -154,6 +154,18 @@
       "EMBEDDefaultValue": "doubao-embedding-vision"
     },
     {
+      "title": "火山方舟语音",
+      "value": "VOLCENGINE_VOICE",
+      "sort": 36,
+      "VOICE": [
+        {"label": "豆包语音合成模型2.0", "value": "doubao-seed-tts-2.0", "descr": "方舟 Agent Plan 语音合成模型。请求头 X-Api-Resource-Id 固定填 seed-tts-2.0，使用 Agent Plan 专属 API Key；音色通过 speaker 指定（如 zh_female_gaolengyujie_uranus_bigtts）。\n接口：HTTP POST https://openspeech.bytedance.com/api/v3/plan/tts/unidirectional（低延迟可用 wss://openspeech.bytedance.com/api/v3/plan/tts/bidirection）。", "type": "tts", "resourceId": "seed-tts-2.0", "baseUrl": "https://openspeech.bytedance.com/api/v3/plan/tts/unidirectional"},
+        {"label": "豆包流式语音识别模型2.0", "value": "doubao-seed-asr-2.0", "descr": "方舟 Agent Plan 流式语音识别模型。请求头 X-Api-Resource-Id 固定填 volc.seedasr.sauc.duration，使用 Agent Plan 专属 API Key。\n接口：wss://openspeech.bytedance.com/api/v3/plan/sauc/bigmodel_async（边说边出字）或 wss://openspeech.bytedance.com/api/v3/plan/sauc/bigmodel_nostream（整段高精度结果）。", "type": "asr", "resourceId": "volc.seedasr.sauc.duration", "baseUrl": "wss://openspeech.bytedance.com/api/v3/plan/sauc/bigmodel_async"}
+      ],
+      "type": ["VOICE"],
+      "baseUrl": "https://openspeech.bytedance.com/api/v3/plan/tts/unidirectional",
+      "VOICEDefaultValue": "doubao-seed-tts-2.0"
+    },
+    {
       "title": "千帆大模型",
       "value": "QIANFAN",
       "sort": 90,

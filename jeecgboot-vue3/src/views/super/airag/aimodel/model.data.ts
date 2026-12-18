@@ -68,12 +68,37 @@ export const formSchema: FormSchema[] = [
     },
   },
   {
+    label: '资源ID (X-Api-Resource-Id)',
+    field: 'resourceId',
+    required: ({ values }) => values.provider === 'VOLCENGINE_VOICE',
+    component: 'Input',
+    helpMessage: '火山方舟语音模型必填：语音合成为 seed-tts-2.0，语音识别为 volc.seedasr.sauc.duration',
+    ifShow: ({ values }) => values.provider === 'VOLCENGINE_VOICE',
+  },
+  {
+    label: '音色 (speaker)',
+    field: 'voice',
+    required: false,
+    component: 'Input',
+    helpMessage: '语音合成音色，如 zh_female_gaolengyujie_uranus_bigtts；语音识别可留空',
+    ifShow: ({ values }) => values.provider === 'VOLCENGINE_VOICE',
+  },
+  {
+    label: '语速',
+    field: 'speed',
+    required: false,
+    component: 'InputNumber',
+    helpMessage: '语音合成语速，留空使用默认 1.0；语音识别可留空',
+    ifShow: ({ values }) => values.provider === 'VOLCENGINE_VOICE',
+  },
+  {
     label: 'Secret Key',
     field: 'secretKey',
     required: false,
     component: 'InputPassword',
     ifShow: ({ values }) => {
       if (
+        values.provider === 'VOLCENGINE_VOICE' ||
         values.provider === 'DEEPSEEK' ||
         values.provider === 'OLLAMA' ||
         values.provider === 'OPENAI' ||
@@ -144,4 +169,5 @@ export const imageList = ref<any>({
   KIMI: kimi,
   MINIMAX: minimax,
   VOLCENGINE: volcengine,
+  VOLCENGINE_VOICE: volcengine,
 });
