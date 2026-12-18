@@ -6,7 +6,17 @@
     <template v-else-if="dataSource">
       <div v-if="isMultiSession" class="leftArea" :class="[expand ? 'expand' : 'shrink']">
         <div class="content">
-          <slide :source="source" v-if="uuid" :dataSource="dataSource" @save="handleSave" :prologue="prologue" :appData="appData" @click="handleChatClick"></slide>
+          <slide
+            :source="source"
+            v-if="uuid"
+            :dataSource="dataSource"
+            @save="handleSave"
+            :prologue="prologue"
+            :appData="appData"
+            :usingContext="usingContext"
+            @toggle-using-context="toggleUsingContext"
+            @click="handleChatClick"
+          ></slide>
         </div>
         <div class="toggle-btn" @click="handleToggle">
           <span class="icon">
@@ -36,6 +46,9 @@
           :showAdvertising = "showAdvertising"
           :hasExtraFlowInputs="hasExtraFlowInputs"
           :conversationSettings="getCurrentSettings"
+          :usingContext="usingContext"
+          :showContextButton="!isMultiSession"
+          @toggle-using-context="toggleUsingContext"
           @edit-settings="handleEditSettings"
           ref="chatRef"
         ></chat>
@@ -61,6 +74,7 @@
   import ConversationSettingsModal from './components/ConversationSettingsModal.vue';
   import { Spin, message } from 'ant-design-vue';
   import { ref, watch, nextTick, onUnmounted, onMounted, computed } from 'vue';
+  import type { PropType } from 'vue';
   import { useUserStore } from '/@/store/modules/user';
   import { JEECG_CHAT_KEY } from '/@/enums/cacheEnum';
   import { defHttp } from '/@/utils/http/axios';
@@ -68,6 +82,16 @@
   import { useAppInject } from "@/hooks/web/useAppInject";
   import Loading from '@/components/Loading/src/Loading.vue';
   import { getChatErrorMessage } from './chatError';
+
+  const props = defineProps({
+    /** 开启后不再从路由读取应用id和参数，固定为系统默认助手（悬浮窗挂在布局层，当前路由是任意业务页面） */
+    ignoreRoute: { type: Boolean, default: false },
+    /** 会话列表是否展开（v-model:expand）；不传时由组件内部维护 */
+    expand: { type: Boolean as PropType<boolean | undefined>, default: undefined },
+    /** 是否把容器高度锁定为挂载时的像素高度；窗口尺寸会变的场景（悬浮窗）需关闭 */
+    lockHeight: { type: Boolean, default: true },
+  });
+  const emit = defineEmits(['update:expand']);
 
   const router = useRouter();
   const userId = useUserStore().getUserInfo?.id;
@@ -77,7 +101,15 @@
   const dataSource = ref<any>({});
   const uuid = ref<string>('');
   const chatData = ref<any>([]);
-  const expand = ref<any>(true);
+  // 传了 expand 就以外部为准（如悬浮窗标题栏的历史对话按钮），否则用内部状态
+  const innerExpand = ref<any>(true);
+  const expand = computed({
+    get: () => (props.expand === undefined ? innerExpand.value : props.expand),
+    set: (value) => {
+      innerExpand.value = value;
+      emit('update:expand', value);
+    },
+  });
   const chatVisible = ref(true);
   const chatContainerRef = ref<any>(null);
   const chatContainerStyle = ref({});
@@ -110,6 +142,18 @@
   const flowInputs = ref<any[]>([]);
   //当前会话的设置
   const conversationSettings = ref<Record<string, Record<string, any>>>({});
+  // 发送消息是否携带历史聊天记录，历史面板与会话区共用
+  const usingContext = ref(true);
+
+  /** 切换上下文开关：按钮在历史面板里，状态和提示统一由这里处理 */
+  function toggleUsingContext() {
+    usingContext.value = !usingContext.value;
+    if (usingContext.value) {
+      message.success('当前模式下, 发送消息会携带之前的聊天记录');
+    } else {
+      message.warning('当前模式下, 发送消息不会携带之前的聊天记录');
+    }
+  }
 
   const priming = () => {
     dataSource.value = {
@@ -338,8 +382,10 @@
 
   onMounted(() => {
     loading.value = true;
-    let params: any = router.currentRoute.value.params;
-    let query: any = router.currentRoute.value.query;
+    // ignoreRoute 开启时不读路由
+    const fromRoute = !props.ignoreRoute;
+    let params: any = fromRoute ? router.currentRoute.value.params : {};
+    let query: any = fromRoute ? router.currentRoute.value.query : {};
     source.value = query.source;
     if(query.source){
       showAdvertising.value = query.source === 'chatJs';
@@ -469,7 +515,7 @@
   watch(
     () => chatContainerRef.value,
     () => {
-      if(chatContainerRef.value.offsetHeight){
+      if (props.lockHeight && chatContainerRef.value.offsetHeight) {
         chatContainerStyle.value = { height: `${chatContainerRef.value.offsetHeight} px` };
       }
     }

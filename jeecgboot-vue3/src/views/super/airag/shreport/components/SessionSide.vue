@@ -25,7 +25,7 @@
           :key="s.conversationId"
           class="session-item"
           :class="{ active: s.conversationId === conversationId }"
-          @click="switchSession(s)"
+          @click="onPick(s)"
         >
           <div class="s-body">
             <div class="s-title" :title="s.title || '新会话'">
@@ -49,7 +49,7 @@
           :key="s.conversationId"
           class="session-item archived"
           :class="{ active: s.conversationId === conversationId }"
-          @click="switchSession(s)"
+          @click="onPick(s)"
         >
           <div class="s-body">
             <div class="s-title" :title="s.title || '新会话'">
@@ -89,6 +89,8 @@
 
   defineOptions({ name: 'ShReportSessionSide' });
 
+  const emit = defineEmits<{ (e: 'select', session: ISession): void }>();
+
   const {
     sessions,
     conversationId,
@@ -112,6 +114,12 @@
   const archivedCount = computed(() => archivedSessions.value.length);
 
   const syncing = ref(false);
+
+  /** 选中会话：切换后通知外层（悬浮窗里用来收起历史抽屉） */
+  function onPick(s: ISession) {
+    switchSession(s);
+    emit('select', s);
+  }
 
   /** 强制以服务端为准重新对账：库里手工删掉的会话在这里会真正消失 */
   async function onRefresh() {

@@ -1,0 +1,245 @@
+$ vite
+build\vite\plugin\theme-plugin\index.ts (4:31) [33m[UNRESOLVED_IMPORT] [0mCould not resolve 'debug' in build/vite/plugin/theme-plugin/index.ts
+   [38;5;246m╭[0m[38;5;246m─[0m[38;5;246m[[0m build/vite/plugin/theme-plugin/index.ts:4:32 [38;5;246m][0m
+   [38;5;246m│[0m
+ [38;5;246m4 │[0m [38;5;249mi[0m[38;5;249mm[0m[38;5;249mp[0m[38;5;249mo[0m[38;5;249mr[0m[38;5;249mt[0m[38;5;249m [0m[38;5;249m{[0m[38;5;249m [0m[38;5;249md[0m[38;5;249me[0m[38;5;249mb[0m[38;5;249mu[0m[38;5;249mg[0m[38;5;249m [0m[38;5;249ma[0m[38;5;249ms[0m[38;5;249m [0m[38;5;249mD[0m[38;5;249me[0m[38;5;249mb[0m[38;5;249mu[0m[38;5;249mg[0m[38;5;249m [0m[38;5;249m}[0m[38;5;249m [0m[38;5;249mf[0m[38;5;249mr[0m[38;5;249mo[0m[38;5;249mm[0m[38;5;249m [0m'debug'[38;5;249m;[0m
+ [38;5;240m  │[0m                                ───┬───  
+ [38;5;240m  │[0m                                   ╰───── Module not found, treating it as an external dependency
+[38;5;246m───╯[0m
+
+build\vite\plugin\theme-plugin\index.ts (5:18) [33m[UNRESOLVED_IMPORT] [0mCould not resolve 'chalk' in build/vite/plugin/theme-plugin/index.ts
+   [38;5;246m╭[0m[38;5;246m─[0m[38;5;246m[[0m build/vite/plugin/theme-plugin/index.ts:5:19 [38;5;246m][0m
+   [38;5;246m│[0m
+ [38;5;246m5 │[0m [38;5;249mi[0m[38;5;249mm[0m[38;5;249mp[0m[38;5;249mo[0m[38;5;249mr[0m[38;5;249mt[0m[38;5;249m [0m[38;5;249mc[0m[38;5;249mh[0m[38;5;249ma[0m[38;5;249ml[0m[38;5;249mk[0m[38;5;249m [0m[38;5;249mf[0m[38;5;249mr[0m[38;5;249mo[0m[38;5;249mm[0m[38;5;249m [0m'chalk'[38;5;249m;[0m
+ [38;5;240m  │[0m                   ───┬───  
+ [38;5;240m  │[0m                      ╰───── Module not found, treating it as an external dependency
+[38;5;246m───╯[0m
+
+build\vite\plugin\theme-plugin\utils.ts (3:21) [33m[UNRESOLVED_IMPORT] [0mCould not resolve 'clean-css' in build/vite/plugin/theme-plugin/utils.ts
+   [38;5;246m╭[0m[38;5;246m─[0m[38;5;246m[[0m build/vite/plugin/theme-plugin/utils.ts:3:22 [38;5;246m][0m
+   [38;5;246m│[0m
+ [38;5;246m3 │[0m [38;5;249mi[0m[38;5;249mm[0m[38;5;249mp[0m[38;5;249mo[0m[38;5;249mr[0m[38;5;249mt[0m[38;5;249m [0m[38;5;249mC[0m[38;5;249ml[0m[38;5;249me[0m[38;5;249ma[0m[38;5;249mn[0m[38;5;249mC[0m[38;5;249mS[0m[38;5;249mS[0m[38;5;249m [0m[38;5;249mf[0m[38;5;249mr[0m[38;5;249mo[0m[38;5;249mm[0m[38;5;249m [0m'clean-css'[38;5;249m;[0m
+ [38;5;240m  │[0m                      ─────┬─────  
+ [38;5;240m  │[0m                           ╰─────── Module not found, treating it as an external dependency
+[38;5;246m───╯[0m
+
+build\vite\plugin\theme-plugin\antdDarkThemePlugin.ts (6:18) [33m[UNRESOLVED_IMPORT] [0mCould not resolve 'chalk' in build/vite/plugin/theme-plugin/antdDarkThemePlugin.ts
+   [38;5;246m╭[0m[38;5;246m─[0m[38;5;246m[[0m build/vite/plugin/theme-plugin/antdDarkThemePlugin.ts:6:19 [38;5;246m][0m
+   [38;5;246m│[0m
+ [38;5;246m6 │[0m [38;5;249mi[0m[38;5;249mm[0m[38;5;249mp[0m[38;5;249mo[0m[38;5;249mr[0m[38;5;249mt[0m[38;5;249m [0m[38;5;249mc[0m[38;5;249mh[0m[38;5;249ma[0m[38;5;249ml[0m[38;5;249mk[0m[38;5;249m [0m[38;5;249mf[0m[38;5;249mr[0m[38;5;249mo[0m[38;5;249mm[0m[38;5;249m [0m'chalk'[38;5;249m;[0m
+ [38;5;240m  │[0m                   ───┬───  
+ [38;5;240m  │[0m                      ╰───── Module not found, treating it as an external dependency
+[38;5;246m───╯[0m
+
+
+ WARN  [1m[33m[@vue/compiler-sfc][0m[33m defineEmits is a compiler macro and no longer needs to be imported.[0m
+
+
+
+ WARN  [1m[33m[@vue/compiler-sfc][0m[33m defineProps is a compiler macro and no longer needs to be imported.[0m
+
+
+
+ ERROR  [2m20:59:08[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /sh/report/agent/sessions?_t=1795352348172[39m
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1426:18)
+    at afterConnectMultiple (node:net:2095:7)
+
+
+ ERROR  [2m20:59:57[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /sh/report/map/geojson?layer=river&bbox=63.281250,1.757537,145.195313,59.534318&adcd=&_t=1795352397571[39m
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1426:18)
+    at afterConnectMultiple (node:net:2095:7)
+
+
+ ERROR  [2m20:59:57[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /sh/report/map/geojson?layer=danger&bbox=63.281250,1.757537,145.195313,59.534318&adcd=&_t=1795352397572[39m
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1426:18)
+    at afterConnectMultiple (node:net:2095:7)
+
+
+ ERROR  [2m20:59:57[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /sh/report/map/geojson?layer=admin&bbox=63.281250,1.757537,145.195313,59.534318&adcd=&_t=1795352397572[39m
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1426:18)
+    at afterConnectMultiple (node:net:2095:7)
+
+
+ ERROR  [2m20:59:57[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /sh/report/map/geojson?layer=village&bbox=63.281250,1.757537,145.195313,59.534318&adcd=&_t=1795352397572[39m
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1426:18)
+    at afterConnectMultiple (node:net:2095:7)
+
+
+ ERROR  [2m21:00:08[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /sh/report/agent/sessions?_t=1795352408170[39m
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1426:18)
+    at afterConnectMultiple (node:net:2095:7)
+
+
+ ERROR  [2m21:09:08[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /sh/report/agent/sessions?_t=1795352948181[39m
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1426:18)
+    at afterConnectMultiple (node:net:2095:7)
+
+
+ ERROR  [2m21:09:37[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /sh/report/map/prevention?pageNo=1&pageSize=10&_t=1795352977580[39m
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1426:18)
+    at afterConnectMultiple (node:net:2095:7)
+
+
+ ERROR  [2m21:09:37[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /sh/report/map/admin/datasets?_t=1795352977633[39m
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1426:18)
+    at afterConnectMultiple (node:net:2095:7)
+
+
+ ERROR  [2m21:09:37[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /sh/report/map/config?_t=1795352977634[39m
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1426:18)
+    at afterConnectMultiple (node:net:2095:7)
+
+
+ ERROR  [2m21:09:37[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /sh/report/map/filters?_t=1795352977634[39m
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1426:18)
+    at afterConnectMultiple (node:net:2095:7)
+
+
+ ERROR  [2m21:09:37[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /sh/report/map/stats?_t=1795352977634[39m
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1426:18)
+    at afterConnectMultiple (node:net:2095:7)
+
+
+ ERROR  [2m21:09:38[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /sh/report/map/prevention?pageNo=1&pageSize=10&_t=1795352978663[39m
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1426:18)
+    at afterConnectMultiple (node:net:2095:7)
+
+
+ ERROR  [2m21:09:38[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /sh/report/map/admin/datasets?_t=1795352978824[39m
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1426:18)
+    at afterConnectMultiple (node:net:2095:7)
+
+
+ ERROR  [2m21:09:38[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /sh/report/map/config?_t=1795352978826[39m
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1426:18)
+    at afterConnectMultiple (node:net:2095:7)
+
+
+ ERROR  [2m21:09:38[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /sh/report/map/filters?_t=1795352978827[39m
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1426:18)
+    at afterConnectMultiple (node:net:2095:7)
+
+
+ ERROR  [2m21:09:38[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /sh/report/map/stats?_t=1795352978828[39m
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1426:18)
+    at afterConnectMultiple (node:net:2095:7)
+
+
+ ERROR  [2m21:09:39[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /sh/report/map/geojson?layer=section&bbox=63.281250,1.757537,145.195313,59.534318&_t=1795352979275[39m
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1426:18)
+    at afterConnectMultiple (node:net:2095:7)
+
+
+ ERROR  [2m21:09:41[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /sh/report/map/geojson?layer=section&bbox=29.091797,0.703107,179.384766,60.020952&_t=1795352981181[39m
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1426:18)
+    at afterConnectMultiple (node:net:2095:7)
+
+
+ ERROR  [2m21:09:46[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /sys/permission/getUserPermissionByToken?_t=1795352986252[39m
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1426:18)
+    at afterConnectMultiple (node:net:2095:7)
+
+
+ ERROR  [2m21:09:47[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /sys/annountCement/getUnreadMessageCount?_t=1795352987416[39m
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1426:18)
+    at afterConnectMultiple (node:net:2095:7)
+
+
+ ERROR  [2m21:09:47[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /sys/user/verifyIzDefaultPwd?_t=1795352987417[39m
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1426:18)
+    at afterConnectMultiple (node:net:2095:7)
+
+
+ ERROR  [2m22:42:07[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /sys/permission/getUserPermissionByToken?_t=1795358527853[39m
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1426:18)
+    at afterConnectMultiple (node:net:2095:7)
+
+
+ ERROR  [2m22:42:08[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /sys/annountCement/getUnreadMessageCount?_t=1795358528805[39m
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1426:18)
+    at afterConnectMultiple (node:net:2095:7)
+
+
+ ERROR  [2m22:42:08[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /sys/user/verifyIzDefaultPwd?_t=1795358528805[39m
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1426:18)
+    at afterConnectMultiple (node:net:2095:7)
+
+
+ ERROR  [2m22:42:21[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /sh/report/agent/sessions?_t=1795358541989[39m
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1426:18)
+    at afterConnectMultiple (node:net:2095:7)
+
+
+ ERROR  [2m22:42:50[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /sys/permission/getUserPermissionByToken?_t=1795358570351[39m
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1426:18)
+    at afterConnectMultiple (node:net:2095:7)
+
+
+ ERROR  [2m22:42:51[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /sys/annountCement/getUnreadMessageCount?_t=1795358571092[39m
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1426:18)
+    at afterConnectMultiple (node:net:2095:7)
+
+
+ ERROR  [2m22:42:51[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /sys/user/verifyIzDefaultPwd?_t=1795358571092[39m
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1426:18)
+    at afterConnectMultiple (node:net:2095:7)
+
+
+ ERROR  [2m22:42:52[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /sh/report/agent/sessions?_t=1795358572005[39m
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1426:18)
+    at afterConnectMultiple (node:net:2095:7)
+
+
+ ERROR  [2m22:42:57[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /sh/report/agent/sessions?_t=1795358577757[39m
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1426:18)
+    at afterConnectMultiple (node:net:2095:7)
+
+
+ ERROR  [2m22:42:57[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /sh/report/agent/sessions?_t=1795358577974[39m
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1426:18)
+    at afterConnectMultiple (node:net:2095:7)
+
+
+ ERROR  [2m22:42:57[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /sh/report/agent/sessions?_t=1795358577976[39m
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1426:18)
+    at afterConnectMultiple (node:net:2095:7)
+
+
+ ERROR  [2m22:43:00[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /sh/report/agent/sessions?_t=1795358580752[39m
+AggregateError [ECONNREFUSED]: 
+    at internalConnectMultiple (node:net:1426:18)
+    at afterConnectMultiple (node:net:2095:7)
+

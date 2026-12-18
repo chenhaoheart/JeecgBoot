@@ -664,7 +664,7 @@
     flex-direction: column;
     height: 100%;
     min-height: 0;
-    background: #fff;
+    background: transparent;
 
     &.compact {
       flex: 1;
@@ -739,48 +739,53 @@
     flex-wrap: wrap;
     gap: 6px;
     padding: 8px 16px;
-    border-bottom: 1px solid #eef1f6;
+    border-bottom: 1px solid rgba(23, 43, 99, 0.06);
 
     .ch-lamp {
+      padding: 0 9px;
       font-size: 12px;
       line-height: 22px;
-      padding: 0 8px;
+      color: #667085;
+      background: rgba(255, 255, 255, 0.78);
+      border: 1px solid rgba(23, 43, 99, 0.1);
       border-radius: 999px;
-      border: 1px solid #e2e8f0;
-      color: #94a3b8;
-      background: #f8fafc;
+      transition:
+        color 0.18s,
+        background 0.18s,
+        border-color 0.18s;
     }
 
     .ch-lamp.live {
       color: #0958d9;
-      border-color: #1677ff;
       background: #e6f4ff;
-      animation: gb-led 0.7s ease-in-out infinite;
+      border-color: rgba(22, 119, 255, 0.5);
+      animation: gb-led 1s ease-in-out infinite;
     }
 
     .ch-lamp.done {
       color: #389e0d;
-      border-color: #b7eb8f;
       background: #f6ffed;
+      border-color: #b7eb8f;
     }
 
     .ch-lamp.failed {
       color: #cf1322;
-      border-color: #ffccc7;
       background: #fff2f0;
+      border-color: #ffccc7;
     }
   }
 
   .gb-now {
     display: flex;
-    align-items: center;
     gap: 8px;
-    padding: 8px 16px;
-    border-bottom: 1px solid #eef1f6;
+    align-items: center;
+    padding: 9px 16px;
     font-size: 13px;
+    background: rgba(255, 255, 255, 0.6);
+    border-bottom: 1px solid rgba(23, 43, 99, 0.06);
 
     &.now-running {
-      background: #e6f4ff;
+      background: linear-gradient(120deg, rgba(230, 244, 255, 0.9), rgba(255, 255, 255, 0.7));
     }
 
     .now-text {
@@ -790,15 +795,21 @@
     .now-extra {
       margin-left: auto;
       font-size: 12px;
-      color: #1677ff;
+      color: @primary-color;
     }
   }
 
   .gb-canvas {
     flex: 0 0 auto;
-    padding: 16px 12px 8px;
+    padding: 14px 12px 10px;
     overflow-x: auto;
     overflow-y: hidden;
+    background-color: rgba(255, 255, 255, 0.55);
+    background-image: radial-gradient(rgba(23, 43, 99, 0.09) 1px, transparent 1px);
+    background-size: 16px 16px;
+    border-radius: 12px;
+    margin: 8px 12px 4px;
+    border: 1px solid rgba(23, 43, 99, 0.06);
   }
 
   .gb-svg {
@@ -842,20 +853,26 @@
   }
 
   .gb-node {
-    fill: #f8fafc;
-    stroke: #d0d7e2;
+    fill: #fff;
+    stroke: rgba(23, 43, 99, 0.16);
     stroke-width: 1.2;
+    filter: drop-shadow(0 3px 6px rgba(16, 33, 61, 0.08));
+    transition:
+      fill 0.2s ease,
+      stroke 0.2s ease;
   }
 
   .gb-node.picked {
+    stroke: @primary-color;
     stroke-width: 2.4;
   }
 
   .st-running {
-    fill: #e6f4ff;
+    fill: #e8f2ff;
     stroke: #1677ff;
     stroke-width: 2.6;
-    animation: gb-pulse 0.7s ease-in-out infinite;
+    filter: drop-shadow(0 0 10px rgba(22, 119, 255, 0.5));
+    animation: gb-pulse 1.1s ease-in-out infinite;
   }
 
   .gb-led {
@@ -902,13 +919,15 @@
   }
 
   .st-done {
-    fill: #f6ffed;
+    fill: #f0fbe8;
     stroke: #52c41a;
+    stroke-width: 1.6;
   }
 
   .st-failed {
-    fill: #fff2f0;
+    fill: #fff1f0;
     stroke: #ff4d4f;
+    stroke-width: 1.8;
   }
 
   .gb-node-label {

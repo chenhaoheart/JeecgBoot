@@ -1,0 +1,10 @@
+[WARN] The "pnpm" field in package.json is no longer read by pnpm. The following keys were ignored: "pnpm.onlyBuiltDependencies". See https://pnpm.io/settings for the new home of each setting.
+Error: ERR_PNPM_IGNORED_BUILDS
+
+  × installing dependencies
+  ╰─▶ Ignored build scripts: @logicflow/core@2.2.4, @scarf/scarf@1.4.0, core-
+      js@2.6.12, core-js@3.49.0, esbuild@0.14.54, esbuild@0.28.1, vue-
+      demi@0.14.10
+  help: Run "pnpm approve-builds" to pick which dependencies should be allowed
+        to run scripts.
+

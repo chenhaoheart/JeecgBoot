@@ -1,0 +1,661 @@
+// AI 助手主题：容器加上 .ai-assistant-theme 即生效（悬浮窗、/ai 页面），其它使用 AiChat 的页面不受影响。
+// 可调参数全部收敛为 --ai-* 变量，换肤只需改这一段。
+.ai-assistant-theme {
+  // 品牌蓝分两档：亮色只用于大面积填充，文字和描边用深一档，保证 4.5:1 对比度
+  --ai-accent: #1890ff;
+  --ai-accent-strong: #1a6ef0;
+  --ai-accent-text: #0b5fd0;
+  --ai-accent-tint: #e8f2ff;
+  --ai-accent-tint-strong: #dcecff;
+  --ai-accent-border: rgba(24, 144, 255, 0.45);
+  --ai-accent-glow: rgba(26, 110, 240, 0.42);
+  --ai-focus-ring: rgba(24, 144, 255, 0.16);
+  // 中性色：偏冷的蓝灰
+  --ai-ink: #172033;
+  --ai-ink-2: #445066;
+  --ai-ink-3: #4f5a70;
+  --ai-ink-4: #8a94a8;
+  --ai-line: rgba(23, 43, 99, 0.1);
+  --ai-line-strong: rgba(23, 43, 99, 0.2);
+  --ai-canvas: #f3f7fd;
+  // 会话画布的渐变：最深处（#cfe0ff）上的说明文字仍保持 4.5:1 以上的对比度
+  --ai-canvas-gradient: linear-gradient(168deg, #eef7ff 0%, #dfeeff 50%, #cfe0ff 100%);
+  --ai-surface: #ffffff;
+  --ai-surface-2: #f0f5fc;
+  // 标题栏：深海军蓝，呼应系统的深色侧栏
+  --ai-header: #0f2d5c;
+  --ai-header-ink: #f3f7ff;
+  --ai-header-soft: #9cc9ff;
+  --ai-header-line: rgba(255, 255, 255, 0.14);
+  --ai-header-hover: rgba(255, 255, 255, 0.14);
+  --ai-focus: #8ec5ff;
+  --ai-radius: 14px;
+  --ai-shadow-card: 0 1px 2px rgba(16, 40, 80, 0.04), 0 6px 16px -10px rgba(16, 40, 80, 0.18);
+  --ai-shadow-float: 0 1px 2px rgba(16, 40, 80, 0.04), 0 10px 28px -16px rgba(16, 40, 80, 0.28);
+  --ai-shadow-window: 0 2px 6px rgba(10, 30, 70, 0.08), 0 24px 56px -20px rgba(10, 30, 70, 0.4);
+  --ai-window-border: rgba(15, 45, 92, 0.22);
+  --ai-ease: cubic-bezier(0.2, 0, 0, 1);
+  // 设置齿轮图标（8 齿、中心镂空），作为遮罩用，颜色跟随 currentColor
+  --ai-icon-setting: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2024%2024'%3E%3Cpath%20fill-rule%3D'evenodd'%20d%3D'M10.5%202.9%20A9.25%209.25%200%200%201%2013.5%202.9%20L13.7%205.1%20A7.1%207.1%200%200%201%2015.7%205.9%20L17.4%204.5%20A9.25%209.25%200%200%201%2019.5%206.6%20L18.1%208.3%20A7.1%207.1%200%200%201%2018.9%2010.3%20L21.1%2010.5%20A9.25%209.25%200%200%201%2021.1%2013.5%20L18.9%2013.7%20A7.1%207.1%200%200%201%2018.1%2015.7%20L19.5%2017.4%20A9.25%209.25%200%200%201%2017.4%2019.5%20L15.7%2018.1%20A7.1%207.1%200%200%201%2013.7%2018.9%20L13.5%2021.1%20A9.25%209.25%200%200%201%2010.5%2021.1%20L10.3%2018.9%20A7.1%207.1%200%200%201%208.3%2018.1%20L6.6%2019.5%20A9.25%209.25%200%200%201%204.5%2017.4%20L5.9%2015.7%20A7.1%207.1%200%200%201%205.1%2013.7%20L2.9%2013.5%20A9.25%209.25%200%200%201%202.9%2010.5%20L5.1%2010.3%20A7.1%207.1%200%200%201%205.9%208.3%20L4.5%206.6%20A9.25%209.25%200%200%201%206.6%204.5%20L8.3%205.9%20A7.1%207.1%200%200%201%2010.3%205.1%20L10.5%202.9%20Z%20M15.6%2012%20A3.6%203.6%200%201%201%208.4%2012%20A3.6%203.6%200%201%201%2015.6%2012%20Z'%2F%3E%3C%2Fsvg%3E") center / 16px 16px no-repeat;
+
+  .chat-container {
+    border-color: var(--ai-line);
+    // 会话画布：自上而下由浅入深的蓝色渐变
+    background: var(--ai-canvas-gradient);
+
+    // ---------- 会话区 ----------
+    .chatWrap {
+      padding: 14px 16px 12px;
+
+      .content {
+        background: transparent;
+      }
+    }
+
+    .header-title {
+      height: 38px;
+      margin-left: 8px;
+      padding-bottom: 0;
+      color: var(--ai-ink);
+      font-size: 15px;
+      font-weight: 600;
+
+      .edit-btn {
+        color: var(--ai-ink-3);
+      }
+    }
+
+    // 不显示滚动条（消息区、历史列表、快捷指令），内容仍可用滚轮、触控板滚动
+    .main .scrollArea,
+    .leftArea .historyArea,
+    .presetQuestion-wrap ul {
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+
+      &::-webkit-scrollbar {
+        display: none;
+        width: 0;
+        height: 0;
+      }
+    }
+
+    // 消息区滚动频繁且内容可能很长，提示浏览器为滚动单独优化，滚动更跟手
+    .main .scrollArea {
+      will-change: scroll-position;
+    }
+
+    // ---------- 消息 ----------
+    .chat {
+      margin-bottom: 18px;
+    }
+
+    // 限制行宽：窗口很宽时正文一行不超过约 60 个汉字
+    .chat > .content {
+      max-width: min(90%, 880px);
+    }
+
+    .avatar {
+      margin-right: 12px;
+
+      img {
+        width: 36px;
+        height: 36px;
+      }
+    }
+
+    .chat.self .avatar {
+      margin-left: 12px;
+
+      img {
+        box-shadow: 0 0 0 2px var(--ai-surface), 0 2px 6px rgba(16, 40, 80, 0.12);
+      }
+    }
+
+    // 助手头像：品牌 Logo 放进带描边的圆角托盘
+    .chat.chatgpt .avatar {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 36px;
+      height: 36px;
+      padding: 3px;
+      border-radius: 10px;
+      background: var(--ai-surface);
+      box-shadow: 0 0 0 1px var(--ai-line), 0 2px 6px rgba(16, 40, 80, 0.08);
+
+      img {
+        width: 100%;
+        height: 100%;
+        border-radius: 7px;
+      }
+    }
+
+    .content .date {
+      margin-bottom: 6px;
+      color: var(--ai-ink-3);
+
+      // 助手名称（后面还跟着时间的那个 span）
+      span:has(+ span) {
+        color: var(--ai-ink-2);
+        font-weight: 500;
+      }
+    }
+
+    .textWrap {
+      border-radius: var(--ai-radius);
+      line-height: 1.65;
+
+      // 用户消息
+      &.self {
+        padding: 10px 14px;
+        border-top-right-radius: 6px;
+        background: var(--ai-accent-strong);
+        box-shadow: 0 2px 10px -2px var(--ai-accent-glow);
+      }
+
+      // 助手消息
+      &.chatgpt {
+        padding: 12px 14px;
+        border: 1px solid var(--ai-line);
+        border-top-left-radius: 6px;
+        background: var(--ai-surface);
+        box-shadow: var(--ai-shadow-card);
+        color: var(--ai-ink);
+
+        .markdown-body {
+          // 原样式给正文加的灰底，在白色卡片里多余
+          padding-right: 40px;
+          background-color: transparent;
+        }
+      }
+    }
+
+    // 思考过程：不用“圆角 + 左侧竖线”的写法，改成一层浅底
+    .thinkArea .textWrap {
+      padding-left: 14px;
+      border: 0;
+      border-radius: 10px;
+      background: var(--ai-surface-2);
+      box-shadow: none;
+      color: var(--ai-ink-2);
+    }
+
+    // Markdown 的配色由这套变量驱动，整体换成主题色板
+    .markdown-body {
+      --color-fg-default: var(--ai-ink);
+      --color-fg-muted: var(--ai-ink-3);
+      --color-canvas-subtle: var(--ai-surface-2);
+      --color-border-default: var(--ai-line-strong);
+      --color-border-muted: var(--ai-line);
+      --color-accent-fg: var(--ai-accent-text);
+
+      color: var(--ai-ink);
+      font-size: 14px;
+      line-height: 1.65;
+
+      // 代码块在白色卡片里需要一层底色来区分
+      pre {
+        border: 1px solid var(--ai-line);
+        border-radius: 8px;
+        background: var(--ai-surface-2);
+      }
+
+      :not(pre) > code {
+        border-radius: 5px;
+        background: rgba(11, 95, 208, 0.08);
+      }
+    }
+
+    .copyMarkdownBtn {
+      color: var(--ai-ink-3);
+      background: var(--ai-surface-2);
+      box-shadow: 0 0 0 1px var(--ai-line);
+      opacity: 1;
+
+      &:hover,
+      &:focus-visible {
+        color: var(--ai-accent-text);
+        background: var(--ai-accent-tint);
+        opacity: 1;
+      }
+    }
+
+    .question {
+      border-color: var(--ai-line);
+      background: var(--ai-surface);
+      box-shadow: var(--ai-shadow-card);
+
+      &:hover {
+        border-color: var(--ai-accent);
+      }
+    }
+
+    .retrieval,
+    .flow-output-segments,
+    .file-item {
+      background: var(--ai-surface-2);
+    }
+
+    .images .image img,
+    .flow-output-segments .image img {
+      border-radius: 8px;
+    }
+
+    .tool-exec-card {
+      border-color: var(--ai-line);
+      background: var(--ai-surface-2);
+    }
+
+    .tool-exec-loading,
+    .tool-exec-empty {
+      border-color: var(--ai-line-strong);
+      background: var(--ai-surface-2);
+    }
+
+    // ---------- 输入区 ----------
+    .footer {
+      padding: 4px 14px 14px;
+
+      .topArea {
+        padding-left: 0;
+        margin-bottom: 8px;
+      }
+
+      .bottomArea {
+        .chat-textarea {
+          border-color: var(--ai-line);
+          border-radius: 16px;
+          background: var(--ai-surface);
+          box-shadow: var(--ai-shadow-float);
+          transition: border-color 0.15s ease, box-shadow 0.15s ease;
+
+          &:hover {
+            border-color: var(--ai-accent-border);
+          }
+
+          &.textarea-active {
+            border-color: var(--ai-accent) !important;
+            box-shadow: 0 0 0 3px var(--ai-focus-ring), var(--ai-shadow-float);
+          }
+
+          textarea.ant-input {
+            color: var(--ai-ink);
+
+            &::placeholder {
+              color: var(--ai-ink-3);
+            }
+          }
+
+          .file-card {
+            background: var(--ai-surface-2);
+          }
+
+          .textarea-action-bar {
+            margin-top: 6px;
+
+            .ant-divider-vertical {
+              border-color: var(--ai-line-strong);
+            }
+
+            // 左侧：上传入口
+            .sendBtn:not(.webSearchBtn) {
+              width: 30px;
+              height: 30px;
+              padding: 0;
+              color: var(--ai-ink-2);
+              border-radius: 8px;
+
+              &:not(:disabled) {
+                &:hover {
+                  color: var(--ai-ink);
+                  background: var(--ai-surface-2);
+                }
+              }
+            }
+
+            // 深度思考 / 联网搜索 / 图像生成
+            .webSearchBtn {
+              color: var(--ai-ink-2);
+              border-color: transparent;
+
+              &:hover {
+                color: var(--ai-ink);
+                border-color: transparent;
+                background: var(--ai-surface-2);
+              }
+
+              &.enabled {
+                color: var(--ai-accent-text) !important;
+                border-color: var(--ai-accent-border);
+                background: var(--ai-accent-tint);
+              }
+            }
+
+            .model-switch-select {
+              max-width: min(100%, 360px);
+
+              .ant-select-selector,
+              .ant-select-selection-item,
+              .ant-select-selection-placeholder {
+                color: var(--ai-ink-2);
+              }
+
+              .ant-select-arrow,
+              .model-provider-text {
+                color: var(--ai-ink-3);
+              }
+            }
+
+            .usage-chip {
+              color: var(--ai-ink-2);
+            }
+
+            .right-actions {
+              // 发送：全窗口唯一的实心主按钮
+              .sendBtn {
+                width: 32px;
+                height: 32px;
+                min-width: 32px;
+                padding: 0;
+                color: var(--ai-surface);
+                border-radius: 50%;
+                background: var(--ai-accent-strong);
+                box-shadow: 0 2px 6px -1px var(--ai-accent-glow);
+                transition: background-color 0.15s ease, box-shadow 0.15s ease;
+
+                &:not(:disabled) {
+                  &:hover {
+                    color: var(--ai-surface);
+                    background: var(--ai-accent-text);
+                  }
+                }
+
+                &:disabled {
+                  color: var(--ai-ink-4);
+                  background: var(--ai-surface-2);
+                  box-shadow: none;
+                }
+              }
+
+              // 生成中的停止按钮与发送同形
+              .stopBtn {
+                width: 32px;
+                height: 32px;
+                min-width: 32px;
+                padding: 0;
+                border-radius: 50%;
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // 快捷指令：换行排布，不再横向溢出被裁切
+    .presetQuestion-wrap {
+      ul {
+        flex-wrap: wrap;
+        gap: 6px;
+        width: auto;
+        max-height: 60px;
+        overflow-x: hidden;
+        overflow-y: auto;
+      }
+
+      .item {
+        margin-right: 0;
+        padding: 3px 12px;
+        color: var(--ai-ink-2);
+        background: rgba(255, 255, 255, 0.78);
+        border: 1px solid var(--ai-line);
+        border-radius: 999px;
+        line-height: 18px;
+        transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+
+        svg {
+          color: var(--ai-accent-text);
+        }
+
+        &:hover {
+          color: var(--ai-accent-text);
+          background: var(--ai-surface);
+          border-color: var(--ai-accent-border);
+        }
+      }
+    }
+
+    // ---------- 历史对话 ----------
+    // 用位移代替 left 做滑动动画；收起后整体隐藏，不会被读到或聚焦
+    .leftArea {
+      z-index: 2;
+      left: 0;
+      visibility: hidden;
+      background: var(--ai-surface);
+      transform: translateX(-100%);
+      transition: transform 0.25s var(--ai-ease), visibility 0s linear 0.25s;
+
+      &.expand {
+        visibility: visible;
+        transform: translateX(0);
+        transition: transform 0.25s var(--ai-ease);
+      }
+
+      .slide-wrap {
+        border-right: 1px solid var(--ai-line);
+
+        .header {
+          padding: 16px 4px 0 4px;
+          margin-left: 12px;
+
+          .header-image {
+            width: 36px;
+            height: 36px;
+            border-radius: 10px;
+            box-shadow: 0 0 0 1px var(--ai-line), 0 2px 6px rgba(16, 40, 80, 0.08);
+          }
+
+          .header-name {
+            color: var(--ai-ink);
+            font-size: 15px;
+          }
+
+          // “携带历史记录”开关：放在历史面板标题栏右侧，图标换成齿轮
+          .contextBtn {
+            flex: none;
+            width: 28px;
+            height: 28px;
+            margin-left: auto;
+            margin-right: 8px;
+            color: var(--ai-ink-3);
+            background: transparent;
+            border-radius: 8px;
+            transition: color 0.15s ease, background-color 0.15s ease;
+
+            // 组件内是“聊天记录”图标，这里换成齿轮
+            svg {
+              display: none;
+            }
+
+            &::before {
+              content: '';
+              width: 16px;
+              height: 16px;
+              background-color: currentColor;
+              -webkit-mask: var(--ai-icon-setting);
+              mask: var(--ai-icon-setting);
+            }
+
+            &:hover {
+              color: var(--ai-ink);
+              background: var(--ai-surface-2);
+            }
+
+            // 开启：浅蓝底，右上角加圆点，状态不只靠颜色区分
+            &.enabled {
+              color: var(--ai-accent-text);
+              background-color: var(--ai-accent-tint);
+              background-image: radial-gradient(circle at 22px 6px, var(--ai-accent-strong) 0 3px, var(--ai-surface) 3px 4px, transparent 4.5px);
+
+              &:hover {
+                background-color: var(--ai-accent-tint-strong);
+              }
+            }
+
+            // 全局样式去掉了 button 的 outline，这里为键盘操作恢复焦点外框
+            &:focus-visible {
+              outline: 2px solid var(--ai-accent) !important;
+              outline-offset: 2px;
+            }
+          }
+        }
+
+        .createArea {
+          padding: 14px 12px 0;
+
+          .ant-btn {
+            height: 36px;
+            color: var(--ai-accent-text);
+            font-weight: 500;
+            letter-spacing: 0.02em;
+            background: var(--ai-surface);
+            border: 1px dashed var(--ai-accent-border);
+            border-radius: 10px;
+            box-shadow: 0 1px 2px rgba(16, 40, 80, 0.04);
+            transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+
+            &:hover {
+              color: var(--ai-accent-text);
+              background: var(--ai-accent-tint);
+              border-color: var(--ai-accent);
+            }
+          }
+        }
+
+        .historyArea {
+          padding: 10px 12px 0;
+          // 给底部的署名让出位置
+          margin-bottom: 36px;
+
+          &::before {
+            content: '历史对话';
+            display: block;
+            padding: 0 8px 8px;
+            color: var(--ai-ink-3);
+            font-size: 12px;
+            letter-spacing: 0.02em;
+          }
+        }
+
+        .list {
+          padding: 8px 10px;
+          margin-bottom: 6px;
+          color: var(--ai-ink-2);
+          border: 1px solid transparent;
+          border-radius: 10px;
+          transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+
+          &:hover {
+            color: var(--ai-ink);
+            background: var(--ai-canvas);
+            border-color: var(--ai-line);
+          }
+
+          .message {
+            margin-right: 10px;
+            color: var(--ai-ink-4);
+          }
+
+          // 当前会话：浅色底 + 深色字，不依赖颜色单独表意（图标与文字一起变色）
+          &.active {
+            color: var(--ai-accent-text);
+            background: var(--ai-accent-tint);
+            border-color: var(--ai-accent-border);
+
+            .message {
+              color: var(--ai-accent-text);
+            }
+          }
+
+          // 标题最多两行，避免被截断
+          .title {
+            top: 0;
+            font-size: 13px;
+            line-height: 20px;
+            white-space: normal;
+            display: -webkit-box;
+            overflow: hidden;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+
+            &.ant-input {
+              display: block;
+              white-space: nowrap;
+            }
+          }
+        }
+
+        .left-footer {
+          bottom: 13px;
+          color: var(--ai-ink-3);
+
+          a {
+            color: var(--ai-accent-text) !important;
+          }
+        }
+      }
+    }
+
+    .rightArea {
+      transition: margin-left 0.25s var(--ai-ease);
+    }
+  }
+
+  // 窄窗口（悬浮窗未最大化）：历史面板以浮层盖在会话区上，输入区工具条放不下时换行
+  &.ai-assistant-theme--compact {
+    .chat-container {
+      .rightArea.expand {
+        margin-left: 0;
+      }
+
+      .leftArea.expand {
+        box-shadow: 8px 0 24px -8px rgba(16, 40, 80, 0.2);
+      }
+
+      .textarea-action-bar {
+        flex-wrap: wrap;
+        row-gap: 8px;
+      }
+
+      .right-actions {
+        min-width: 0;
+        max-width: 100%;
+        margin-left: auto;
+      }
+
+      // 窄窗口里只显示模型名，完整名称在下拉列表里看
+      .model-switch-select {
+        max-width: 100%;
+
+        .ant-select-selection-item .model-provider-text {
+          display: none;
+        }
+      }
+    }
+  }
+
+  // 矮窗口：快捷指令只占一行，把高度留给消息区
+  &.ai-assistant-theme--short {
+    .chat-container .presetQuestion-wrap ul {
+      max-height: 26px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .chat-container {
+      .leftArea,
+      .rightArea {
+        transition: none;
+      }
+    }
+  }
+}

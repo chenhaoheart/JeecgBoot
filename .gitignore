@@ -17,3 +17,6 @@ derby.log
 .history
 .claude
 .zcode
+## backups
+/db_backup/
+/ai_flows/output/flow_backup/

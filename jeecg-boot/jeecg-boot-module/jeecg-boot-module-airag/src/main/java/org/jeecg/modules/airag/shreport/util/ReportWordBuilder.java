@@ -10,6 +10,8 @@ import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTR;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTSectPr;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTSimpleField;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTSettings;
+import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTTbl;
+import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTTblGrid;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTPageSz;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.STPageOrientation;
 
@@ -217,9 +219,7 @@ public final class ReportWordBuilder {
         }
         XWPFRun r = p.createRun();
         r.setText(text);
-        r.setFontSize(size);
-        r.setFontFamily("Times New Roman");
-        setEastAsia(r, font);
+        applyRunStyle(r, font, size, false);
     }
 
     /**
@@ -323,13 +323,22 @@ public final class ReportWordBuilder {
             }
             XWPFRun r = p.createRun();
             r.setText(parts[i]);
-            r.setFontSize(size);
-            r.setFontFamily("Times New Roman");
-            setEastAsia(r, font);
-            if (i % 2 == 1) {
-                r.setBold(true);
-            }
+            applyRunStyle(r, font, size, i % 2 == 1);
         }
+    }
+
+    /**
+     * 按 OOXML CT_RPr 的 schema 顺序写字符格式：rFonts → b → sz。
+     * POI 的 XWPFRun setter 内部用 addNewXXX() 追加元素，调用顺序即 XML 顺序；
+     * 若先 setFontSize，w:sz 会排在 w:rFonts 前，Word 判定文档内容损坏。
+     */
+    private static void applyRunStyle(XWPFRun r, String eastAsiaFont, int size, boolean bold) {
+        r.setFontFamily("Times New Roman");
+        setEastAsia(r, eastAsiaFont);
+        if (bold) {
+            r.setBold(true);
+        }
+        r.setFontSize(size);
     }
 
     private static void setEastAsia(XWPFRun r, String font) {
@@ -359,7 +368,9 @@ public final class ReportWordBuilder {
                 body.add(splitRow(rowLines.get(i)));
             }
         }
-        XWPFTable table = doc.createTable(1 + body.size(), Math.max(header.size(), 1));
+        int cols = Math.max(header.size(), 1);
+        XWPFTable table = doc.createTable(1 + body.size(), cols);
+        ensureTblGrid(table, cols);
         table.setWidth("100%");
         table.setTableAlignment(TableRowAlign.CENTER);
         setBorders(table);
@@ -372,6 +383,24 @@ public final class ReportWordBuilder {
                 String v = j < row.size() ? row.get(j) : "";
                 fillCell(table.getRow(ri + 1).getCell(j), v, "宋体", photos);
             }
+        }
+    }
+
+    /**
+     * 确保表格带列网格定义。Word 要求表格结构为 tblPr → tblGrid → tr，
+     * 当前 POI 版本的 createTable(rows, cols) 不写 w:tblGrid，缺失会被判为内容损坏。
+     * 已有网格若列数不符也一并对齐，避免 gridCol 与单元格数量不一致。
+     */
+    private static void ensureTblGrid(XWPFTable table, int cols) {
+        CTTbl ctTbl = table.getCTTbl();
+        // addNewTblGrid 复用已有网格，缺失时按 CT_Tbl 的 schema 位置插到 tblPr 之后、tr 之前
+        CTTblGrid grid = ctTbl.addNewTblGrid();
+        int each = A4_W / Math.max(cols, 1);
+        while (grid.sizeOfGridColArray() < cols) {
+            grid.addNewGridCol().setW(BigInteger.valueOf(each));
+        }
+        while (grid.sizeOfGridColArray() > cols) {
+            grid.removeGridCol(grid.sizeOfGridColArray() - 1);
         }
     }
 
@@ -467,9 +496,7 @@ public final class ReportWordBuilder {
     private static void writeCellText(XWPFParagraph p, String text, String eastAsiaFont) {
         XWPFRun r = p.createRun();
         r.setText(text);
-        r.setFontSize(10);
-        r.setFontFamily("Times New Roman");
-        setEastAsia(r, eastAsiaFont);
+        applyRunStyle(r, eastAsiaFont, 10, false);
     }
 
     private static void setBorders(XWPFTable table) {

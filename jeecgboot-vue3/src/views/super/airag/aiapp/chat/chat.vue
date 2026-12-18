@@ -60,7 +60,17 @@
           <presetQuestion @out-question="handleOutQuestion" :quickCommandData="quickCommandData"></presetQuestion>
         </div>
         <div class="bottomArea">
-          <a-button v-if="type === 'view'" type="text" class="contextBtn" :class="[usingContext && 'enabled']" @click="handleUsingContext">
+          <!-- 有历史对话面板时，该开关渲染在历史面板标题栏；只有无面板（手机端/单会话）时才留在输入区 -->
+          <a-button
+            v-if="type === 'view' && showContextButton"
+            type="text"
+            class="contextBtn"
+            :class="[usingContext && 'enabled']"
+            aria-label="携带之前的聊天记录"
+            :aria-pressed="!!usingContext"
+            :title="usingContext ? '已开启：发送消息会携带之前的聊天记录，点击关闭' : '已关闭：发送消息不会携带之前的聊天记录，点击开启'"
+            @click="handleUsingContext"
+          >
             <svg
               xmlns="http://www.w3.org/2000/svg"
               xmlns:xlink="http://www.w3.org/1999/xlink"
@@ -354,8 +364,8 @@
     prefixCls: 'ai-chat-message',
   });
 
-  const props = defineProps(['uuid', 'prologue', 'formState', 'url', 'type','historyData','chatTitle','presetQuestion','quickCommandData','showAdvertising','hasExtraFlowInputs','conversationSettings','sessionType']);
-  const emit = defineEmits(['save','reload-message-title','edit-settings']);
+  const props = defineProps(['uuid', 'prologue', 'formState', 'url', 'type','historyData','chatTitle','presetQuestion','quickCommandData','showAdvertising','hasExtraFlowInputs','conversationSettings','sessionType','usingContext','showContextButton']);
+  const emit = defineEmits(['save','reload-message-title','edit-settings','toggle-using-context']);
   //【LHZP-1351】AI生成过程中用户向上滚动时不再强制滚动到底部
   const { scrollRef, scrollToBottom, scrollToBottomIfAuto } = useScroll();
   const prompt = ref<string>('');
@@ -378,7 +388,8 @@
   // 当前选中的模型ID（空=助手页走系统默认 / 应用页走应用配置），按应用分别持久化
   const MODEL_CACHE_KEY = 'ai_chat_selected_model_id';
   const selectedModelId = ref<string | undefined>(undefined);
-  const usingContext = ref<any>(true);
+  // 上下文开关状态由父组件 AiChat 统一维护，历史面板与会话区共用同一份状态
+  const usingContext = computed(() => props.usingContext !== false);
   const uuid = ref<string>(props.uuid);
   const topicId = ref<string>('');
   //请求id
@@ -768,14 +779,9 @@
     }
     await renderChatByResult(readableStream,options);
   }
-  // 是否使用上下文
+  // 是否使用上下文：按钮可能在历史面板中，这里只向上抛事件，由父组件切换并提示
   const handleUsingContext = () => {
-    usingContext.value = !usingContext.value;
-    if (usingContext.value) {
-      message.success("当前模式下, 发送消息会携带之前的聊天记录");
-    } else {
-      message.warning("当前模式下, 发送消息不会携带之前的聊天记录");
-    }
+    emit('toggle-using-context');
   };
 
   /**
@@ -1660,7 +1666,8 @@
   );
 
   onMounted(() => {
-    scrollToBottom();
+    // 首屏/切换会话直接定位到底部，不播放长距离滚动动画
+    scrollToBottom(false);
     uploadUrlList.value = [];
     fileInfoList.value = [];
     fileUrlList.value = [];
@@ -1695,6 +1702,8 @@
       overflow-x: hidden;
       overflow-y: auto;
       height: 100%;
+      // 滚动到顶/底时不再把滚动继续传递给外层页面
+      overscroll-behavior: contain;
 
       // 长回复会按内容比例压缩滑块，此处仅增强聊天区滚动条的可见性，避免影响全局样式。
       &::-webkit-scrollbar {

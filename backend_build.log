@@ -1,0 +1,1162 @@
+[INFO] Scanning for projects...
+[INFO] ------------------------------------------------------------------------
+[INFO] Reactor Build Order:
+[INFO] 
+[INFO] JEECG BOOT 3.9.5                                                   [pom]
+[INFO] jeecg-boot-base-core                                               [jar]
+[INFO] jeecg-module-system                                                [pom]
+[INFO] jeecg-system-api                                                   [pom]
+[INFO] jeecg-system-local-api                                             [jar]
+[INFO] jeecg-system-cloud-api                                             [jar]
+[INFO] jeecg-boot-module                                                  [pom]
+[INFO] jeecg-boot-module-airag                                            [jar]
+[INFO] jeecg-system-biz                                                   [jar]
+[INFO] jeecg-module-demo                                                  [jar]
+[INFO] jeecg-system-start                                                 [jar]
+[INFO] JEECG SERVER CLOUD                                                 [pom]
+[INFO] jeecg-cloud-gateway                                                [jar]
+[INFO] jeecg-cloud-nacos                                                  [jar]
+[INFO] jeecg-visual                                                       [pom]
+[INFO] jeecg-cloud-test                                                   [pom]
+[INFO] jeecg-cloud-test-more                                              [jar]
+[INFO] jeecg-system-cloud-start                                           [jar]
+[INFO] jeecg-demo-cloud-start                                             [jar]
+[INFO] jeecg-cloud-sentinel                                               [jar]
+[INFO] jeecg-cloud-monitor                                                [jar]
+[INFO] jeecg-cloud-xxljob                                                 [jar]
+[INFO] jeecg-cloud-test-shardingsphere                                    [jar]
+[INFO] jeecg-cloud-test-rabbitmq                                          [jar]
+[INFO] jeecg-cloud-test-seata                                             [pom]
+[INFO] jeecg-cloud-test-seata-account                                     [jar]
+[INFO] jeecg-cloud-test-seata-product                                     [jar]
+[INFO] jeecg-cloud-test-seata-order                                       [jar]
+[INFO] jeecg-cloud-test-rocketmq                                          [jar]
+[INFO] 
+[INFO] Using the MultiThreadedBuilder implementation with a thread count of 16
+[INFO] 
+[INFO] 
+[INFO] -------------< org.springframework.boot:jeecg-cloud-nacos >-------------
+[INFO] 
+[INFO] Building jeecg-cloud-nacos 3.9.5                                  [1/29]
+[INFO] -----------< org.springframework.boot:jeecg-cloud-sentinel >------------
+[INFO] -------------< org.jeecgframework.boot3:jeecg-boot-parent >-------------
+[INFO] Building jeecg-cloud-sentinel 3.9.5                               [2/29]
+[INFO]   from jeecg-server-cloud\jeecg-cloud-nacos\pom.xml
+[INFO]   from jeecg-server-cloud\jeecg-visual\jeecg-cloud-sentinel\pom.xml
+[INFO] Building JEECG BOOT 3.9.5 3.9.5                                   [3/29]
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO]   from pom.xml
+[INFO] --------------------------------[ pom ]---------------------------------
+[INFO] 
+[INFO] --- clean:3.5.0:clean (default-clean) @ jeecg-boot-parent ---
+[INFO] 
+[INFO] --- install:3.1.4:install (default-install) @ jeecg-boot-parent ---
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\pom.xml to D:\repositories\org\jeecgframework\boot3\jeecg-boot-parent\3.9.5\jeecg-boot-parent-3.9.5.pom
+[INFO] 
+[INFO] -----------< org.jeecgframework.boot3:jeecg-boot-base-core >------------
+[INFO] 
+[INFO] Building jeecg-boot-base-core 3.9.5                               [4/29]
+[INFO] ------------< org.jeecgframework.boot3:jeecg-module-system >------------
+[INFO] 
+[INFO] 
+[INFO] Building jeecg-module-system 3.9.5                                [5/29]
+[INFO]   from jeecg-boot-base-core\pom.xml
+[INFO]   from jeecg-module-system\pom.xml
+[INFO] ------------< org.jeecgframework.boot3:jeecg-server-cloud >-------------
+[INFO] -------------< org.jeecgframework.boot3:jeecg-boot-module >-------------
+[INFO] Building JEECG SERVER CLOUD 3.9.5                                 [6/29]
+[INFO] --------------------------------[ pom ]---------------------------------
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO]   from jeecg-server-cloud\pom.xml
+[INFO] Building jeecg-boot-module 3.9.5                                  [7/29]
+[INFO] --------------------------------[ pom ]---------------------------------
+[INFO]   from jeecg-boot-module\pom.xml
+[INFO] --------------------------------[ pom ]---------------------------------
+[INFO] 
+[INFO] --- clean:3.5.0:clean (default-clean) @ jeecg-boot-module ---
+[INFO] 
+[INFO] 
+[INFO] --- clean:3.5.0:clean (default-clean) @ jeecg-module-system ---
+[INFO] --- clean:3.5.0:clean (default-clean) @ jeecg-server-cloud ---
+[INFO] 
+[INFO] --- install:3.1.4:install (default-install) @ jeecg-boot-module ---
+[INFO] 
+[INFO] 
+[INFO] --- install:3.1.4:install (default-install) @ jeecg-module-system ---
+[INFO] --- install:3.1.4:install (default-install) @ jeecg-server-cloud ---
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\jeecg-boot-module\pom.xml to D:\repositories\org\jeecgframework\boot3\jeecg-boot-module\3.9.5\jeecg-boot-module-3.9.5.pom
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\pom.xml to D:\repositories\org\jeecgframework\boot3\jeecg-server-cloud\3.9.5\jeecg-server-cloud-3.9.5.pom
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\jeecg-module-system\pom.xml to D:\repositories\org\jeecgframework\boot3\jeecg-module-system\3.9.5\jeecg-module-system-3.9.5.pom
+[INFO] 
+[INFO] ------------< org.jeecgframework.boot3:jeecg-cloud-gateway >------------
+[INFO] 
+[INFO] Building jeecg-cloud-gateway 3.9.5                                [8/29]
+[INFO] ---------------< org.jeecgframework.boot3:jeecg-visual >----------------
+[INFO]   from jeecg-server-cloud\jeecg-cloud-gateway\pom.xml
+[INFO] Building jeecg-visual 3.9.5                                       [9/29]
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO]   from jeecg-server-cloud\jeecg-visual\pom.xml
+[INFO] --------------------------------[ pom ]---------------------------------
+[INFO] 
+[INFO] --- clean:3.5.0:clean (default-clean) @ jeecg-visual ---
+[INFO] 
+[INFO] --- install:3.1.4:install (default-install) @ jeecg-visual ---
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\pom.xml to D:\repositories\org\jeecgframework\boot3\jeecg-visual\3.9.5\jeecg-visual-3.9.5.pom
+[INFO] 
+[INFO] ------------< org.jeecgframework.boot3:jeecg-cloud-monitor >------------
+[INFO] Building jeecg-cloud-monitor 3.9.5                               [10/29]
+[INFO] 
+[INFO]   from jeecg-server-cloud\jeecg-visual\jeecg-cloud-monitor\pom.xml
+[INFO] ------------< org.jeecgframework.boot3:jeecg-cloud-xxljob >-------------
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] Building jeecg-cloud-xxljob 3.9.5                                [11/29]
+[INFO]   from jeecg-server-cloud\jeecg-visual\jeecg-cloud-xxljob\pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- clean:3.2.0:clean (default-clean) @ jeecg-cloud-sentinel ---
+[INFO] Deleting D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-sentinel\target
+[INFO] 
+[INFO] --- resources:3.2.0:resources (default-resources) @ jeecg-cloud-sentinel ---
+[INFO] 
+[INFO] --- clean:3.5.0:clean (default-clean) @ jeecg-cloud-xxljob ---
+[INFO] Deleting D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-xxljob\target
+[INFO] 
+[INFO] --- clean:3.5.0:clean (default-clean) @ jeecg-cloud-monitor ---
+[INFO] Deleting D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-monitor\target
+[INFO] 
+[INFO] --- resources:3.3.1:resources (default-resources) @ jeecg-cloud-monitor ---
+[INFO] Using 'UTF-8' encoding to copy filtered resources.
+[INFO] Using 'UTF-8' encoding to copy filtered properties files.
+[INFO] Copying 1 resource
+[INFO] Copying 1 resource from src\main\resources to target\classes
+[INFO] Copying 0 resource
+[INFO] 
+[INFO] --- compiler:3.10.1:compile (default-compile) @ jeecg-cloud-sentinel ---
+[INFO] 
+[INFO] --- clean:3.5.0:clean (default-clean) @ jeecg-cloud-gateway ---
+[INFO] Deleting D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-cloud-gateway\target
+[INFO] 
+[INFO] --- compiler:3.15.0:compile (default-compile) @ jeecg-cloud-monitor ---
+[INFO] 
+[INFO] --- resources:3.3.1:resources (default-resources) @ jeecg-cloud-gateway ---
+[INFO] Copying 2 resources from src\main\resources to target\classes
+[INFO] 
+[INFO] --- compiler:3.15.0:compile (default-compile) @ jeecg-cloud-gateway ---
+[INFO] 
+[INFO] --- resources:3.3.1:resources (default-resources) @ jeecg-cloud-xxljob ---
+[INFO] Copying 155 resources from src\main\resources to target\classes
+[INFO] Recompiling the module because of changed source code.
+[INFO] Recompiling the module because of changed source code.
+[INFO] Changes detected - recompiling the module!
+[INFO] 
+[INFO] --- clean:3.5.0:clean (default-clean) @ jeecg-cloud-nacos ---
+[INFO] Deleting D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-cloud-nacos\target
+[INFO] Compiling 28 source files to D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-sentinel\target\classes
+[INFO] 
+[INFO] --- resources:3.5.0:resources (default-resources) @ jeecg-cloud-nacos ---
+[INFO] Compiling 20 source files with javac [debug parameters release 17] to target\classes
+[INFO] Compiling 2 source files with javac [debug parameters release 17] to target\classes
+[INFO] Copying 1 resource from src\main\resources to target\classes
+[INFO] Copying 1 resource from src\main\resources to target\classes
+[INFO] 
+[INFO] --- compiler:3.15.0:compile (default-compile) @ jeecg-cloud-nacos ---
+[INFO] Recompiling the module because of changed source code.
+[INFO] Compiling 1 source file with javac [debug parameters release 17] to target\classes
+[INFO] 
+[INFO] --- clean:3.5.0:clean (default-clean) @ jeecg-boot-base-core ---
+[INFO] Deleting D:\github\JeecgBoot\jeecg-boot\jeecg-boot-base-core\target
+[INFO] 
+[INFO] --- resources:3.3.1:resources (default-resources) @ jeecg-boot-base-core ---
+[INFO] Copying 9 resources from src\main\resources to target\classes
+[INFO] Copying 1 resource from src\main\java to target\classes
+[INFO] 
+[INFO] --- compiler:3.15.0:compile (default-compile) @ jeecg-boot-base-core ---
+[INFO] Recompiling the module because of changed source code.
+[INFO] Compiling 215 source files with javac [debug parameters release 17] to target\classes
+[INFO] Copying 0 resource from src\main\java to target\classes
+[INFO] 
+[INFO] --- compiler:3.15.0:compile (default-compile) @ jeecg-cloud-xxljob ---
+[INFO] Recompiling the module because of changed source code.
+[INFO] Compiling 81 source files with javac [debug parameters release 17] to target\classes
+[INFO] 
+[INFO] --- resources:3.5.0:testResources (default-testResources) @ jeecg-cloud-nacos ---
+[INFO] skip non existing resourceDirectory D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-cloud-nacos\src\test\resources
+[INFO] 
+[INFO] --- compiler:3.15.0:testCompile (default-testCompile) @ jeecg-cloud-nacos ---
+[INFO] No sources to compile
+[INFO] 
+[INFO] --- surefire:3.5.6:test (default-test) @ jeecg-cloud-nacos ---
+[INFO] Tests are skipped.
+[INFO] 
+[INFO] --- jar:3.5.0:jar (default-jar) @ jeecg-cloud-nacos ---
+[INFO] 由于在类路径中发现了一个或多个处理程序，因此启用了
+  批注处理。未来发行版的 javac 可能会禁用批注处理，
+  除非至少按名称指定了一个处理程序 (-processor)，
+  或指定了搜索路径 (--processor-path, --processor-module-path)，
+  或显式启用了批注处理 (-proc:only, -proc:full)。
+  可使用 -Xlint:-options 隐藏此消息。
+  可使用 -proc:none 禁用批注处理。
+[INFO] 
+[INFO] --- resources:3.3.1:testResources (default-testResources) @ jeecg-cloud-monitor ---
+[INFO] skip non existing resourceDirectory D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-monitor\src\test\resources
+[INFO] 
+[INFO] --- compiler:3.15.0:testCompile (default-testCompile) @ jeecg-cloud-monitor ---
+[INFO] No sources to compile
+[INFO] 
+[INFO] --- surefire:3.5.6:test (default-test) @ jeecg-cloud-monitor ---
+[INFO] Tests are skipped.
+[INFO] 
+[INFO] --- jar:3.5.0:jar (default-jar) @ jeecg-cloud-monitor ---
+[INFO] Building jar: D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-cloud-nacos\target\jeecg-cloud-nacos-3.9.5.jar
+[INFO] Building jar: D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-monitor\target\jeecg-cloud-monitor-3.9.5.jar
+[INFO] 由于在类路径中发现了一个或多个处理程序，因此启用了
+  批注处理。未来发行版的 javac 可能会禁用批注处理，
+  除非至少按名称指定了一个处理程序 (-processor)，
+  或指定了搜索路径 (--processor-path, --processor-module-path)，
+  或显式启用了批注处理 (-proc:only, -proc:full)。
+  可使用 -Xlint:-options 隐藏此消息。
+  可使用 -proc:none 禁用批注处理。
+[INFO] /D:/github/JeecgBoot/jeecg-boot/jeecg-server-cloud/jeecg-cloud-gateway/src/main/java/org/jeecg/loader/repository/MyInMemoryRouteDefinitionRepository.java: 某些输入文件使用了未经检查或不安全的操作。
+[INFO] /D:/github/JeecgBoot/jeecg-boot/jeecg-server-cloud/jeecg-cloud-gateway/src/main/java/org/jeecg/loader/repository/MyInMemoryRouteDefinitionRepository.java: 有关详细信息, 请使用 -Xlint:unchecked 重新编译。
+[INFO] 
+[INFO] --- resources:3.3.1:testResources (default-testResources) @ jeecg-cloud-gateway ---
+[INFO] skip non existing resourceDirectory D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-cloud-gateway\src\test\resources
+[INFO] 
+[INFO] --- compiler:3.15.0:testCompile (default-testCompile) @ jeecg-cloud-gateway ---
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 1 source file with javac [debug parameters release 17] to target\test-classes
+[INFO] /D:/github/JeecgBoot/jeecg-boot/jeecg-server-cloud/jeecg-visual/jeecg-cloud-sentinel/src/main/java/com/alibaba/csp/sentinel/dashboard/rule/nacos/entity/ParamFlowRuleCorrectEntity.java: D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-sentinel\src\main\java\com\alibaba\csp\sentinel\dashboard\rule\nacos\entity\ParamFlowRuleCorrectEntity.java使用了未经检查或不安全的操作。
+[INFO] /D:/github/JeecgBoot/jeecg-boot/jeecg-server-cloud/jeecg-visual/jeecg-cloud-sentinel/src/main/java/com/alibaba/csp/sentinel/dashboard/rule/nacos/entity/ParamFlowRuleCorrectEntity.java: 有关详细信息, 请使用 -Xlint:unchecked 重新编译。
+[INFO] 
+[INFO] --- resources:3.2.0:testResources (default-testResources) @ jeecg-cloud-sentinel ---
+[INFO] Using 'UTF-8' encoding to copy filtered resources.
+[INFO] Using 'UTF-8' encoding to copy filtered properties files.
+[INFO] skip non existing resourceDirectory D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-sentinel\src\test\resources
+[INFO] 
+[INFO] --- compiler:3.10.1:testCompile (default-testCompile) @ jeecg-cloud-sentinel ---
+[INFO] No sources to compile
+[INFO] 
+[INFO] --- surefire:2.22.2:test (default-test) @ jeecg-cloud-sentinel ---
+[INFO] 
+[INFO] 
+[INFO] --- spring-boot:4.1.0:repackage (repackage) @ jeecg-cloud-nacos ---
+[INFO] --- spring-boot:4.1.0:repackage (repackage) @ jeecg-cloud-monitor ---
+[INFO] Tests are skipped.
+[INFO] 
+[INFO] --- jar:3.2.2:jar (default-jar) @ jeecg-cloud-sentinel ---
+[INFO] 由于在类路径中发现了一个或多个处理程序，因此启用了
+  批注处理。未来发行版的 javac 可能会禁用批注处理，
+  除非至少按名称指定了一个处理程序 (-processor)，
+  或指定了搜索路径 (--processor-path, --processor-module-path)，
+  或显式启用了批注处理 (-proc:only, -proc:full)。
+  可使用 -Xlint:-options 隐藏此消息。
+  可使用 -proc:none 禁用批注处理。
+[INFO] 
+[INFO] --- resources:3.3.1:testResources (default-testResources) @ jeecg-cloud-xxljob ---
+[INFO] skip non existing resourceDirectory D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-xxljob\src\test\resources
+[INFO] 
+[INFO] --- compiler:3.15.0:testCompile (default-testCompile) @ jeecg-cloud-xxljob ---
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 15 source files with javac [debug parameters release 17] to target\test-classes
+[INFO] 由于在类路径中发现了一个或多个处理程序，因此启用了
+  批注处理。未来发行版的 javac 可能会禁用批注处理，
+  除非至少按名称指定了一个处理程序 (-processor)，
+  或指定了搜索路径 (--processor-path, --processor-module-path)，
+  或显式启用了批注处理 (-proc:only, -proc:full)。
+  可使用 -Xlint:-options 隐藏此消息。
+  可使用 -proc:none 禁用批注处理。
+[INFO] 
+[INFO] --- surefire:3.5.6:test (default-test) @ jeecg-cloud-gateway ---
+[INFO] Tests are skipped.
+[INFO] 
+[INFO] --- jar:3.5.0:jar (default-jar) @ jeecg-cloud-gateway ---
+[INFO] Building jar: D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-cloud-gateway\target\jeecg-cloud-gateway-3.9.5.jar
+[INFO] 
+[INFO] --- spring-boot:4.1.0:repackage (repackage) @ jeecg-cloud-gateway ---
+[INFO] Building jar: D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-sentinel\target\jeecg-cloud-sentinel-3.9.5.jar
+[INFO] Replacing main artifact D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-monitor\target\jeecg-cloud-monitor-3.9.5.jar with repackaged archive, adding nested dependencies in BOOT-INF/.
+[INFO] The original artifact has been renamed to D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-monitor\target\jeecg-cloud-monitor-3.9.5.jar.original
+[INFO] 
+[INFO] --- install:3.1.4:install (default-install) @ jeecg-cloud-monitor ---
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-monitor\pom.xml to D:\repositories\org\jeecgframework\boot3\jeecg-cloud-monitor\3.9.5\jeecg-cloud-monitor-3.9.5.pom
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-monitor\target\jeecg-cloud-monitor-3.9.5.jar to D:\repositories\org\jeecgframework\boot3\jeecg-cloud-monitor\3.9.5\jeecg-cloud-monitor-3.9.5.jar
+[INFO] 
+[INFO] --- spring-boot:2.7.18:repackage (repackage) @ jeecg-cloud-sentinel ---
+[INFO] Replacing main artifact D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-cloud-gateway\target\jeecg-cloud-gateway-3.9.5.jar with repackaged archive, adding nested dependencies in BOOT-INF/.
+[INFO] The original artifact has been renamed to D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-cloud-gateway\target\jeecg-cloud-gateway-3.9.5.jar.original
+[INFO] 
+[INFO] --- install:3.1.4:install (default-install) @ jeecg-cloud-gateway ---
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-cloud-gateway\pom.xml to D:\repositories\org\jeecgframework\boot3\jeecg-cloud-gateway\3.9.5\jeecg-cloud-gateway-3.9.5.pom
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-cloud-gateway\target\jeecg-cloud-gateway-3.9.5.jar to D:\repositories\org\jeecgframework\boot3\jeecg-cloud-gateway\3.9.5\jeecg-cloud-gateway-3.9.5.jar
+[INFO] 由于在类路径中发现了一个或多个处理程序，因此启用了
+  批注处理。未来发行版的 javac 可能会禁用批注处理，
+  除非至少按名称指定了一个处理程序 (-processor)，
+  或指定了搜索路径 (--processor-path, --processor-module-path)，
+  或显式启用了批注处理 (-proc:only, -proc:full)。
+  可使用 -Xlint:-options 隐藏此消息。
+  可使用 -proc:none 禁用批注处理。
+[INFO] 
+[INFO] --- surefire:3.5.6:test (default-test) @ jeecg-cloud-xxljob ---
+[INFO] Tests are skipped.
+[INFO] 
+[INFO] --- jar:3.5.0:jar (default-jar) @ jeecg-cloud-xxljob ---
+[INFO] Building jar: D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-xxljob\target\jeecg-cloud-xxljob-3.9.5.jar
+[INFO] 
+[INFO] --- spring-boot:4.1.0:repackage (repackage) @ jeecg-cloud-xxljob ---
+[INFO] Replacing main artifact with repackaged archive
+[INFO] 
+[INFO] --- install:2.5.2:install (default-install) @ jeecg-cloud-sentinel ---
+[INFO] Replacing main artifact D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-cloud-nacos\target\jeecg-cloud-nacos-3.9.5.jar with repackaged archive, adding nested dependencies in BOOT-INF/.
+[INFO] The original artifact has been renamed to D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-cloud-nacos\target\jeecg-cloud-nacos-3.9.5.jar.original
+[INFO] 
+[INFO] --- install:3.1.4:install (default-install) @ jeecg-cloud-nacos ---
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-cloud-nacos\pom.xml to D:\repositories\org\springframework\boot\jeecg-cloud-nacos\3.9.5\jeecg-cloud-nacos-3.9.5.pom
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-cloud-nacos\target\jeecg-cloud-nacos-3.9.5.jar to D:\repositories\org\springframework\boot\jeecg-cloud-nacos\3.9.5\jeecg-cloud-nacos-3.9.5.jar
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-sentinel\target\jeecg-cloud-sentinel-3.9.5.jar to D:\repositories\org\springframework\boot\jeecg-cloud-sentinel\3.9.5\jeecg-cloud-sentinel-3.9.5.jar
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-sentinel\pom.xml to D:\repositories\org\springframework\boot\jeecg-cloud-sentinel\3.9.5\jeecg-cloud-sentinel-3.9.5.pom
+[INFO] Replacing main artifact D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-xxljob\target\jeecg-cloud-xxljob-3.9.5.jar with repackaged archive, adding nested dependencies in BOOT-INF/.
+[INFO] The original artifact has been renamed to D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-xxljob\target\jeecg-cloud-xxljob-3.9.5.jar.original
+[INFO] 
+[INFO] --- spring-boot:4.1.0:repackage (default) @ jeecg-cloud-xxljob ---
+[INFO] Replacing main artifact D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-xxljob\target\jeecg-cloud-xxljob-3.9.5.jar with repackaged archive, adding nested dependencies in BOOT-INF/.
+[INFO] The original artifact has been renamed to D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-xxljob\target\jeecg-cloud-xxljob-3.9.5.jar.original
+[INFO] 
+[INFO] --- install:3.1.4:install (default-install) @ jeecg-cloud-xxljob ---
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-xxljob\pom.xml to D:\repositories\org\jeecgframework\boot3\jeecg-cloud-xxljob\3.9.5\jeecg-cloud-xxljob-3.9.5.pom
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-xxljob\target\jeecg-cloud-xxljob-3.9.5.jar to D:\repositories\org\jeecgframework\boot3\jeecg-cloud-xxljob\3.9.5\jeecg-cloud-xxljob-3.9.5.jar
+[INFO] 由于在类路径中发现了一个或多个处理程序，因此启用了
+  批注处理。未来发行版的 javac 可能会禁用批注处理，
+  除非至少按名称指定了一个处理程序 (-processor)，
+  或指定了搜索路径 (--processor-path, --processor-module-path)，
+  或显式启用了批注处理 (-proc:only, -proc:full)。
+  可使用 -Xlint:-options 隐藏此消息。
+  可使用 -proc:none 禁用批注处理。
+[WARNING] /D:/github/JeecgBoot/jeecg-boot/jeecg-boot-base-core/src/main/java/org/jeecg/common/api/dto/message/BusTemplateMessageDTO.java:[12,1] Generating equals/hashCode implementation but without a call to superclass, even though this class does not extend java.lang.Object. If this is intentional, add '@EqualsAndHashCode(callSuper=false)' to your type.
+[WARNING] /D:/github/JeecgBoot/jeecg-boot/jeecg-boot-base-core/src/main/java/org/jeecg/common/api/dto/message/TemplateMessageDTO.java:[11,1] Generating equals/hashCode implementation but without a call to superclass, even though this class does not extend java.lang.Object. If this is intentional, add '@EqualsAndHashCode(callSuper=false)' to your type.
+[WARNING] /D:/github/JeecgBoot/jeecg-boot/jeecg-boot-base-core/src/main/java/org/jeecg/common/api/dto/message/BusMessageDTO.java:[13,1] Generating equals/hashCode implementation but without a call to superclass, even though this class does not extend java.lang.Object. If this is intentional, add '@EqualsAndHashCode(callSuper=false)' to your type.
+[WARNING] /D:/github/JeecgBoot/jeecg-boot/jeecg-boot-base-core/src/main/java/org/jeecg/common/util/oConvertUtils.java:[235,45] java.lang.Integer 中的 Integer(java.lang.String) 已过时, 且标记为待删除
+[WARNING] /D:/github/JeecgBoot/jeecg-boot/jeecg-boot-base-core/src/main/java/org/jeecg/common/util/oConvertUtils.java:[300,29] java.lang.Long 中的 Long(long) 已过时, 且标记为待删除
+[WARNING] /D:/github/JeecgBoot/jeecg-boot/jeecg-boot-base-core/src/main/java/org/jeecg/common/util/oConvertUtils.java:[795,102] 最后一个参数使用了不准确的变量类型的 varargs 方法的非 varargs 调用; 
+  对于 varargs 调用, 应使用 java.lang.Object
+  对于非 varargs 调用, 应使用 java.lang.Object[], 这样也可以抑制此警告
+[WARNING] /D:/github/JeecgBoot/jeecg-boot/jeecg-boot-base-core/src/main/java/org/jeecg/config/shiro/ShiroConfig.java:[362,16] org.springframework.web.servlet.handler.AbstractHandlerMapping 中的 setUrlPathHelper(org.springframework.web.util.UrlPathHelper) 已过时, 且标记为待删除
+[INFO] /D:/github/JeecgBoot/jeecg-boot/jeecg-boot-base-core/src/main/java/org/jeecg/common/aspect/DictAspect.java: 某些输入文件使用或覆盖了已过时的 API。
+[INFO] /D:/github/JeecgBoot/jeecg-boot/jeecg-boot-base-core/src/main/java/org/jeecg/common/aspect/DictAspect.java: 有关详细信息, 请使用 -Xlint:deprecation 重新编译。
+[INFO] /D:/github/JeecgBoot/jeecg-boot/jeecg-boot-base-core/src/main/java/org/jeecg/common/api/vo/Result.java: 某些输入文件使用了未经检查或不安全的操作。
+[INFO] /D:/github/JeecgBoot/jeecg-boot/jeecg-boot-base-core/src/main/java/org/jeecg/common/api/vo/Result.java: 有关详细信息, 请使用 -Xlint:unchecked 重新编译。
+[INFO] 
+[INFO] --- resources:3.3.1:testResources (default-testResources) @ jeecg-boot-base-core ---
+[INFO] skip non existing resourceDirectory D:\github\JeecgBoot\jeecg-boot\jeecg-boot-base-core\src\test\resources
+[INFO] 
+[INFO] --- compiler:3.15.0:testCompile (default-testCompile) @ jeecg-boot-base-core ---
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 9 source files with javac [debug parameters release 17] to target\test-classes
+[INFO] 由于在类路径中发现了一个或多个处理程序，因此启用了
+  批注处理。未来发行版的 javac 可能会禁用批注处理，
+  除非至少按名称指定了一个处理程序 (-processor)，
+  或指定了搜索路径 (--processor-path, --processor-module-path)，
+  或显式启用了批注处理 (-proc:only, -proc:full)。
+  可使用 -Xlint:-options 隐藏此消息。
+  可使用 -proc:none 禁用批注处理。
+[INFO] 
+[INFO] --- surefire:3.5.6:test (default-test) @ jeecg-boot-base-core ---
+[INFO] Tests are skipped.
+[INFO] 
+[INFO] --- jar:3.5.0:jar (default-jar) @ jeecg-boot-base-core ---
+[INFO] Building jar: D:\github\JeecgBoot\jeecg-boot\jeecg-boot-base-core\target\jeecg-boot-base-core-3.9.5.jar
+[INFO] 
+[INFO] --- install:3.1.4:install (default-install) @ jeecg-boot-base-core ---
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\jeecg-boot-base-core\pom.xml to D:\repositories\org\jeecgframework\boot3\jeecg-boot-base-core\3.9.5\jeecg-boot-base-core-3.9.5.pom
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\jeecg-boot-base-core\target\jeecg-boot-base-core-3.9.5.jar to D:\repositories\org\jeecgframework\boot3\jeecg-boot-base-core\3.9.5\jeecg-boot-base-core-3.9.5.jar
+[INFO] 
+[INFO] 
+[INFO] -------------< org.jeecgframework.boot3:jeecg-system-api >--------------
+[INFO] 
+[INFO] -------------< org.jeecgframework.boot3:jeecg-module-demo >-------------
+[INFO] -------------< org.jeecgframework.boot3:jeecg-cloud-test >--------------
+[INFO] Building jeecg-system-api 3.9.5                                  [12/29]
+[INFO] Building jeecg-cloud-test 3.9.5                                  [14/29]
+[INFO] Building jeecg-module-demo 3.9.5                                 [13/29]
+[INFO]   from jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\pom.xml
+[INFO]   from jeecg-module-system\jeecg-system-api\pom.xml
+[INFO] --------------------------------[ pom ]---------------------------------
+[INFO]   from jeecg-boot-module\jeecg-module-demo\pom.xml
+[INFO] --------------------------------[ pom ]---------------------------------
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] 
+[INFO] --- clean:3.5.0:clean (default-clean) @ jeecg-cloud-test ---
+[INFO] --- clean:3.5.0:clean (default-clean) @ jeecg-system-api ---
+[INFO] 
+[INFO] 
+[INFO] --- install:3.1.4:install (default-install) @ jeecg-system-api ---
+[INFO] --- install:3.1.4:install (default-install) @ jeecg-cloud-test ---
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\pom.xml to D:\repositories\org\jeecgframework\boot3\jeecg-cloud-test\3.9.5\jeecg-cloud-test-3.9.5.pom
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\jeecg-module-system\jeecg-system-api\pom.xml to D:\repositories\org\jeecgframework\boot3\jeecg-system-api\3.9.5\jeecg-system-api-3.9.5.pom
+[INFO] 
+[INFO] 
+[INFO] ----------< org.jeecgframework.boot3:jeecg-system-local-api >-----------
+[INFO] 
+[INFO] 
+[INFO] 
+[INFO] -----------< org.jeecgframework.boot3:jeecg-cloud-test-more >-----------
+[INFO] ------< org.jeecgframework.boot3:jeecg-cloud-test-shardingsphere >------
+[INFO] Building jeecg-system-local-api 3.9.5                            [15/29]
+[INFO] ---------< org.jeecgframework.boot3:jeecg-cloud-test-rabbitmq >---------
+[INFO] Building jeecg-cloud-test-rabbitmq 3.9.5                         [18/29]
+[INFO] 
+[INFO] 
+[INFO] ----------< org.jeecgframework.boot3:jeecg-cloud-test-seata >-----------
+[INFO]   from jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-rabbitmq\pom.xml
+[INFO]   from jeecg-module-system\jeecg-system-api\jeecg-system-local-api\pom.xml
+[INFO] Building jeecg-cloud-test-shardingsphere 3.9.5                   [17/29]
+[INFO] Building jeecg-cloud-test-more 3.9.5                             [16/29]
+[INFO] ----------< org.jeecgframework.boot3:jeecg-system-cloud-api >-----------
+[INFO]   from jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-more\pom.xml
+[INFO] Building jeecg-system-cloud-api 3.9.5                            [20/29]
+[INFO]   from jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-shardingsphere\pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] Building jeecg-cloud-test-seata 3.9.5                            [19/29]
+[INFO] ---------< org.jeecgframework.boot3:jeecg-cloud-test-rocketmq >---------
+[INFO] Building jeecg-cloud-test-rocketmq 3.9.5                         [21/29]
+[INFO]   from jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-seata\pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO]   from jeecg-module-system\jeecg-system-api\jeecg-system-cloud-api\pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] --------------------------------[ pom ]---------------------------------
+[INFO]   from jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-rocketmq\pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- clean:3.5.0:clean (default-clean) @ jeecg-cloud-test-seata ---
+[INFO] 
+[INFO] --- install:3.1.4:install (default-install) @ jeecg-cloud-test-seata ---
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-seata\pom.xml to D:\repositories\org\jeecgframework\boot3\jeecg-cloud-test-seata\3.9.5\jeecg-cloud-test-seata-3.9.5.pom
+[INFO] 
+[INFO] 
+[INFO] 
+[INFO] ------< org.jeecgframework.boot3:jeecg-cloud-test-seata-account >-------
+[INFO] ------< org.jeecgframework.boot3:jeecg-cloud-test-seata-product >-------
+[INFO] Building jeecg-cloud-test-seata-account 3.9.5                    [22/29]
+[INFO] -------< org.jeecgframework.boot3:jeecg-cloud-test-seata-order >--------
+[INFO] Building jeecg-cloud-test-seata-product 3.9.5                    [23/29]
+[INFO]   from jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-seata\jeecg-cloud-test-seata-account\pom.xml
+[INFO] Building jeecg-cloud-test-seata-order 3.9.5                      [24/29]
+[INFO]   from jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-seata\jeecg-cloud-test-seata-product\pom.xml
+[INFO]   from jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-seata\jeecg-cloud-test-seata-order\pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] --------------------------------[ jar ]---------------------------------
+[WARNING] 1 problem was encountered while building the effective model for org.javassist:javassist:jar:3.21.0-GA
+[INFO] 
+[INFO] --- clean:3.5.0:clean (default-clean) @ jeecg-module-demo ---
+[INFO] Deleting D:\github\JeecgBoot\jeecg-boot\jeecg-boot-module\jeecg-module-demo\target
+[INFO] 
+[INFO] --- clean:3.5.0:clean (default-clean) @ jeecg-system-local-api ---
+[INFO] Deleting D:\github\JeecgBoot\jeecg-boot\jeecg-module-system\jeecg-system-api\jeecg-system-local-api\target
+[INFO] 
+[INFO] --- resources:3.3.1:resources (default-resources) @ jeecg-system-local-api ---
+[INFO] skip non existing resourceDirectory D:\github\JeecgBoot\jeecg-boot\jeecg-module-system\jeecg-system-api\jeecg-system-local-api\src\main\resources
+[INFO] Copying 0 resource from src\main\java to target\classes
+[INFO] 
+[INFO] --- compiler:3.15.0:compile (default-compile) @ jeecg-system-local-api ---
+[INFO] 
+[INFO] --- clean:3.5.0:clean (default-clean) @ jeecg-system-cloud-api ---
+[INFO] Deleting D:\github\JeecgBoot\jeecg-boot\jeecg-module-system\jeecg-system-api\jeecg-system-cloud-api\target
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 2 source files with javac [debug parameters release 17] to target\classes
+[INFO] 
+[INFO] --- resources:3.3.1:resources (default-resources) @ jeecg-system-cloud-api ---
+[INFO] skip non existing resourceDirectory D:\github\JeecgBoot\jeecg-boot\jeecg-module-system\jeecg-system-api\jeecg-system-cloud-api\src\main\resources
+[INFO] Copying 0 resource from src\main\java to target\classes
+[INFO] 
+[INFO] --- compiler:3.15.0:compile (default-compile) @ jeecg-system-cloud-api ---
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 7 source files with javac [debug parameters release 17] to target\classes
+[INFO] 
+[INFO] --- resources:3.3.1:resources (default-resources) @ jeecg-module-demo ---
+[INFO] Copying 129 resources from src\main\resources to target\classes
+[INFO] 
+[INFO] --- clean:3.5.0:clean (default-clean) @ jeecg-cloud-test-rabbitmq ---
+[INFO] Deleting D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-rabbitmq\target
+[INFO] 
+[INFO] --- clean:3.5.0:clean (default-clean) @ jeecg-cloud-test-seata-account ---
+[INFO] Deleting D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-seata\jeecg-cloud-test-seata-account\target
+[INFO] 
+[INFO] --- clean:3.5.0:clean (default-clean) @ jeecg-cloud-test-seata-product ---
+[INFO] Deleting D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-seata\jeecg-cloud-test-seata-product\target
+[INFO] 
+[INFO] --- resources:3.3.1:resources (default-resources) @ jeecg-cloud-test-rabbitmq ---
+[INFO] skip non existing resourceDirectory D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-rabbitmq\src\main\resources
+[INFO] Copying 0 resource from src\main\java to target\classes
+[INFO] 
+[INFO] --- compiler:3.15.0:compile (default-compile) @ jeecg-cloud-test-rabbitmq ---
+[INFO] 
+[INFO] --- clean:3.5.0:clean (default-clean) @ jeecg-cloud-test-seata-order ---
+[INFO] 
+[INFO] --- clean:3.5.0:clean (default-clean) @ jeecg-cloud-test-rocketmq ---
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Deleting D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-rocketmq\target
+[INFO] Deleting D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-seata\jeecg-cloud-test-seata-order\target
+[INFO] Compiling 7 source files with javac [debug parameters release 17] to target\classes
+[INFO] 
+[INFO] --- resources:3.3.1:resources (default-resources) @ jeecg-cloud-test-seata-account ---
+[INFO] 
+[INFO] --- resources:3.3.1:resources (default-resources) @ jeecg-cloud-test-seata-product ---
+[INFO] Copying 2 resources from src\main\resources to target\classes
+[INFO] Copying 0 resource from src\main\java to target\classes
+[INFO] 
+[INFO] --- compiler:3.15.0:compile (default-compile) @ jeecg-cloud-test-seata-account ---
+[INFO] Copying 2 resources from src\main\resources to target\classes
+[INFO] 
+[INFO] --- resources:3.3.1:resources (default-resources) @ jeecg-cloud-test-rocketmq ---
+[INFO] Copying 0 resource from src\main\java to target\classes
+[INFO] 
+[INFO] --- compiler:3.15.0:compile (default-compile) @ jeecg-cloud-test-seata-product ---
+[INFO] skip non existing resourceDirectory D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-rocketmq\src\main\resources
+[INFO] Copying 0 resource from src\main\java to target\classes
+[INFO] 
+[INFO] --- compiler:3.15.0:compile (default-compile) @ jeecg-cloud-test-rocketmq ---
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 6 source files with javac [debug parameters release 17] to target\classes
+[INFO] 
+[INFO] --- resources:3.3.1:resources (default-resources) @ jeecg-cloud-test-seata-order ---
+[INFO] 
+[INFO] --- clean:3.5.0:clean (default-clean) @ jeecg-cloud-test-more ---
+[INFO] Deleting D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-more\target
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 6 source files with javac [debug parameters release 17] to target\classes
+[INFO] Copying 2 resources from src\main\resources to target\classes
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 7 source files with javac [debug parameters release 17] to target\classes
+[INFO] Copying 0 resource from src\main\java to target\classes
+[INFO] 
+[INFO] --- compiler:3.15.0:compile (default-compile) @ jeecg-cloud-test-seata-order ---
+[INFO] 
+[INFO] --- resources:3.3.1:resources (default-resources) @ jeecg-cloud-test-more ---
+[INFO] skip non existing resourceDirectory D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-more\src\main\resources
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 12 source files with javac [debug parameters release 17] to target\classes
+[INFO] Copying 0 resource from src\main\java to target\classes
+[INFO] 
+[INFO] --- compiler:3.15.0:compile (default-compile) @ jeecg-cloud-test-more ---
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 9 source files with javac [debug parameters release 17] to target\classes
+[INFO] 
+[INFO] --- clean:3.5.0:clean (default-clean) @ jeecg-cloud-test-shardingsphere ---
+[INFO] Deleting D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-shardingsphere\target
+[INFO] 
+[INFO] --- resources:3.3.1:resources (default-resources) @ jeecg-cloud-test-shardingsphere ---
+[INFO] Copying 2 resources from src\main\resources to target\classes
+[INFO] Copying 1 resource from src\main\java to target\classes
+[INFO] 
+[INFO] --- compiler:3.15.0:compile (default-compile) @ jeecg-cloud-test-shardingsphere ---
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 6 source files with javac [debug parameters release 17] to target\classes
+[INFO] Copying 32 resources from src\main\java to target\classes
+[INFO] 
+[INFO] --- compiler:3.15.0:compile (default-compile) @ jeecg-module-demo ---
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 43 source files with javac [debug parameters release 17] to target\classes
+[INFO] 由于在类路径中发现了一个或多个处理程序，因此启用了
+  批注处理。未来发行版的 javac 可能会禁用批注处理，
+  除非至少按名称指定了一个处理程序 (-processor)，
+  或指定了搜索路径 (--processor-path, --processor-module-path)，
+  或显式启用了批注处理 (-proc:only, -proc:full)。
+  可使用 -Xlint:-options 隐藏此消息。
+  可使用 -proc:none 禁用批注处理。
+[INFO] 
+[INFO] --- resources:3.3.1:testResources (default-testResources) @ jeecg-system-local-api ---
+[INFO] skip non existing resourceDirectory D:\github\JeecgBoot\jeecg-boot\jeecg-module-system\jeecg-system-api\jeecg-system-local-api\src\test\resources
+[INFO] 
+[INFO] --- compiler:3.15.0:testCompile (default-testCompile) @ jeecg-system-local-api ---
+[INFO] No sources to compile
+[INFO] 
+[INFO] --- surefire:3.5.6:test (default-test) @ jeecg-system-local-api ---
+[INFO] Tests are skipped.
+[INFO] 
+[INFO] --- jar:3.5.0:jar (default-jar) @ jeecg-system-local-api ---
+[INFO] Building jar: D:\github\JeecgBoot\jeecg-boot\jeecg-module-system\jeecg-system-api\jeecg-system-local-api\target\jeecg-system-local-api-3.9.5.jar
+[INFO] 
+[INFO] --- install:3.1.4:install (default-install) @ jeecg-system-local-api ---
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\jeecg-module-system\jeecg-system-api\jeecg-system-local-api\pom.xml to D:\repositories\org\jeecgframework\boot3\jeecg-system-local-api\3.9.5\jeecg-system-local-api-3.9.5.pom
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\jeecg-module-system\jeecg-system-api\jeecg-system-local-api\target\jeecg-system-local-api-3.9.5.jar to D:\repositories\org\jeecgframework\boot3\jeecg-system-local-api\3.9.5\jeecg-system-local-api-3.9.5.jar
+[INFO] 
+[INFO] ----------< org.jeecgframework.boot3:jeecg-boot-module-airag >----------
+[INFO] Building jeecg-boot-module-airag 3.9.5                           [25/29]
+[INFO]   from jeecg-boot-module\jeecg-boot-module-airag\pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 由于在类路径中发现了一个或多个处理程序，因此启用了
+  批注处理。未来发行版的 javac 可能会禁用批注处理，
+  除非至少按名称指定了一个处理程序 (-processor)，
+  或指定了搜索路径 (--processor-path, --processor-module-path)，
+  或显式启用了批注处理 (-proc:only, -proc:full)。
+  可使用 -Xlint:-options 隐藏此消息。
+  可使用 -proc:none 禁用批注处理。
+[INFO] /D:/github/JeecgBoot/jeecg-boot/jeecg-module-system/jeecg-system-api/jeecg-system-cloud-api/src/main/java/org/jeecg/common/system/api/fallback/SysBaseAPIFallback.java: D:\github\JeecgBoot\jeecg-boot\jeecg-module-system\jeecg-system-api\jeecg-system-cloud-api\src\main\java\org\jeecg\common\system\api\fallback\SysBaseAPIFallback.java使用或覆盖了已过时的 API。
+[INFO] /D:/github/JeecgBoot/jeecg-boot/jeecg-module-system/jeecg-system-api/jeecg-system-cloud-api/src/main/java/org/jeecg/common/system/api/fallback/SysBaseAPIFallback.java: 有关详细信息, 请使用 -Xlint:deprecation 重新编译。
+[INFO] 
+[INFO] --- resources:3.3.1:testResources (default-testResources) @ jeecg-system-cloud-api ---
+[INFO] skip non existing resourceDirectory D:\github\JeecgBoot\jeecg-boot\jeecg-module-system\jeecg-system-api\jeecg-system-cloud-api\src\test\resources
+[INFO] 
+[INFO] --- compiler:3.15.0:testCompile (default-testCompile) @ jeecg-system-cloud-api ---
+[INFO] No sources to compile
+[INFO] 
+[INFO] --- surefire:3.5.6:test (default-test) @ jeecg-system-cloud-api ---
+[INFO] Tests are skipped.
+[INFO] 
+[INFO] --- jar:3.5.0:jar (default-jar) @ jeecg-system-cloud-api ---
+[INFO] Building jar: D:\github\JeecgBoot\jeecg-boot\jeecg-module-system\jeecg-system-api\jeecg-system-cloud-api\target\jeecg-system-cloud-api-3.9.5.jar
+[INFO] 
+[INFO] --- install:3.1.4:install (default-install) @ jeecg-system-cloud-api ---
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\jeecg-module-system\jeecg-system-api\jeecg-system-cloud-api\pom.xml to D:\repositories\org\jeecgframework\boot3\jeecg-system-cloud-api\3.9.5\jeecg-system-cloud-api-3.9.5.pom
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\jeecg-module-system\jeecg-system-api\jeecg-system-cloud-api\target\jeecg-system-cloud-api-3.9.5.jar to D:\repositories\org\jeecgframework\boot3\jeecg-system-cloud-api\3.9.5\jeecg-system-cloud-api-3.9.5.jar
+[INFO] 由于在类路径中发现了一个或多个处理程序，因此启用了
+  批注处理。未来发行版的 javac 可能会禁用批注处理，
+  除非至少按名称指定了一个处理程序 (-processor)，
+  或指定了搜索路径 (--processor-path, --processor-module-path)，
+  或显式启用了批注处理 (-proc:only, -proc:full)。
+  可使用 -Xlint:-options 隐藏此消息。
+  可使用 -proc:none 禁用批注处理。
+[INFO] 
+[INFO] --- resources:3.3.1:testResources (default-testResources) @ jeecg-cloud-test-rabbitmq ---
+[INFO] skip non existing resourceDirectory D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-rabbitmq\src\test\resources
+[INFO] 
+[INFO] --- compiler:3.15.0:testCompile (default-testCompile) @ jeecg-cloud-test-rabbitmq ---
+[INFO] No sources to compile
+[INFO] 
+[INFO] --- surefire:3.5.6:test (default-test) @ jeecg-cloud-test-rabbitmq ---
+[INFO] Tests are skipped.
+[INFO] 
+[INFO] --- jar:3.5.0:jar (default-jar) @ jeecg-cloud-test-rabbitmq ---
+[INFO] Building jar: D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-rabbitmq\target\jeecg-cloud-test-rabbitmq-3.9.5.jar
+[INFO] 
+[INFO] --- install:3.1.4:install (default-install) @ jeecg-cloud-test-rabbitmq ---
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-rabbitmq\pom.xml to D:\repositories\org\jeecgframework\boot3\jeecg-cloud-test-rabbitmq\3.9.5\jeecg-cloud-test-rabbitmq-3.9.5.pom
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-rabbitmq\target\jeecg-cloud-test-rabbitmq-3.9.5.jar to D:\repositories\org\jeecgframework\boot3\jeecg-cloud-test-rabbitmq\3.9.5\jeecg-cloud-test-rabbitmq-3.9.5.jar
+[INFO] 
+[INFO] --- clean:3.5.0:clean (default-clean) @ jeecg-boot-module-airag ---
+[INFO] Deleting D:\github\JeecgBoot\jeecg-boot\jeecg-boot-module\jeecg-boot-module-airag\target
+[INFO] 由于在类路径中发现了一个或多个处理程序，因此启用了
+  批注处理。未来发行版的 javac 可能会禁用批注处理，
+  除非至少按名称指定了一个处理程序 (-processor)，
+  或指定了搜索路径 (--processor-path, --processor-module-path)，
+  或显式启用了批注处理 (-proc:only, -proc:full)。
+  可使用 -Xlint:-options 隐藏此消息。
+  可使用 -proc:none 禁用批注处理。
+[INFO] 
+[INFO] --- resources:3.3.1:testResources (default-testResources) @ jeecg-cloud-test-rocketmq ---
+[INFO] skip non existing resourceDirectory D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-rocketmq\src\test\resources
+[INFO] 
+[INFO] --- compiler:3.15.0:testCompile (default-testCompile) @ jeecg-cloud-test-rocketmq ---
+[INFO] No sources to compile
+[INFO] 
+[INFO] --- surefire:3.5.6:test (default-test) @ jeecg-cloud-test-rocketmq ---
+[INFO] Tests are skipped.
+[INFO] 
+[INFO] --- jar:3.5.0:jar (default-jar) @ jeecg-cloud-test-rocketmq ---
+[INFO] Building jar: D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-rocketmq\target\jeecg-cloud-test-rocketmq-3.9.5.jar
+[INFO] 
+[INFO] --- install:3.1.4:install (default-install) @ jeecg-cloud-test-rocketmq ---
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-rocketmq\pom.xml to D:\repositories\org\jeecgframework\boot3\jeecg-cloud-test-rocketmq\3.9.5\jeecg-cloud-test-rocketmq-3.9.5.pom
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-rocketmq\target\jeecg-cloud-test-rocketmq-3.9.5.jar to D:\repositories\org\jeecgframework\boot3\jeecg-cloud-test-rocketmq\3.9.5\jeecg-cloud-test-rocketmq-3.9.5.jar
+[INFO] 
+[INFO] --- resources:3.3.1:resources (default-resources) @ jeecg-boot-module-airag ---
+[INFO] Copying 1 resource from src\main\resources to target\classes
+[INFO] Copying 10 resources from src\main\java to target\classes
+[INFO] 
+[INFO] --- compiler:3.15.0:compile (default-compile) @ jeecg-boot-module-airag ---
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 164 source files with javac [debug parameters release 17] to target\classes
+[INFO] 由于在类路径中发现了一个或多个处理程序，因此启用了
+  批注处理。未来发行版的 javac 可能会禁用批注处理，
+  除非至少按名称指定了一个处理程序 (-processor)，
+  或指定了搜索路径 (--processor-path, --processor-module-path)，
+  或显式启用了批注处理 (-proc:only, -proc:full)。
+  可使用 -Xlint:-options 隐藏此消息。
+  可使用 -proc:none 禁用批注处理。
+[INFO] /D:/github/JeecgBoot/jeecg-boot/jeecg-server-cloud/jeecg-visual/jeecg-cloud-test/jeecg-cloud-test-seata/jeecg-cloud-test-seata-product/src/main/java/org/jeecg/modules/test/seata/product/service/impl/SeataProductServiceImpl.java: D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-seata\jeecg-cloud-test-seata-product\src\main\java\org\jeecg\modules\test\seata\product\service\impl\SeataProductServiceImpl.java使用或覆盖了已过时的 API。
+[INFO] /D:/github/JeecgBoot/jeecg-boot/jeecg-server-cloud/jeecg-visual/jeecg-cloud-test/jeecg-cloud-test-seata/jeecg-cloud-test-seata-product/src/main/java/org/jeecg/modules/test/seata/product/service/impl/SeataProductServiceImpl.java: 有关详细信息, 请使用 -Xlint:deprecation 重新编译。
+[INFO] 
+[INFO] --- resources:3.3.1:testResources (default-testResources) @ jeecg-cloud-test-seata-product ---
+[INFO] skip non existing resourceDirectory D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-seata\jeecg-cloud-test-seata-product\src\test\resources
+[INFO] 
+[INFO] --- compiler:3.15.0:testCompile (default-testCompile) @ jeecg-cloud-test-seata-product ---
+[INFO] 由于在类路径中发现了一个或多个处理程序，因此启用了
+  批注处理。未来发行版的 javac 可能会禁用批注处理，
+  除非至少按名称指定了一个处理程序 (-processor)，
+  或指定了搜索路径 (--processor-path, --processor-module-path)，
+  或显式启用了批注处理 (-proc:only, -proc:full)。
+  可使用 -Xlint:-options 隐藏此消息。
+  可使用 -proc:none 禁用批注处理。
+[INFO] /D:/github/JeecgBoot/jeecg-boot/jeecg-server-cloud/jeecg-visual/jeecg-cloud-test/jeecg-cloud-test-seata/jeecg-cloud-test-seata-account/src/main/java/org/jeecg/modules/test/seata/account/service/impl/SeataAccountServiceImpl.java: D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-seata\jeecg-cloud-test-seata-account\src\main\java\org\jeecg\modules\test\seata\account\service\impl\SeataAccountServiceImpl.java使用或覆盖了已过时的 API。
+[INFO] /D:/github/JeecgBoot/jeecg-boot/jeecg-server-cloud/jeecg-visual/jeecg-cloud-test/jeecg-cloud-test-seata/jeecg-cloud-test-seata-account/src/main/java/org/jeecg/modules/test/seata/account/service/impl/SeataAccountServiceImpl.java: 有关详细信息, 请使用 -Xlint:deprecation 重新编译。
+[INFO] 
+[INFO] --- resources:3.3.1:testResources (default-testResources) @ jeecg-cloud-test-seata-account ---
+[INFO] No sources to compile
+[INFO] 
+[INFO] --- surefire:3.5.6:test (default-test) @ jeecg-cloud-test-seata-product ---
+[INFO] skip non existing resourceDirectory D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-seata\jeecg-cloud-test-seata-account\src\test\resources
+[INFO] 
+[INFO] --- compiler:3.15.0:testCompile (default-testCompile) @ jeecg-cloud-test-seata-account ---
+[INFO] Tests are skipped.
+[INFO] 
+[INFO] --- jar:3.5.0:jar (default-jar) @ jeecg-cloud-test-seata-product ---
+[INFO] No sources to compile
+[INFO] 
+[INFO] --- surefire:3.5.6:test (default-test) @ jeecg-cloud-test-seata-account ---
+[INFO] Tests are skipped.
+[INFO] 
+[INFO] --- jar:3.5.0:jar (default-jar) @ jeecg-cloud-test-seata-account ---
+[INFO] Building jar: D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-seata\jeecg-cloud-test-seata-product\target\jeecg-cloud-test-seata-product-3.9.5.jar
+[INFO] Building jar: D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-seata\jeecg-cloud-test-seata-account\target\jeecg-cloud-test-seata-account-3.9.5.jar
+[INFO] 
+[INFO] --- install:3.1.4:install (default-install) @ jeecg-cloud-test-seata-product ---
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-seata\jeecg-cloud-test-seata-product\pom.xml to D:\repositories\org\jeecgframework\boot3\jeecg-cloud-test-seata-product\3.9.5\jeecg-cloud-test-seata-product-3.9.5.pom
+[INFO] 
+[INFO] --- install:3.1.4:install (default-install) @ jeecg-cloud-test-seata-account ---
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-seata\jeecg-cloud-test-seata-account\pom.xml to D:\repositories\org\jeecgframework\boot3\jeecg-cloud-test-seata-account\3.9.5\jeecg-cloud-test-seata-account-3.9.5.pom
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-seata\jeecg-cloud-test-seata-product\target\jeecg-cloud-test-seata-product-3.9.5.jar to D:\repositories\org\jeecgframework\boot3\jeecg-cloud-test-seata-product\3.9.5\jeecg-cloud-test-seata-product-3.9.5.jar
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-seata\jeecg-cloud-test-seata-account\target\jeecg-cloud-test-seata-account-3.9.5.jar to D:\repositories\org\jeecgframework\boot3\jeecg-cloud-test-seata-account\3.9.5\jeecg-cloud-test-seata-account-3.9.5.jar
+[INFO] 由于在类路径中发现了一个或多个处理程序，因此启用了
+  批注处理。未来发行版的 javac 可能会禁用批注处理，
+  除非至少按名称指定了一个处理程序 (-processor)，
+  或指定了搜索路径 (--processor-path, --processor-module-path)，
+  或显式启用了批注处理 (-proc:only, -proc:full)。
+  可使用 -Xlint:-options 隐藏此消息。
+  可使用 -proc:none 禁用批注处理。
+[INFO] /D:/github/JeecgBoot/jeecg-boot/jeecg-server-cloud/jeecg-visual/jeecg-cloud-test/jeecg-cloud-test-seata/jeecg-cloud-test-seata-order/src/main/java/org/jeecg/modules/test/seata/order/service/impl/SeataOrderServiceImpl.java: D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-seata\jeecg-cloud-test-seata-order\src\main\java\org\jeecg\modules\test\seata\order\service\impl\SeataOrderServiceImpl.java使用或覆盖了已过时的 API。
+[INFO] /D:/github/JeecgBoot/jeecg-boot/jeecg-server-cloud/jeecg-visual/jeecg-cloud-test/jeecg-cloud-test-seata/jeecg-cloud-test-seata-order/src/main/java/org/jeecg/modules/test/seata/order/service/impl/SeataOrderServiceImpl.java: 有关详细信息, 请使用 -Xlint:deprecation 重新编译。
+[INFO] 
+[INFO] --- resources:3.3.1:testResources (default-testResources) @ jeecg-cloud-test-seata-order ---
+[INFO] skip non existing resourceDirectory D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-seata\jeecg-cloud-test-seata-order\src\test\resources
+[INFO] 
+[INFO] --- compiler:3.15.0:testCompile (default-testCompile) @ jeecg-cloud-test-seata-order ---
+[INFO] No sources to compile
+[INFO] 
+[INFO] --- surefire:3.5.6:test (default-test) @ jeecg-cloud-test-seata-order ---
+[INFO] Tests are skipped.
+[INFO] 
+[INFO] --- jar:3.5.0:jar (default-jar) @ jeecg-cloud-test-seata-order ---
+[INFO] 由于在类路径中发现了一个或多个处理程序，因此启用了
+  批注处理。未来发行版的 javac 可能会禁用批注处理，
+  除非至少按名称指定了一个处理程序 (-processor)，
+  或指定了搜索路径 (--processor-path, --processor-module-path)，
+  或显式启用了批注处理 (-proc:only, -proc:full)。
+  可使用 -Xlint:-options 隐藏此消息。
+  可使用 -proc:none 禁用批注处理。
+[INFO] 
+[INFO] --- resources:3.3.1:testResources (default-testResources) @ jeecg-cloud-test-more ---
+[INFO] skip non existing resourceDirectory D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-more\src\test\resources
+[INFO] 
+[INFO] --- compiler:3.15.0:testCompile (default-testCompile) @ jeecg-cloud-test-more ---
+[INFO] No sources to compile
+[INFO] 
+[INFO] --- surefire:3.5.6:test (default-test) @ jeecg-cloud-test-more ---
+[INFO] Tests are skipped.
+[INFO] 
+[INFO] --- jar:3.5.0:jar (default-jar) @ jeecg-cloud-test-more ---
+[INFO] Building jar: D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-seata\jeecg-cloud-test-seata-order\target\jeecg-cloud-test-seata-order-3.9.5.jar
+[INFO] Building jar: D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-more\target\jeecg-cloud-test-more-3.9.5.jar
+[INFO] 
+[INFO] --- install:3.1.4:install (default-install) @ jeecg-cloud-test-seata-order ---
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-seata\jeecg-cloud-test-seata-order\pom.xml to D:\repositories\org\jeecgframework\boot3\jeecg-cloud-test-seata-order\3.9.5\jeecg-cloud-test-seata-order-3.9.5.pom
+[INFO] 
+[INFO] --- install:3.1.4:install (default-install) @ jeecg-cloud-test-more ---
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-more\pom.xml to D:\repositories\org\jeecgframework\boot3\jeecg-cloud-test-more\3.9.5\jeecg-cloud-test-more-3.9.5.pom
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-seata\jeecg-cloud-test-seata-order\target\jeecg-cloud-test-seata-order-3.9.5.jar to D:\repositories\org\jeecgframework\boot3\jeecg-cloud-test-seata-order\3.9.5\jeecg-cloud-test-seata-order-3.9.5.jar
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-more\target\jeecg-cloud-test-more-3.9.5.jar to D:\repositories\org\jeecgframework\boot3\jeecg-cloud-test-more\3.9.5\jeecg-cloud-test-more-3.9.5.jar
+[INFO] 由于在类路径中发现了一个或多个处理程序，因此启用了
+  批注处理。未来发行版的 javac 可能会禁用批注处理，
+  除非至少按名称指定了一个处理程序 (-processor)，
+  或指定了搜索路径 (--processor-path, --processor-module-path)，
+  或显式启用了批注处理 (-proc:only, -proc:full)。
+  可使用 -Xlint:-options 隐藏此消息。
+  可使用 -proc:none 禁用批注处理。
+[INFO] 
+[INFO] --- resources:3.3.1:testResources (default-testResources) @ jeecg-cloud-test-shardingsphere ---
+[INFO] skip non existing resourceDirectory D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-shardingsphere\src\test\resources
+[INFO] 
+[INFO] --- compiler:3.15.0:testCompile (default-testCompile) @ jeecg-cloud-test-shardingsphere ---
+[INFO] No sources to compile
+[INFO] 
+[INFO] --- surefire:3.5.6:test (default-test) @ jeecg-cloud-test-shardingsphere ---
+[INFO] Tests are skipped.
+[INFO] 
+[INFO] --- jar:3.5.0:jar (default-jar) @ jeecg-cloud-test-shardingsphere ---
+[INFO] Building jar: D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-shardingsphere\target\jeecg-cloud-test-shardingsphere-3.9.5.jar
+[INFO] 
+[INFO] --- install:3.1.4:install (default-install) @ jeecg-cloud-test-shardingsphere ---
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-shardingsphere\pom.xml to D:\repositories\org\jeecgframework\boot3\jeecg-cloud-test-shardingsphere\3.9.5\jeecg-cloud-test-shardingsphere-3.9.5.pom
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-visual\jeecg-cloud-test\jeecg-cloud-test-shardingsphere\target\jeecg-cloud-test-shardingsphere-3.9.5.jar to D:\repositories\org\jeecgframework\boot3\jeecg-cloud-test-shardingsphere\3.9.5\jeecg-cloud-test-shardingsphere-3.9.5.jar
+[INFO] 由于在类路径中发现了一个或多个处理程序，因此启用了
+  批注处理。未来发行版的 javac 可能会禁用批注处理，
+  除非至少按名称指定了一个处理程序 (-processor)，
+  或指定了搜索路径 (--processor-path, --processor-module-path)，
+  或显式启用了批注处理 (-proc:only, -proc:full)。
+  可使用 -Xlint:-options 隐藏此消息。
+  可使用 -proc:none 禁用批注处理。
+[INFO] /D:/github/JeecgBoot/jeecg-boot/jeecg-boot-module/jeecg-module-demo/src/main/java/org/jeecg/modules/demo/test/service/impl/JeecgDemoServiceImpl.java: D:\github\JeecgBoot\jeecg-boot\jeecg-boot-module\jeecg-module-demo\src\main\java\org\jeecg\modules\demo\test\service\impl\JeecgDemoServiceImpl.java使用了未经检查或不安全的操作。
+[INFO] /D:/github/JeecgBoot/jeecg-boot/jeecg-boot-module/jeecg-module-demo/src/main/java/org/jeecg/modules/demo/test/service/impl/JeecgDemoServiceImpl.java: 有关详细信息, 请使用 -Xlint:unchecked 重新编译。
+[INFO] 
+[INFO] --- resources:3.3.1:testResources (default-testResources) @ jeecg-module-demo ---
+[INFO] skip non existing resourceDirectory D:\github\JeecgBoot\jeecg-boot\jeecg-boot-module\jeecg-module-demo\src\test\resources
+[INFO] 
+[INFO] --- compiler:3.15.0:testCompile (default-testCompile) @ jeecg-module-demo ---
+[INFO] No sources to compile
+[INFO] 
+[INFO] --- surefire:3.5.6:test (default-test) @ jeecg-module-demo ---
+[INFO] Tests are skipped.
+[INFO] 
+[INFO] --- jar:3.5.0:jar (default-jar) @ jeecg-module-demo ---
+[INFO] Building jar: D:\github\JeecgBoot\jeecg-boot\jeecg-boot-module\jeecg-module-demo\target\jeecg-module-demo-3.9.5.jar
+[INFO] 
+[INFO] --- install:3.1.4:install (default-install) @ jeecg-module-demo ---
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\jeecg-boot-module\jeecg-module-demo\pom.xml to D:\repositories\org\jeecgframework\boot3\jeecg-module-demo\3.9.5\jeecg-module-demo-3.9.5.pom
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\jeecg-boot-module\jeecg-module-demo\target\jeecg-module-demo-3.9.5.jar to D:\repositories\org\jeecgframework\boot3\jeecg-module-demo\3.9.5\jeecg-module-demo-3.9.5.jar
+[INFO] 
+[INFO] ----------< org.jeecgframework.boot3:jeecg-demo-cloud-start >-----------
+[INFO] Building jeecg-demo-cloud-start 3.9.5                            [26/29]
+[INFO]   from jeecg-server-cloud\jeecg-demo-cloud-start\pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- clean:3.5.0:clean (default-clean) @ jeecg-demo-cloud-start ---
+[INFO] Deleting D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-demo-cloud-start\target
+[INFO] 
+[INFO] --- resources:3.3.1:resources (default-resources) @ jeecg-demo-cloud-start ---
+[INFO] Copying 2 resources from src\main\resources to target\classes
+[INFO] Copying 0 resource from src\main\java to target\classes
+[INFO] 
+[INFO] --- compiler:3.15.0:compile (default-compile) @ jeecg-demo-cloud-start ---
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 1 source file with javac [debug parameters release 17] to target\classes
+[INFO] 由于在类路径中发现了一个或多个处理程序，因此启用了
+  批注处理。未来发行版的 javac 可能会禁用批注处理，
+  除非至少按名称指定了一个处理程序 (-processor)，
+  或指定了搜索路径 (--processor-path, --processor-module-path)，
+  或显式启用了批注处理 (-proc:only, -proc:full)。
+  可使用 -Xlint:-options 隐藏此消息。
+  可使用 -proc:none 禁用批注处理。
+[INFO] 
+[INFO] --- resources:3.3.1:testResources (default-testResources) @ jeecg-demo-cloud-start ---
+[INFO] skip non existing resourceDirectory D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-demo-cloud-start\src\test\resources
+[INFO] 
+[INFO] --- compiler:3.15.0:testCompile (default-testCompile) @ jeecg-demo-cloud-start ---
+[INFO] No sources to compile
+[INFO] 
+[INFO] --- surefire:3.5.6:test (default-test) @ jeecg-demo-cloud-start ---
+[INFO] Tests are skipped.
+[INFO] 
+[INFO] --- jar:3.5.0:jar (default-jar) @ jeecg-demo-cloud-start ---
+[INFO] Building jar: D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-demo-cloud-start\target\jeecg-demo-cloud-start-3.9.5.jar
+[INFO] 
+[INFO] --- spring-boot:4.1.0:repackage (repackage) @ jeecg-demo-cloud-start ---
+[INFO] Replacing main artifact D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-demo-cloud-start\target\jeecg-demo-cloud-start-3.9.5.jar with repackaged archive, adding nested dependencies in BOOT-INF/.
+[INFO] The original artifact has been renamed to D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-demo-cloud-start\target\jeecg-demo-cloud-start-3.9.5.jar.original
+[INFO] 
+[INFO] --- install:3.1.4:install (default-install) @ jeecg-demo-cloud-start ---
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-demo-cloud-start\pom.xml to D:\repositories\org\jeecgframework\boot3\jeecg-demo-cloud-start\3.9.5\jeecg-demo-cloud-start-3.9.5.pom
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-demo-cloud-start\target\jeecg-demo-cloud-start-3.9.5.jar to D:\repositories\org\jeecgframework\boot3\jeecg-demo-cloud-start\3.9.5\jeecg-demo-cloud-start-3.9.5.jar
+[INFO] 由于在类路径中发现了一个或多个处理程序，因此启用了
+  批注处理。未来发行版的 javac 可能会禁用批注处理，
+  除非至少按名称指定了一个处理程序 (-processor)，
+  或指定了搜索路径 (--processor-path, --processor-module-path)，
+  或显式启用了批注处理 (-proc:only, -proc:full)。
+  可使用 -Xlint:-options 隐藏此消息。
+  可使用 -proc:none 禁用批注处理。
+[WARNING] /D:/github/JeecgBoot/jeecg-boot/jeecg-boot-module/jeecg-boot-module-airag/src/main/java/org/jeecg/modules/airag/app/vo/AppDebugParams.java:[12,1] Generating equals/hashCode implementation but without a call to superclass, even though this class does not extend java.lang.Object. If this is intentional, add '@EqualsAndHashCode(callSuper=false)' to your type.
+[INFO] /D:/github/JeecgBoot/jeecg-boot/jeecg-boot-module/jeecg-boot-module-airag/src/main/java/org/jeecg/modules/airag/app/service/impl/AiragChatRateLimitService.java: 某些输入文件使用或覆盖了已过时的 API。
+[INFO] /D:/github/JeecgBoot/jeecg-boot/jeecg-boot-module/jeecg-boot-module-airag/src/main/java/org/jeecg/modules/airag/app/service/impl/AiragChatRateLimitService.java: 有关详细信息, 请使用 -Xlint:deprecation 重新编译。
+[INFO] /D:/github/JeecgBoot/jeecg-boot/jeecg-boot-module/jeecg-boot-module-airag/src/main/java/org/jeecg/modules/airag/app/service/impl/AiragChatRateLimitService.java: 某些输入文件使用了未经检查或不安全的操作。
+[INFO] /D:/github/JeecgBoot/jeecg-boot/jeecg-boot-module/jeecg-boot-module-airag/src/main/java/org/jeecg/modules/airag/app/service/impl/AiragChatRateLimitService.java: 有关详细信息, 请使用 -Xlint:unchecked 重新编译。
+[INFO] 
+[INFO] --- resources:3.3.1:testResources (default-testResources) @ jeecg-boot-module-airag ---
+[INFO] Copying 10 resources from src\test\resources to target\test-classes
+[INFO] 
+[INFO] --- compiler:3.15.0:testCompile (default-testCompile) @ jeecg-boot-module-airag ---
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 6 source files with javac [debug parameters release 17] to target\test-classes
+[INFO] 由于在类路径中发现了一个或多个处理程序，因此启用了
+  批注处理。未来发行版的 javac 可能会禁用批注处理，
+  除非至少按名称指定了一个处理程序 (-processor)，
+  或指定了搜索路径 (--processor-path, --processor-module-path)，
+  或显式启用了批注处理 (-proc:only, -proc:full)。
+  可使用 -Xlint:-options 隐藏此消息。
+  可使用 -proc:none 禁用批注处理。
+[INFO] 
+[INFO] --- surefire:3.5.6:test (default-test) @ jeecg-boot-module-airag ---
+[INFO] Tests are skipped.
+[INFO] 
+[INFO] --- jar:3.5.0:jar (default-jar) @ jeecg-boot-module-airag ---
+[INFO] Building jar: D:\github\JeecgBoot\jeecg-boot\jeecg-boot-module\jeecg-boot-module-airag\target\jeecg-boot-module-airag-3.9.5.jar
+[INFO] 
+[INFO] --- install:3.1.4:install (default-install) @ jeecg-boot-module-airag ---
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\jeecg-boot-module\jeecg-boot-module-airag\pom.xml to D:\repositories\org\jeecgframework\boot3\jeecg-boot-module-airag\3.9.5\jeecg-boot-module-airag-3.9.5.pom
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\jeecg-boot-module\jeecg-boot-module-airag\target\jeecg-boot-module-airag-3.9.5.jar to D:\repositories\org\jeecgframework\boot3\jeecg-boot-module-airag\3.9.5\jeecg-boot-module-airag-3.9.5.jar
+[INFO] 
+[INFO] -------------< org.jeecgframework.boot3:jeecg-system-biz >--------------
+[INFO] Building jeecg-system-biz 3.9.5                                  [27/29]
+[INFO]   from jeecg-module-system\jeecg-system-biz\pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- clean:3.5.0:clean (default-clean) @ jeecg-system-biz ---
+[INFO] Deleting D:\github\JeecgBoot\jeecg-boot\jeecg-module-system\jeecg-system-biz\target
+[INFO] 
+[INFO] --- resources:3.3.1:resources (default-resources) @ jeecg-system-biz ---
+[INFO] Copying 265 resources from src\main\resources to target\classes
+[INFO] Copying 40 resources from src\main\java to target\classes
+[INFO] 
+[INFO] --- compiler:3.15.0:compile (default-compile) @ jeecg-system-biz ---
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 369 source files with javac [debug parameters release 17] to target\classes
+[INFO] 由于在类路径中发现了一个或多个处理程序，因此启用了
+  批注处理。未来发行版的 javac 可能会禁用批注处理，
+  除非至少按名称指定了一个处理程序 (-processor)，
+  或指定了搜索路径 (--processor-path, --processor-module-path)，
+  或显式启用了批注处理 (-proc:only, -proc:full)。
+  可使用 -Xlint:-options 隐藏此消息。
+  可使用 -proc:none 禁用批注处理。
+[WARNING] /D:/github/JeecgBoot/jeecg-boot/jeecg-module-system/jeecg-system-biz/src/main/java/org/jeecg/modules/system/service/impl/SysBaseApiImpl.java:[956,38] 最后一个参数使用了不准确的变量类型的 varargs 方法的非 varargs 调用; 
+  对于 varargs 调用, 应使用 java.lang.Object
+  对于非 varargs 调用, 应使用 java.lang.Object[], 这样也可以抑制此警告
+[WARNING] /D:/github/JeecgBoot/jeecg-boot/jeecg-module-system/jeecg-system-biz/src/main/java/org/jeecg/modules/system/service/impl/SysBaseApiImpl.java:[983,44] 最后一个参数使用了不准确的变量类型的 varargs 方法的非 varargs 调用; 
+  对于 varargs 调用, 应使用 java.lang.Object
+  对于非 varargs 调用, 应使用 java.lang.Object[], 这样也可以抑制此警告
+[WARNING] /D:/github/JeecgBoot/jeecg-boot/jeecg-module-system/jeecg-system-biz/src/main/java/org/jeecg/modules/system/service/impl/SysBaseApiImpl.java:[1284,69] 最后一个参数使用了不准确的变量类型的 varargs 方法的非 varargs 调用; 
+  对于 varargs 调用, 应使用 java.lang.Object
+  对于非 varargs 调用, 应使用 java.lang.Object[], 这样也可以抑制此警告
+[WARNING] /D:/github/JeecgBoot/jeecg-boot/jeecg-module-system/jeecg-system-biz/src/main/java/org/jeecg/modules/system/service/impl/SysBaseApiImpl.java:[1291,57] 最后一个参数使用了不准确的变量类型的 varargs 方法的非 varargs 调用; 
+  对于 varargs 调用, 应使用 java.lang.Object
+  对于非 varargs 调用, 应使用 java.lang.Object[], 这样也可以抑制此警告
+[WARNING] /D:/github/JeecgBoot/jeecg-boot/jeecg-module-system/jeecg-system-biz/src/main/java/org/jeecg/modules/system/service/impl/SysBaseApiImpl.java:[1303,69] 最后一个参数使用了不准确的变量类型的 varargs 方法的非 varargs 调用; 
+  对于 varargs 调用, 应使用 java.lang.Object
+  对于非 varargs 调用, 应使用 java.lang.Object[], 这样也可以抑制此警告
+[WARNING] /D:/github/JeecgBoot/jeecg-boot/jeecg-module-system/jeecg-system-biz/src/main/java/org/jeecg/modules/system/service/impl/SysBaseApiImpl.java:[1310,59] 最后一个参数使用了不准确的变量类型的 varargs 方法的非 varargs 调用; 
+  对于 varargs 调用, 应使用 java.lang.Object
+  对于非 varargs 调用, 应使用 java.lang.Object[], 这样也可以抑制此警告
+[WARNING] /D:/github/JeecgBoot/jeecg-boot/jeecg-module-system/jeecg-system-biz/src/main/java/org/jeecg/modules/system/service/impl/ThirdAppWechatEnterpriseServiceImpl.java:[1005,45] 最后一个参数使用了不准确的变量类型的 varargs 方法的非 varargs 调用; 
+  对于 varargs 调用, 应使用 java.lang.Object
+  对于非 varargs 调用, 应使用 java.lang.Object[], 这样也可以抑制此警告
+[WARNING] /D:/github/JeecgBoot/jeecg-boot/jeecg-module-system/jeecg-system-biz/src/main/java/org/jeecg/modules/system/service/impl/ThirdAppDingtalkServiceImpl.java:[120,21] java.lang.Integer 中的 Integer(int) 已过时, 且标记为待删除
+[WARNING] /D:/github/JeecgBoot/jeecg-boot/jeecg-module-system/jeecg-system-biz/src/main/java/org/jeecg/modules/system/service/impl/ThirdAppDingtalkServiceImpl.java:[1079,49] 最后一个参数使用了不准确的变量类型的 varargs 方法的非 varargs 调用; 
+  对于 varargs 调用, 应使用 java.lang.Object
+  对于非 varargs 调用, 应使用 java.lang.Object[], 这样也可以抑制此警告
+[WARNING] /D:/github/JeecgBoot/jeecg-boot/jeecg-module-system/jeecg-system-biz/src/main/java/org/jeecg/modules/message/handle/impl/EmailSendMsgHandle.java:[112,104] 最后一个参数使用了不准确的变量类型的 varargs 方法的非 varargs 调用; 
+  对于 varargs 调用, 应使用 java.lang.Object
+  对于非 varargs 调用, 应使用 java.lang.Object[], 这样也可以抑制此警告
+[WARNING] /D:/github/JeecgBoot/jeecg-boot/jeecg-module-system/jeecg-system-biz/src/main/java/org/jeecg/modules/message/handle/impl/EmailSendMsgHandle.java:[149,124] 最后一个参数使用了不准确的变量类型的 varargs 方法的非 varargs 调用; 
+  对于 varargs 调用, 应使用 java.lang.Object
+  对于非 varargs 调用, 应使用 java.lang.Object[], 这样也可以抑制此警告
+[WARNING] /D:/github/JeecgBoot/jeecg-boot/jeecg-module-system/jeecg-system-biz/src/main/java/org/jeecg/modules/message/handle/impl/SmsSendMsgHandle.java:[68,43] 最后一个参数使用了不准确的变量类型的 varargs 方法的非 varargs 调用; 
+  对于 varargs 调用, 应使用 java.lang.Object
+  对于非 varargs 调用, 应使用 java.lang.Object[], 这样也可以抑制此警告
+[WARNING] /D:/github/JeecgBoot/jeecg-boot/jeecg-module-system/jeecg-system-biz/src/main/java/org/jeecg/modules/openapi/controller/OpenApiController.java:[253,84] 最后一个参数使用了不准确的变量类型的 varargs 方法的非 varargs 调用; 
+  对于 varargs 调用, 应使用 java.lang.Object
+  对于非 varargs 调用, 应使用 java.lang.Object[], 这样也可以抑制此警告
+[WARNING] /D:/github/JeecgBoot/jeecg-boot/jeecg-module-system/jeecg-system-biz/src/main/java/org/jeecg/modules/system/controller/SysDepartController.java:[536,51] 最后一个参数使用了不准确的变量类型的 varargs 方法的非 varargs 调用; 
+  对于 varargs 调用, 应使用 java.lang.Object
+  对于非 varargs 调用, 应使用 java.lang.Object[], 这样也可以抑制此警告
+[WARNING] /D:/github/JeecgBoot/jeecg-boot/jeecg-module-system/jeecg-system-biz/src/main/java/org/jeecg/modules/system/controller/SysDictController.java:[629,62] 最后一个参数使用了不准确的变量类型的 varargs 方法的非 varargs 调用; 
+  对于 varargs 调用, 应使用 java.lang.Object
+  对于非 varargs 调用, 应使用 java.lang.Object[], 这样也可以抑制此警告
+[WARNING] /D:/github/JeecgBoot/jeecg-boot/jeecg-module-system/jeecg-system-biz/src/main/java/org/jeecg/modules/system/controller/SysPositionController.java:[245,50] 最后一个参数使用了不准确的变量类型的 varargs 方法的非 varargs 调用; 
+  对于 varargs 调用, 应使用 java.lang.Object
+  对于非 varargs 调用, 应使用 java.lang.Object[], 这样也可以抑制此警告
+[WARNING] /D:/github/JeecgBoot/jeecg-boot/jeecg-module-system/jeecg-system-biz/src/main/java/org/jeecg/modules/system/controller/SysPositionController.java:[341,44] 最后一个参数使用了不准确的变量类型的 varargs 方法的非 varargs 调用; 
+  对于 varargs 调用, 应使用 java.lang.Object
+  对于非 varargs 调用, 应使用 java.lang.Object[], 这样也可以抑制此警告
+[WARNING] /D:/github/JeecgBoot/jeecg-boot/jeecg-module-system/jeecg-system-biz/src/main/java/org/jeecg/modules/system/controller/SysTenantController.java:[308,49] 最后一个参数使用了不准确的变量类型的 varargs 方法的非 varargs 调用; 
+  对于 varargs 调用, 应使用 java.lang.Object
+  对于非 varargs 调用, 应使用 java.lang.Object[], 这样也可以抑制此警告
+[WARNING] /D:/github/JeecgBoot/jeecg-boot/jeecg-module-system/jeecg-system-biz/src/main/java/org/jeecg/modules/system/controller/SysUserController.java:[563,49] 最后一个参数使用了不准确的变量类型的 varargs 方法的非 varargs 调用; 
+  对于 varargs 调用, 应使用 java.lang.Object
+  对于非 varargs 调用, 应使用 java.lang.Object[], 这样也可以抑制此警告
+[WARNING] /D:/github/JeecgBoot/jeecg-boot/jeecg-module-system/jeecg-system-biz/src/main/java/org/jeecg/modules/system/controller/SysUserController.java:[654,43] 最后一个参数使用了不准确的变量类型的 varargs 方法的非 varargs 调用; 
+  对于 varargs 调用, 应使用 java.lang.Object
+  对于非 varargs 调用, 应使用 java.lang.Object[], 这样也可以抑制此警告
+[WARNING] /D:/github/JeecgBoot/jeecg-boot/jeecg-module-system/jeecg-system-biz/src/main/java/org/jeecg/modules/system/controller/SysUserController.java:[1504,65] 最后一个参数使用了不准确的变量类型的 varargs 方法的非 varargs 调用; 
+  对于 varargs 调用, 应使用 java.lang.Object
+  对于非 varargs 调用, 应使用 java.lang.Object[], 这样也可以抑制此警告
+[WARNING] /D:/github/JeecgBoot/jeecg-boot/jeecg-module-system/jeecg-system-biz/src/main/java/org/jeecg/modules/system/controller/SysUserController.java:[1723,68] 最后一个参数使用了不准确的变量类型的 varargs 方法的非 varargs 调用; 
+  对于 varargs 调用, 应使用 java.lang.Object
+  对于非 varargs 调用, 应使用 java.lang.Object[], 这样也可以抑制此警告
+[WARNING] /D:/github/JeecgBoot/jeecg-boot/jeecg-module-system/jeecg-system-biz/src/main/java/org/jeecg/modules/system/service/impl/SysDepartServiceImpl.java:[147,65] 最后一个参数使用了不准确的变量类型的 varargs 方法的非 varargs 调用; 
+  对于 varargs 调用, 应使用 java.lang.Object
+  对于非 varargs 调用, 应使用 java.lang.Object[], 这样也可以抑制此警告
+[WARNING] /D:/github/JeecgBoot/jeecg-boot/jeecg-module-system/jeecg-system-biz/src/main/java/org/jeecg/modules/system/service/impl/SysDepartServiceImpl.java:[235,26] 未使用 @Deprecated 对已过时的项目进行注释
+[WARNING] /D:/github/JeecgBoot/jeecg-boot/jeecg-module-system/jeecg-system-biz/src/main/java/org/jeecg/modules/system/service/impl/SysDepartServiceImpl.java:[725,78] 最后一个参数使用了不准确的变量类型的 varargs 方法的非 varargs 调用; 
+  对于 varargs 调用, 应使用 java.lang.Object
+  对于非 varargs 调用, 应使用 java.lang.Object[], 这样也可以抑制此警告
+[WARNING] /D:/github/JeecgBoot/jeecg-boot/jeecg-module-system/jeecg-system-biz/src/main/java/org/jeecg/modules/system/service/impl/SysDepartServiceImpl.java:[727,73] 最后一个参数使用了不准确的变量类型的 varargs 方法的非 varargs 调用; 
+  对于 varargs 调用, 应使用 java.lang.Object
+  对于非 varargs 调用, 应使用 java.lang.Object[], 这样也可以抑制此警告
+[WARNING] /D:/github/JeecgBoot/jeecg-boot/jeecg-module-system/jeecg-system-biz/src/main/java/org/jeecg/modules/system/service/impl/SysDepartServiceImpl.java:[801,58] 最后一个参数使用了不准确的变量类型的 varargs 方法的非 varargs 调用; 
+  对于 varargs 调用, 应使用 java.lang.Object
+  对于非 varargs 调用, 应使用 java.lang.Object[], 这样也可以抑制此警告
+[WARNING] /D:/github/JeecgBoot/jeecg-boot/jeecg-module-system/jeecg-system-biz/src/main/java/org/jeecg/modules/system/service/impl/SysDepartServiceImpl.java:[803,53] 最后一个参数使用了不准确的变量类型的 varargs 方法的非 varargs 调用; 
+  对于 varargs 调用, 应使用 java.lang.Object
+  对于非 varargs 调用, 应使用 java.lang.Object[], 这样也可以抑制此警告
+[WARNING] /D:/github/JeecgBoot/jeecg-boot/jeecg-module-system/jeecg-system-biz/src/main/java/org/jeecg/modules/system/service/impl/SysUserDepartServiceImpl.java:[174,71] 最后一个参数使用了不准确的变量类型的 varargs 方法的非 varargs 调用; 
+  对于 varargs 调用, 应使用 java.lang.Object
+  对于非 varargs 调用, 应使用 java.lang.Object[], 这样也可以抑制此警告
+[WARNING] /D:/github/JeecgBoot/jeecg-boot/jeecg-module-system/jeecg-system-biz/src/main/java/org/jeecg/modules/system/service/impl/SysUserDepartServiceImpl.java:[185,71] 最后一个参数使用了不准确的变量类型的 varargs 方法的非 varargs 调用; 
+  对于 varargs 调用, 应使用 java.lang.Object
+  对于非 varargs 调用, 应使用 java.lang.Object[], 这样也可以抑制此警告
+[INFO] /D:/github/JeecgBoot/jeecg-boot/jeecg-module-system/jeecg-system-biz/src/main/java/org/jeecg/modules/system/service/impl/SysBaseApiImpl.java: 某些输入文件使用或覆盖了已过时的 API。
+[INFO] /D:/github/JeecgBoot/jeecg-boot/jeecg-module-system/jeecg-system-biz/src/main/java/org/jeecg/modules/system/service/impl/SysBaseApiImpl.java: 有关详细信息, 请使用 -Xlint:deprecation 重新编译。
+[INFO] /D:/github/JeecgBoot/jeecg-boot/jeecg-module-system/jeecg-system-biz/src/main/java/org/jeecg/modules/system/service/impl/SysBaseApiImpl.java: 某些输入文件使用了未经检查或不安全的操作。
+[INFO] /D:/github/JeecgBoot/jeecg-boot/jeecg-module-system/jeecg-system-biz/src/main/java/org/jeecg/modules/system/service/impl/SysBaseApiImpl.java: 有关详细信息, 请使用 -Xlint:unchecked 重新编译。
+[INFO] 
+[INFO] --- resources:3.3.1:testResources (default-testResources) @ jeecg-system-biz ---
+[INFO] skip non existing resourceDirectory D:\github\JeecgBoot\jeecg-boot\jeecg-module-system\jeecg-system-biz\src\test\resources
+[INFO] 
+[INFO] --- compiler:3.15.0:testCompile (default-testCompile) @ jeecg-system-biz ---
+[INFO] No sources to compile
+[INFO] 
+[INFO] --- surefire:3.5.6:test (default-test) @ jeecg-system-biz ---
+[INFO] Tests are skipped.
+[INFO] 
+[INFO] --- jar:3.5.0:jar (default-jar) @ jeecg-system-biz ---
+[INFO] Building jar: D:\github\JeecgBoot\jeecg-boot\jeecg-module-system\jeecg-system-biz\target\jeecg-system-biz-3.9.5.jar
+[INFO] 
+[INFO] --- install:3.1.4:install (default-install) @ jeecg-system-biz ---
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\jeecg-module-system\jeecg-system-biz\pom.xml to D:\repositories\org\jeecgframework\boot3\jeecg-system-biz\3.9.5\jeecg-system-biz-3.9.5.pom
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\jeecg-module-system\jeecg-system-biz\target\jeecg-system-biz-3.9.5.jar to D:\repositories\org\jeecgframework\boot3\jeecg-system-biz\3.9.5\jeecg-system-biz-3.9.5.jar
+[INFO] 
+[INFO] 
+[INFO] ---------< org.jeecgframework.boot3:jeecg-system-cloud-start >----------
+[INFO] Building jeecg-system-cloud-start 3.9.5                          [28/29]
+[INFO] ------------< org.jeecgframework.boot3:jeecg-system-start >-------------
+[INFO]   from jeecg-server-cloud\jeecg-system-cloud-start\pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] Building jeecg-system-start 3.9.5                                [29/29]
+[INFO]   from jeecg-module-system\jeecg-system-start\pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- clean:3.5.0:clean (default-clean) @ jeecg-system-start ---
+[INFO] Deleting D:\github\JeecgBoot\jeecg-boot\jeecg-module-system\jeecg-system-start\target
+[INFO] 
+[INFO] --- resources:3.3.1:resources (default-resources) @ jeecg-system-start ---
+[INFO] 
+[INFO] --- clean:3.5.0:clean (default-clean) @ jeecg-system-cloud-start ---
+[INFO] Deleting D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-system-cloud-start\target
+[INFO] Copying 60 resources from src\main\resources to target\classes
+[INFO] 
+[INFO] --- resources:3.3.1:resources (default-resources) @ jeecg-system-cloud-start ---
+[INFO] Copying 2 resources from src\main\resources to target\classes
+[INFO] Copying 0 resource from src\main\java to target\classes
+[INFO] 
+[INFO] --- compiler:3.15.0:compile (default-compile) @ jeecg-system-cloud-start ---
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 1 source file with javac [debug parameters release 17] to target\classes
+[INFO] Copying 0 resource from src\main\java to target\classes
+[INFO] 
+[INFO] --- compiler:3.15.0:compile (default-compile) @ jeecg-system-start ---
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 2 source files with javac [debug parameters release 17] to target\classes
+[INFO] 由于在类路径中发现了一个或多个处理程序，因此启用了
+  批注处理。未来发行版的 javac 可能会禁用批注处理，
+  除非至少按名称指定了一个处理程序 (-processor)，
+  或指定了搜索路径 (--processor-path, --processor-module-path)，
+  或显式启用了批注处理 (-proc:only, -proc:full)。
+  可使用 -Xlint:-options 隐藏此消息。
+  可使用 -proc:none 禁用批注处理。
+[INFO] 
+[INFO] --- resources:3.3.1:testResources (default-testResources) @ jeecg-system-cloud-start ---
+[INFO] skip non existing resourceDirectory D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-system-cloud-start\src\test\resources
+[INFO] 
+[INFO] --- compiler:3.15.0:testCompile (default-testCompile) @ jeecg-system-cloud-start ---
+[INFO] No sources to compile
+[INFO] 
+[INFO] --- surefire:3.5.6:test (default-test) @ jeecg-system-cloud-start ---
+[INFO] Tests are skipped.
+[INFO] 
+[INFO] --- jar:3.5.0:jar (default-jar) @ jeecg-system-cloud-start ---
+[INFO] Building jar: D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-system-cloud-start\target\jeecg-system-cloud-start-3.9.5.jar
+[INFO] 
+[INFO] --- spring-boot:4.1.0:repackage (repackage) @ jeecg-system-cloud-start ---
+[INFO] 由于在类路径中发现了一个或多个处理程序，因此启用了
+  批注处理。未来发行版的 javac 可能会禁用批注处理，
+  除非至少按名称指定了一个处理程序 (-processor)，
+  或指定了搜索路径 (--processor-path, --processor-module-path)，
+  或显式启用了批注处理 (-proc:only, -proc:full)。
+  可使用 -Xlint:-options 隐藏此消息。
+  可使用 -proc:none 禁用批注处理。
+[INFO] 
+[INFO] --- resources:3.3.1:testResources (default-testResources) @ jeecg-system-start ---
+[INFO] skip non existing resourceDirectory D:\github\JeecgBoot\jeecg-boot\jeecg-module-system\jeecg-system-start\src\test\resources
+[INFO] 
+[INFO] --- compiler:3.15.0:testCompile (default-testCompile) @ jeecg-system-start ---
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 10 source files with javac [debug parameters release 17] to target\test-classes
+[INFO] Replacing main artifact D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-system-cloud-start\target\jeecg-system-cloud-start-3.9.5.jar with repackaged archive, adding nested dependencies in BOOT-INF/.
+[INFO] The original artifact has been renamed to D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-system-cloud-start\target\jeecg-system-cloud-start-3.9.5.jar.original
+[INFO] 
+[INFO] --- install:3.1.4:install (default-install) @ jeecg-system-cloud-start ---
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-system-cloud-start\pom.xml to D:\repositories\org\jeecgframework\boot3\jeecg-system-cloud-start\3.9.5\jeecg-system-cloud-start-3.9.5.pom
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\jeecg-server-cloud\jeecg-system-cloud-start\target\jeecg-system-cloud-start-3.9.5.jar to D:\repositories\org\jeecgframework\boot3\jeecg-system-cloud-start\3.9.5\jeecg-system-cloud-start-3.9.5.jar
+[INFO] 由于在类路径中发现了一个或多个处理程序，因此启用了
+  批注处理。未来发行版的 javac 可能会禁用批注处理，
+  除非至少按名称指定了一个处理程序 (-processor)，
+  或指定了搜索路径 (--processor-path, --processor-module-path)，
+  或显式启用了批注处理 (-proc:only, -proc:full)。
+  可使用 -Xlint:-options 隐藏此消息。
+  可使用 -proc:none 禁用批注处理。
+[INFO] /D:/github/JeecgBoot/jeecg-boot/jeecg-module-system/jeecg-system-start/src/test/java/org/jeecg/modules/zeroAttack/attackTest.java: D:\github\JeecgBoot\jeecg-boot\jeecg-module-system\jeecg-system-start\src\test\java\org\jeecg\modules\zeroAttack\attackTest.java使用或覆盖了已过时的 API。
+[INFO] /D:/github/JeecgBoot/jeecg-boot/jeecg-module-system/jeecg-system-start/src/test/java/org/jeecg/modules/zeroAttack/attackTest.java: 有关详细信息, 请使用 -Xlint:deprecation 重新编译。
+[INFO] /D:/github/JeecgBoot/jeecg-boot/jeecg-module-system/jeecg-system-start/src/test/java/org/jeecg/modules/message/test/SendMessageTest.java: D:\github\JeecgBoot\jeecg-boot\jeecg-module-system\jeecg-system-start\src\test\java\org\jeecg\modules\message\test\SendMessageTest.java使用了未经检查或不安全的操作。
+[INFO] /D:/github/JeecgBoot/jeecg-boot/jeecg-module-system/jeecg-system-start/src/test/java/org/jeecg/modules/message/test/SendMessageTest.java: 有关详细信息, 请使用 -Xlint:unchecked 重新编译。
+[INFO] 
+[INFO] --- surefire:3.5.6:test (default-test) @ jeecg-system-start ---
+[INFO] Tests are skipped.
+[INFO] 
+[INFO] --- jar:3.5.0:jar (default-jar) @ jeecg-system-start ---
+[INFO] Building jar: D:\github\JeecgBoot\jeecg-boot\jeecg-module-system\jeecg-system-start\target\jeecg-system-start-3.9.5.jar
+[INFO] 
+[INFO] --- spring-boot:4.1.0:repackage (repackage) @ jeecg-system-start ---
+[INFO] Replacing main artifact D:\github\JeecgBoot\jeecg-boot\jeecg-module-system\jeecg-system-start\target\jeecg-system-start-3.9.5.jar with repackaged archive, adding nested dependencies in BOOT-INF/.
+[INFO] The original artifact has been renamed to D:\github\JeecgBoot\jeecg-boot\jeecg-module-system\jeecg-system-start\target\jeecg-system-start-3.9.5.jar.original
+[INFO] 
+[INFO] --- install:3.1.4:install (default-install) @ jeecg-system-start ---
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\jeecg-module-system\jeecg-system-start\pom.xml to D:\repositories\org\jeecgframework\boot3\jeecg-system-start\3.9.5\jeecg-system-start-3.9.5.pom
+[INFO] Installing D:\github\JeecgBoot\jeecg-boot\jeecg-module-system\jeecg-system-start\target\jeecg-system-start-3.9.5.jar to D:\repositories\org\jeecgframework\boot3\jeecg-system-start\3.9.5\jeecg-system-start-3.9.5.jar
+[INFO] ------------------------------------------------------------------------
+[INFO] Reactor Summary for JEECG BOOT 3.9.5 3.9.5:
+[INFO] 
+[INFO] JEECG BOOT 3.9.5 ................................... SUCCESS [  0.500 s]
+[INFO] jeecg-boot-base-core ............................... SUCCESS [ 12.984 s]
+[INFO] jeecg-module-system ................................ SUCCESS [  0.016 s]
+[INFO] jeecg-system-api ................................... SUCCESS [  0.024 s]
+[INFO] jeecg-system-local-api ............................. SUCCESS [  2.700 s]
+[INFO] jeecg-system-cloud-api ............................. SUCCESS [  3.110 s]
+[INFO] jeecg-boot-module .................................. SUCCESS [  0.016 s]
+[INFO] jeecg-boot-module-airag ............................ SUCCESS [  9.636 s]
+[INFO] jeecg-system-biz ................................... SUCCESS [  8.797 s]
+[INFO] jeecg-module-demo .................................. SUCCESS [  5.836 s]
+[INFO] jeecg-system-start ................................. SUCCESS [  4.122 s]
+[INFO] JEECG SERVER CLOUD ................................. SUCCESS [  0.016 s]
+[INFO] jeecg-cloud-gateway ................................ SUCCESS [  8.930 s]
+[INFO] jeecg-cloud-nacos .................................. SUCCESS [ 10.994 s]
+[INFO] jeecg-visual ....................................... SUCCESS [  0.011 s]
+[INFO] jeecg-cloud-test ................................... SUCCESS [  0.024 s]
+[INFO] jeecg-cloud-test-more .............................. SUCCESS [  4.213 s]
+[INFO] jeecg-system-cloud-start ........................... SUCCESS [  2.883 s]
+[INFO] jeecg-demo-cloud-start ............................. SUCCESS [  3.292 s]
+[INFO] jeecg-cloud-sentinel ............................... SUCCESS [ 10.344 s]
+[INFO] jeecg-cloud-monitor ................................ SUCCESS [  8.484 s]
+[INFO] jeecg-cloud-xxljob ................................. SUCCESS [ 10.063 s]
+[INFO] jeecg-cloud-test-shardingsphere .................... SUCCESS [  4.508 s]
+[INFO] jeecg-cloud-test-rabbitmq .......................... SUCCESS [  3.292 s]
+[INFO] jeecg-cloud-test-seata ............................. SUCCESS [  0.015 s]
+[INFO] jeecg-cloud-test-seata-account ..................... SUCCESS [  4.106 s]
+[INFO] jeecg-cloud-test-seata-product ..................... SUCCESS [  4.104 s]
+[INFO] jeecg-cloud-test-seata-order ....................... SUCCESS [  4.197 s]
+[INFO] jeecg-cloud-test-rocketmq .......................... SUCCESS [  3.554 s]
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  39.532 s (Wall Clock)
+[INFO] Finished at: 2026-11-22T20:05:58+08:00
+[INFO] ------------------------------------------------------------------------

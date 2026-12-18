@@ -16,11 +16,12 @@
 
 <script setup>
   import { onMounted, ref } from 'vue';
-  import { router } from '/@/router';
   import { AIDE_FLAG } from '/@/enums/cacheEnum';
   import { getToken } from '/@/utils/auth';
   import { getAuthCache, setAuthCache, removeAuthCache } from '/@/utils/auth';
+  import { useAiAssistant } from '/@/views/dashboard/ai/components/float/useAiAssistant';
   import aiImage from './images/ai.png';
+  const { toggleAiAssistant } = useAiAssistant();
   const visible = ref(1);
   const aideWrapRef = ref(null);
   const popconfirmVisible = ref(false);
@@ -47,8 +48,9 @@
     visible.value = false;
     setAuthCache(AIDE_FLAG, getToken());
   };
-  const handleGo = (params) => {
-    router.push({ path: '/ai' });
+  // 打开/关闭AI助手悬浮窗（不再跳转 /ai 页面）
+  const handleGo = () => {
+    toggleAiAssistant();
   };
 </script>
 

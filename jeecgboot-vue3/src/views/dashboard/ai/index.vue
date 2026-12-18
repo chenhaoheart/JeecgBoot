@@ -1,5 +1,5 @@
 <template>
-  <div class="wrap">
+  <div class="wrap ai-assistant-theme">
     <div class="content">
       <AiChat></AiChat>
     </div>
@@ -21,4 +21,8 @@
       height: 100%;
     }
   }
+</style>
+<style lang="less">
+  // AI 助手主题，与悬浮窗保持一致
+  @import './aiAssistantTheme.less';
 </style>

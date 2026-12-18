@@ -1,24 +1,28 @@
 <template>
   <PageWrapper dense content-full-height fixed-height>
     <div class="report-workbench">
-      <div class="wb-card">
-        <ReportToolbar v-model:viewMode="viewMode" :graph-open="graphOpen" @update:graph-open="onToggleGraph" />
-        <div class="wb-body">
-          <!-- 第一栏：历史会话 -->
-          <aside class="wb-side">
-            <SessionSide />
-          </aside>
-          <!-- 第二栏：AI 对话 -->
-          <section v-show="showChat" class="wb-pane">
-            <AgentChat ref="chatRef" @refresh="onRefresh" @progress="onProgress" @outline="onOutline" @graph="onGraph" />
-          </section>
-          <!-- 第三栏：章节审核 -->
-          <section v-show="showChapter" class="wb-pane">
-            <ChapterPanel />
-          </section>
-        </div>
+      <ReportToolbar
+        :chat-open="chatOpen"
+        :graph-open="graphOpen"
+        @update:chat-open="chatOpen = $event"
+        @update:graph-open="onToggleGraph"
+        @go-chapter="chapterTab = 'chapters'"
+      />
+      <div class="wb-body">
+        <!-- 主体全宽：章节审核 / 流域资料 -->
+        <ChapterPanel v-model:tab="chapterTab" class="wb-main" />
       </div>
     </div>
+
+    <!-- 对话改为悬浮窗：可拖拽、缩放、最大化，历史会话收进窗内抽屉 -->
+    <ShChatFloat
+      ref="chatRef"
+      v-model:open="chatOpen"
+      @refresh="onRefresh"
+      @progress="onProgress"
+      @outline="onOutline"
+      @graph="onGraph"
+    />
 
     <GraphFloat
       :open="graphOpen"
@@ -39,12 +43,11 @@
   import { computed, nextTick, ref, watch } from 'vue';
   import { useRoute, useRouter } from 'vue-router';
   import { PageWrapper } from '/@/components/Page';
-  import AgentChat from './components/AgentChat.vue';
   import ChapterPanel from './components/ChapterPanel.vue';
   import GraphFloat from './components/GraphFloat.vue';
   import OutlineConfirm from './components/OutlineConfirm.vue';
   import ReportToolbar from './components/ReportToolbar.vue';
-  import SessionSide from './components/SessionSide.vue';
+  import ShChatFloat from './components/ShChatFloat.vue';
   import { IOutlineChapter } from './ShReportAssistant.api';
   import { useReportSession } from './useReportSession';
 
@@ -55,12 +58,12 @@
   const route = useRoute();
   const router = useRouter();
 
-  /** 视图切换：三栏 / 仅对话 / 仅章节。流水线是悬浮窗，不占一栏 */
-  const viewMode = ref<'all' | 'chat' | 'chapter'>('all');
-  const showChat = computed(() => viewMode.value !== 'chapter');
-  const showChapter = computed(() => viewMode.value !== 'chat');
+  /** 主体页签：章节审核 / 流域资料 */
+  const chapterTab = ref<'chapters' | 'materials'>('chapters');
+  /** 悬浮对话框：进入页面默认打开在右下角 */
+  const chatOpen = ref(true);
 
-  const chatRef = ref<InstanceType<typeof AgentChat>>();
+  const chatRef = ref<InstanceType<typeof ShChatFloat>>();
   const graphEvent = ref<Record<string, any> | null>(null);
   const graphOpen = ref(false);
   const graphMinimized = ref(false);
@@ -133,7 +136,7 @@
 
   async function onOutlineConfirm(outline: IOutlineChapter[]) {
     outlineOpen.value = false;
-    // 复用 AgentChat 的 SSE 读取链路，进度/刷新/下载等事件与普通对话一致
+    // 复用悬浮对话里的 SSE 读取链路，进度/刷新/下载等事件与普通对话一致
     await (chatRef.value as any)?.submitOutline(outline);
   }
 
@@ -164,49 +167,63 @@
 
 <style lang="less" scoped>
   .report-workbench {
+    position: relative;
     display: flex;
     flex-direction: column;
     height: 100%;
     min-height: 460px;
-    padding: 8px 12px 12px;
-  }
-
-  .wb-card {
-    flex: 1;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-    background: #fff;
-    border-radius: 12px;
-    box-shadow: 0 1px 3px rgba(16, 33, 61, 0.06), 0 4px 16px rgba(16, 33, 61, 0.04);
+    padding: 10px 14px 14px;
     overflow: hidden;
+    background:
+      radial-gradient(900px 420px at 12% -10%, rgba(96, 165, 250, 0.18), transparent 60%),
+      radial-gradient(760px 380px at 92% 8%, rgba(45, 212, 191, 0.12), transparent 62%),
+      linear-gradient(165deg, #f4f8ff 0%, #eef4ff 46%, #f7fbff 100%);
+
+    /* 背景上的两点柔光，让渐变不显得平 */
+    &::before,
+    &::after {
+      position: absolute;
+      z-index: 0;
+      border-radius: 50%;
+      content: '';
+      filter: blur(60px);
+      pointer-events: none;
+    }
+
+    &::before {
+      top: -120px;
+      left: 18%;
+      width: 420px;
+      height: 260px;
+      background: rgba(59, 130, 246, 0.14);
+    }
+
+    &::after {
+      right: 6%;
+      bottom: -140px;
+      width: 460px;
+      height: 300px;
+      background: rgba(14, 165, 233, 0.12);
+    }
 
     .wb-body {
+      position: relative;
+      z-index: 1;
+      display: flex;
       flex: 1;
       min-height: 0;
-      display: flex;
-      background: #f7f9fc;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.72);
+      border-radius: 18px;
+      background: rgba(255, 255, 255, 0.66);
+      backdrop-filter: blur(18px) saturate(1.2);
+      box-shadow:
+        0 1px 2px rgba(16, 33, 61, 0.04),
+        0 18px 44px -24px rgba(16, 33, 61, 0.28);
 
-      /* 除第一栏外都用一条竖分隔线连接，而不是各自再包一层边框 */
-      > * + * {
-        border-left: 1px solid #eef1f6;
-      }
-
-      /* 第一栏：会话列表，固定宽度 */
-      .wb-side {
-        flex: 0 0 208px;
+      .wb-main {
+        flex: 1;
         min-width: 0;
-        display: flex;
-        flex-direction: column;
-        overflow: hidden;
-      }
-
-      .wb-pane {
-        flex: 1 1 50%;
-        min-width: 0;
-        display: flex;
-        flex-direction: column;
-        overflow: hidden;
       }
     }
   }

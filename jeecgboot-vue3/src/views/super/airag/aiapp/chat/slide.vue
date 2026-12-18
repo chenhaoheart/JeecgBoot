@@ -3,6 +3,31 @@
     <div class="header">
       <img class="header-image" :src="getImage()" />
       <div class="header-name">{{ appData.name || 'AI助手' }}</div>
+      <button
+        type="button"
+        class="contextBtn"
+        :class="{ enabled: usingContext }"
+        aria-label="携带之前的聊天记录"
+        :aria-pressed="!!usingContext"
+        :title="usingContext ? '已开启：发送消息会携带之前的聊天记录，点击关闭' : '已关闭：发送消息不会携带之前的聊天记录，点击开启'"
+        @click="emit('toggle-using-context')"
+      >
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          xmlns:xlink="http://www.w3.org/1999/xlink"
+          aria-hidden="true"
+          role="img"
+          class="iconify iconify--ri"
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+        >
+          <path
+            fill="currentColor"
+            d="M12 2c5.523 0 10 4.477 10 10s-4.477 10-10 10a9.956 9.956 0 0 1-4.708-1.175L2 22l1.176-5.29A9.956 9.956 0 0 1 2 12C2 6.477 6.477 2 12 2m0 2a8 8 0 0 0-8 8c0 1.335.326 2.618.94 3.766l.35.654l-.656 2.946l2.948-.654l.653.349A7.955 7.955 0 0 0 12 20a8 8 0 1 0 0-16m1 3v5h4v2h-6V7z"
+          />
+        </svg>
+      </button>
     </div>
     <div class="createArea">
       <a-button type="dashed" @click="handleCreate">新建聊天</a-button>
@@ -88,8 +113,8 @@
   import { defHttp } from '@/utils/http/axios';
   import { getFileAccessHttpUrl } from '@/utils/common/compUtils';
   import defaultImg from '../img/ailogo.png';
-  const props = defineProps(['dataSource', 'appData','source']);
-  const emit = defineEmits(['save', 'click', 'reloadRight', 'prologue']);
+  const props = defineProps(['dataSource', 'appData','source','usingContext']);
+  const emit = defineEmits(['save', 'click', 'reloadRight', 'prologue', 'toggle-using-context']);
   const inputRef = ref(null);
   const router = useRouter();
   let inputValue = '';
@@ -315,6 +340,7 @@
   }
   .header {
     display: flex;
+    align-items: center;
     padding: 20px 4px 0 4px;
     margin-left: 16px;
     .header-image {
@@ -328,6 +354,40 @@
       color: #1d2939;
       font-weight: 600;
       font-size: 16px;
+    }
+    // 携带历史聊天记录开关：放在历史面板标题栏右侧
+    .contextBtn {
+      display: flex;
+      flex: none;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      margin-left: auto;
+      margin-right: 12px;
+      padding: 0;
+      color: #999;
+      background: transparent;
+      border: 0;
+      border-radius: 8px;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+      transition: color 0.15s ease, background-color 0.15s ease;
+      &:hover {
+        color: @primary-color;
+        background: #f0f2f5;
+      }
+      &.enabled {
+        color: @primary-color;
+      }
+      &:focus-visible {
+        outline: 2px solid @primary-color;
+        outline-offset: 2px;
+      }
+      svg {
+        width: 18px;
+        height: 18px;
+      }
     }
   }
   .left-footer{

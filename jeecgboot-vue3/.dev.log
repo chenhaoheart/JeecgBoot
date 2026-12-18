@@ -1,0 +1,76 @@
+[init] Start Port:  [33m3100[39m
+
+  [32m[1mVITE[22m v8.1.4[39m  [2mready in [0m[1m11546[22m[2m[0m ms[22m
+
+  [32m➜[39m  [1mLocal[22m:   [36mhttp://localhost:[1m3100[22m/[39m
+  [32m➜[39m  [1mNetwork[22m: [36mhttp://192.168.1.8:[1m3100[22m/[39m
+  [32m➜[39m  [1mNetwork[22m: [36mhttp://172.25.112.1:[1m3100[22m/[39m
+  [32m➜[39m  [1mNetwork[22m: [36mhttp://172.29.64.1:[1m3100[22m/[39m
+[2m20:14:12[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/ShOneMapBoard.vue[22m
+[2m20:55:59[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/components/LayerControl.vue[22m
+[2m20:56:15[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/components/LayerControl.vue[22m
+[2m20:56:33[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/components/LayerControl.vue?vue&type=style&index=0&scoped=b83106a6&lang.less[22m
+[2m20:56:50[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/ShMapDataAdmin.vue, /src/views/super/airag/shreport/ShMapGeomEditor.vue, /src/views/super/airag/shreport/ShFilePanel.vue, /src/views/super/airag/shreport/ShHazardDetail.vue, /src/views/super/airag/shreport/ShSurveyDetail.vue, /src/views/super/airag/shreport/ShKgRelationAdmin.vue, /src/views/super/airag/shreport/ShMediaGallery.vue, /src/views/super/airag/shreport/ShKnowledgeGraph.vue, /src/views/super/airag/shreport/onemap/components/FeatureDetailDrawer.vue[22m
+[2m20:56:50[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/ShMapDataAdmin.vue, /src/views/super/airag/shreport/ShMapGeomEditor.vue, /src/views/super/airag/shreport/ShFilePanel.vue, /src/views/super/airag/shreport/ShHazardDetail.vue, /src/views/super/airag/shreport/ShSurveyDetail.vue, /src/views/super/airag/shreport/ShKgRelationAdmin.vue, /src/views/super/airag/shreport/ShMediaGallery.vue, /src/views/super/airag/shreport/ShKnowledgeGraph.vue, /src/views/super/airag/shreport/onemap/components/FeatureDetailDrawer.vue[22m
+[2m20:57:00[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/ShOneMapBoard.vue[22m
+[2m20:57:04[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/ShFilePanel.vue[22m
+[2m20:57:10[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/ShOneMapBoard.vue[22m
+[2m20:57:12[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/ShFilePanel.vue[22m
+[2m20:57:24[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/ShFilePanel.vue, /src/views/super/airag/shreport/ShFilePanel.vue?vue&type=style&index=0&scoped=06f2812e&lang.less[22m
+[2m21:09:36[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/ShOneMapBoard.vue[22m
+[2m22:18:04[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/components/LayerControl.vue[22m
+[2m22:18:15[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/components/LayerControl.vue[22m
+[2m22:18:23[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/components/LayerControl.vue?vue&type=style&index=0&scoped=b83106a6&lang.less[22m
+[2m22:23:13[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/components/LayerControl.vue[22m
+[2m22:23:20[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/components/LayerControl.vue[22m
+[2m22:24:04[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/components/LayerControl.vue?vue&type=style&index=0&scoped=b83106a6&lang.less[22m
+[2m22:24:17[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/components/LayerControl.vue?vue&type=style&index=0&scoped=b83106a6&lang.less[22m
+[2m22:37:37[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/ShOneMapBoard.vue[22m
+[2m22:37:46[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/ShOneMapBoard.vue[22m
+[2m22:38:00[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/ShOneMapBoard.vue[22m
+[2m22:38:08[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/ShOneMapBoard.vue[22m
+[2m22:39:47[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/ShOneMapBoard.vue[22m
+[2m22:39:53[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/ShOneMapBoard.vue[22m
+[2m22:41:00[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/ShOneMapBoard.vue[22m
+[2m22:41:06[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/ShOneMapBoard.vue[22m
+[2m22:41:47[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/ShOneMapBoard.vue[22m
+[2m22:41:56[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/ShOneMapBoard.vue[22m
+[2m22:43:27[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/ShOneMapBoard.vue[22m
+[2m22:44:59[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/ShOneMapBoard.vue[22m
+[2m22:45:11[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/ShOneMapBoard.vue?vue&type=style&index=0&scoped=37989844&lang.less[22m
+[2m22:49:25[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/ShOneMapBoard.vue[22m
+[2m22:49:50[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/ShOneMapBoard.vue?vue&type=style&index=0&scoped=37989844&lang.less[22m
+[2m22:53:07[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/ShOneMapBoard.vue[22m
+[2m22:53:17[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/ShOneMapBoard.vue[22m
+[2m22:53:25[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/ShOneMapBoard.vue?vue&type=style&index=0&scoped=37989844&lang.less[22m
+[2m22:54:36[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/ShOneMapBoard.vue[22m
+[2m22:54:49[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/ShOneMapBoard.vue[22m
+[2m22:55:09[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/ShOneMapBoard.vue?vue&type=style&index=0&scoped=37989844&lang.less[22m
+[2m22:58:09[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/ShOneMapBoard.vue[22m
+[2m23:01:16[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/ShOneMapBoard.vue?vue&type=style&index=0&scoped=37989844&lang.less[22m
+[2m23:04:49[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/ShOneMapBoard.vue[22m
+[2m23:04:59[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/ShOneMapBoard.vue?vue&type=style&index=0&scoped=37989844&lang.less[22m
+[2m23:07:37[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/ShOneMapBoard.vue?vue&type=style&index=0&scoped=37989844&lang.less[22m
+[2m23:10:08[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/ShOneMapBoard.vue[22m
+[2m23:10:23[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/ShOneMapBoard.vue?vue&type=style&index=0&scoped=37989844&lang.less[22m
+[2m23:10:29[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/ShOneMapBoard.vue[22m
+[2m23:12:16[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/ShOneMapBoard.vue[22m
+[2m23:12:57[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/ShOneMapBoard.vue?vue&type=style&index=0&scoped=37989844&lang.less[22m
+[2m23:13:05[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/ShOneMapBoard.vue?vue&type=style&index=0&scoped=37989844&lang.less[22m
+[2m23:15:51[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/ShOneMapBoard.vue?vue&type=style&index=0&scoped=37989844&lang.less[22m
+[2m23:22:07[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/components/MapCanvas.vue[22m
+[2m23:25:47[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/ShOneMapBoard.vue?vue&type=style&index=0&scoped=37989844&lang.less[22m
+[2m23:29:40[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/components/FilterBar.vue?vue&type=style&index=0&scoped=2de6dc52&lang.less[22m
+[2m23:30:31[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/ShOneMapBoard.vue?vue&type=style&index=0&scoped=37989844&lang.less[22m
+[2m23:30:31[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/components/FilterBar.vue?vue&type=style&index=0&scoped=2de6dc52&lang.less[22m
+[2m23:32:43[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/ShOneMapBoard.vue?vue&type=style&index=0&scoped=37989844&lang.less[22m
+[2m23:32:52[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/components/FilterBar.vue?vue&type=style&index=0&scoped=2de6dc52&lang.less[22m
+[2m23:32:52[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/components/RiskSidePanel.vue?vue&type=style&index=0&scoped=c979541a&lang.less[22m
+[2m23:35:18[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/components/RiskSidePanel.vue?vue&type=style&index=0&scoped=c979541a&lang.less[22m
+[2m23:35:18[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/components/FilterBar.vue?vue&type=style&index=0&scoped=2de6dc52&lang.less[22m
+[2m23:36:46[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/components/FilterBar.vue?vue&type=style&index=0&scoped=2de6dc52&lang.less[22m
+[2m23:36:46[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/ShOneMapBoard.vue?vue&type=style&index=0&scoped=37989844&lang.less[22m
+[2m23:37:40[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/ShOneMapBoard.vue?vue&type=style&index=0&scoped=37989844&lang.less[22m
+[2m23:37:40[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/components/FilterBar.vue?vue&type=style&index=0&scoped=2de6dc52&lang.less[22m
+[2m23:39:48[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/ShOneMapBoard.vue?vue&type=style&index=0&scoped=37989844&lang.less[22m
+[2m23:39:55[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/views/super/airag/shreport/onemap/components/LayerControl.vue?vue&type=style&index=0&scoped=b83106a6&lang.less[22m

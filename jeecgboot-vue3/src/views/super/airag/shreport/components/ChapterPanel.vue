@@ -1,23 +1,42 @@
 <template>
   <div class="chapter-panel">
-    <a-tabs v-model:activeKey="panelTab" size="small" class="cp-tabs">
-      <a-tab-pane key="chapters" tab="章节审核" />
-      <a-tab-pane key="materials" tab="流域资料" />
-    </a-tabs>
-    <ShMaterialPanel v-if="panelTab === 'materials'" />
-    <template v-else>
+    <div class="cp-head">
+      <div class="cp-tabs" role="tablist">
+        <button type="button" class="cp-tab" :class="{ active: panelTab === 'chapters' }" role="tab" @click="switchTab('chapters')">
+          <FileDoneOutlined />
+          <span>章节审核</span>
+          <span class="cp-tab-count">{{ chapters.length }}</span>
+        </button>
+        <button type="button" class="cp-tab" :class="{ active: panelTab === 'materials' }" role="tab" @click="switchTab('materials')">
+          <FolderOpenOutlined />
+          <span>流域资料</span>
+        </button>
+      </div>
+      <div class="cp-head-right">
+        <template v-if="panelTab === 'chapters'">
+          <span v-if="allPassed" class="cp-done"><CheckCircleFilled /> 全部章节已通过</span>
+          <span v-else class="cp-hint">{{ boundWatershed?.lymc || '未绑定流域' }}</span>
+        </template>
+        <span v-else class="cp-hint">上传调查资料，AI 写章节时自动引用</span>
+      </div>
+    </div>
+    <div class="cp-body" :class="{ 'is-mat': panelTab === 'materials' }">
+      <ShMaterialPanel v-if="panelTab === 'materials'" />
+      <template v-else>
     <!-- 报告进度总览条 -->
     <div v-if="chapters.length" class="cp-summary" :class="{ complete: allPassed }">
       <div class="sum-main">
         <div class="sum-head">
           <span class="sum-label">报告进度</span>
           <span v-if="boundWatershed" class="sum-ws" :title="boundWatershed.lymc">{{ boundWatershed.lymc }}</span>
+          <span class="sum-passed">已通过 {{ passedCount }}/{{ chapters.length }} 章</span>
         </div>
         <div class="sum-bar">
           <span
             v-for="ch in sortedChapters"
             :key="ch.chapterNo"
             class="sum-seg"
+            :class="{ live: String(ch.status).includes('生成中') }"
             :style="{ background: statusMeta(ch.status).color }"
             :title="`${ch.chapterName}：${ch.status}`"
           ></span>
@@ -33,11 +52,11 @@
       <div class="sum-side">
         <span v-if="allPassed" class="sum-done"><CheckCircleFilled /> 全部章节已通过</span>
         <span v-else class="sum-hint">可选择任意章节导出 Word</span>
-        <a-button size="small" :loading="refreshing" @click="onRefresh">
+        <a-button size="small" class="sum-refresh" :loading="refreshing" @click="onRefresh">
           <template #icon><ReloadOutlined /></template>
           刷新
         </a-button>
-        <a-button size="small" type="primary" :disabled="!canExport" :loading="exporting" @click="openExportPicker">
+        <a-button size="small" type="primary" class="sum-export" :disabled="!canExport" :loading="exporting" @click="openExportPicker">
           <template #icon><DownloadOutlined /></template>
           导出 Word
         </a-button>
@@ -146,6 +165,8 @@
         </div>
       </div>
     </div>
+      </template>
+    </div>
 
     <!-- 审核（驳回/通过）弹窗：通过时可附带意见，驳回时必填 -->
     <a-modal v-model:open="auditOpen" :title="auditStatus === '已通过' ? '通过审核' : '驳回章节'" @ok="submitAudit">
@@ -167,10 +188,20 @@
         保存后章节状态将回到「待审核」，支持 Markdown 语法，右侧实时预览。
       </div>
       <div class="edit-split">
-        <a-textarea v-model:value="editContent" :rows="18" class="edit-pane" placeholder="在此编辑章节内容（Markdown）" />
+        <div class="edit-pane-wrap">
+          <div class="pane-title">编辑</div>
+          <a-textarea
+            ref="editPaneRef"
+            v-model:value="editContent"
+            :rows="18"
+            class="edit-pane"
+            placeholder="在此编辑章节内容（Markdown）"
+            @scroll="onEditScroll"
+          />
+        </div>
         <div class="preview-pane">
-          <div class="preview-title">预览</div>
-          <div class="preview-body">
+          <div class="pane-title">预览</div>
+          <div ref="previewBodyRef" class="preview-body" @scroll="onPreviewScroll">
             <MarkdownViewer :value="editContent || '（暂无内容）'" />
           </div>
         </div>
@@ -206,7 +237,6 @@
         </div>
       </a-checkbox-group>
     </a-modal>
-    </template>
   </div>
 </template>
 
@@ -222,7 +252,9 @@
     DownloadOutlined,
     EditOutlined,
     ExclamationCircleFilled,
+    FileDoneOutlined,
     FileTextOutlined,
+    FolderOpenOutlined,
     LoadingOutlined,
     RedoOutlined,
     ReloadOutlined,
@@ -242,8 +274,19 @@
 
   defineOptions({ name: 'ShReportChapterPanel' });
 
+  const props = defineProps<{ tab?: 'chapters' | 'materials' }>();
+  const emit = defineEmits<{ (e: 'update:tab', v: 'chapters' | 'materials'): void }>();
+
   const ATextarea = Textarea;
-  const panelTab = ref('chapters');
+  /** 页签由页面统一管理（顶部工具条点击「进度」也能切回章节审核） */
+  const panelTab = computed({
+    get: () => props.tab || 'chapters',
+    set: (v: 'chapters' | 'materials') => emit('update:tab', v),
+  });
+
+  function switchTab(v: 'chapters' | 'materials') {
+    panelTab.value = v;
+  }
 
   function materialNames(ver?: string) {
     if (!ver) return '';
@@ -267,6 +310,7 @@
     issueMap,
     canExport,
     allPassed,
+    passedCount,
     exportableChapters,
     exporting,
     refreshing,
@@ -347,6 +391,45 @@
   const editOpen = ref(false);
   const editContent = ref('');
   const editChapter = ref<IChapter>();
+  const editPaneRef = ref<any>();
+  const previewBodyRef = ref<HTMLElement>();
+  /** 防止“同步滚动”触发对方 scroll 事件后再次反向同步 */
+  let lastSyncAt = 0;
+
+  /** a-textarea 的根节点就是原生 textarea */
+  function editScrollEl(): HTMLElement | null {
+    const r: any = editPaneRef.value;
+    return (r?.resizableTextArea?.textArea as HTMLElement) || (r?.$el as HTMLElement) || null;
+  }
+
+  /**
+   * 左右联动滚动：源码与渲染后的高度不同，按滚动比例同步，
+   * 短时间内的回环事件直接忽略，避免两边互相拉扯。
+   */
+  function syncScroll(from?: HTMLElement | null, to?: HTMLElement | null) {
+    if (!from || !to) {
+      return;
+    }
+    const now = performance.now();
+    if (now - lastSyncAt < 80) {
+      return;
+    }
+    const fromRange = from.scrollHeight - from.clientHeight;
+    const toRange = to.scrollHeight - to.clientHeight;
+    if (fromRange <= 0 || toRange <= 0) {
+      return;
+    }
+    lastSyncAt = now;
+    to.scrollTop = (from.scrollTop / fromRange) * toRange;
+  }
+
+  function onEditScroll() {
+    syncScroll(editScrollEl(), previewBodyRef.value);
+  }
+
+  function onPreviewScroll() {
+    syncScroll(previewBodyRef.value, editScrollEl());
+  }
 
   const compareOpen = ref(false);
   const compareChapter = ref<IChapter>();
@@ -468,6 +551,17 @@
     editChapter.value = ch;
     editContent.value = ch.content || '';
     editOpen.value = true;
+    // 每次打开都从顶部开始，左右两栏保持同一阅读位置
+    lastSyncAt = 0;
+    nextTick(() => {
+      const ta = editScrollEl();
+      if (ta) {
+        ta.scrollTop = 0;
+      }
+      if (previewBodyRef.value) {
+        previewBodyRef.value.scrollTop = 0;
+      }
+    });
   }
 
   async function submitEdit() {
@@ -536,34 +630,145 @@
 </script>
 
 <style lang="less" scoped>
+  @keyframes cp-seg-pulse {
+    50% {
+      opacity: 0.35;
+    }
+  }
+
+  @keyframes cp-empty-float {
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+
+    50% {
+      transform: translateY(-5px);
+    }
+  }
+
   .chapter-panel {
     display: flex;
     flex-direction: column;
     height: 100%;
     min-height: 0;
-    background: #fff;
+    background: transparent;
 
-    .cp-tabs {
-      flex: 0 0 auto;
-      padding: 4px 12px 0;
-    }
-
-    /* 报告进度总览条 */
-    .cp-summary {
+    /* 页签头：玻璃胶囊 + 状态信息 */
+    .cp-head {
       flex: 0 0 auto;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      margin: 12px 14px 4px;
-      padding: 10px 14px;
-      border-radius: 10px;
-      background: #f7f9fc;
-      border: 1px solid #eef1f6;
-      transition: background 0.3s, border-color 0.3s;
+      padding: 12px 16px 10px;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0));
+      border-bottom: 1px solid rgba(23, 43, 99, 0.06);
+    }
+
+    .cp-tabs {
+      display: inline-flex;
+      gap: 4px;
+      padding: 4px;
+      background: rgba(23, 43, 99, 0.05);
+      border-radius: 12px;
+    }
+
+    .cp-tab {
+      display: inline-flex;
+      gap: 6px;
+      align-items: center;
+      height: 32px;
+      padding: 0 14px;
+      font-size: 13px;
+      font-weight: 500;
+      color: #667085;
+      background: transparent;
+      border: 0;
+      border-radius: 9px;
+      cursor: pointer;
+      transition:
+        color 0.18s,
+        background-color 0.18s,
+        box-shadow 0.18s;
+
+      &:hover {
+        color: @primary-color;
+      }
+
+      &.active {
+        color: @primary-color;
+        background: #fff;
+        box-shadow:
+          0 1px 2px rgba(16, 33, 61, 0.06),
+          0 6px 16px -10px fade(@primary-color, 70%);
+      }
+
+      .cp-tab-count {
+        min-width: 18px;
+        padding: 0 5px;
+        font-size: 11px;
+        line-height: 17px;
+        color: @primary-color;
+        text-align: center;
+        background: fade(@primary-color, 10%);
+        border-radius: 999px;
+      }
+    }
+
+    .cp-head-right {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      font-size: 12px;
+
+      .cp-done {
+        display: inline-flex;
+        gap: 4px;
+        align-items: center;
+        color: #389e0d;
+        white-space: nowrap;
+      }
+
+      .cp-hint {
+        max-width: 260px;
+        overflow: hidden;
+        color: #98a2b3;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+      }
+    }
+
+    .cp-body {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      min-height: 0;
+
+      &.is-mat {
+        overflow: hidden;
+      }
+    }
+
+    /* 报告进度总览条 */
+    .cp-summary {
+      display: flex;
+      flex: 0 0 auto;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      margin: 12px 16px 4px;
+      background: linear-gradient(120deg, rgba(255, 255, 255, 0.92) 0%, rgba(239, 246, 255, 0.86) 100%);
+      border: 1px solid rgba(23, 43, 99, 0.08);
+      border-radius: 14px;
+      box-shadow: 0 10px 28px -24px rgba(16, 33, 61, 0.5);
+      transition:
+        background 0.3s,
+        border-color 0.3s;
 
       &.complete {
-        background: #f6ffed;
+        background: linear-gradient(120deg, #f6ffed 0%, rgba(255, 255, 255, 0.9) 100%);
         border-color: #b7eb8f;
       }
 
@@ -574,8 +779,8 @@
 
       .sum-head {
         display: flex;
-        align-items: baseline;
         gap: 8px;
+        align-items: baseline;
         margin-bottom: 6px;
 
         .sum-label {
@@ -585,11 +790,18 @@
         }
 
         .sum-ws {
+          overflow: hidden;
           font-size: 12px;
           color: #667085;
           white-space: nowrap;
-          overflow: hidden;
           text-overflow: ellipsis;
+        }
+
+        .sum-passed {
+          margin-left: auto;
+          font-size: 12px;
+          color: @primary-color;
+          white-space: nowrap;
         }
       }
 
@@ -601,9 +813,13 @@
         .sum-seg {
           flex: 1;
           max-width: 64px;
-          height: 6px;
-          border-radius: 3px;
+          height: 7px;
+          border-radius: 4px;
           transition: background 0.3s;
+
+          &.live {
+            animation: cp-seg-pulse 0.9s ease-in-out infinite;
+          }
         }
       }
 
@@ -615,8 +831,8 @@
 
         .st-item {
           display: inline-flex;
-          align-items: center;
           gap: 4px;
+          align-items: center;
 
           .st-dot {
             width: 6px;
@@ -627,24 +843,35 @@
       }
 
       .sum-side {
-        flex: 0 0 auto;
         display: flex;
-        align-items: center;
+        flex: 0 0 auto;
         gap: 10px;
+        align-items: center;
 
         .sum-done {
-          color: #389e0d;
-          font-size: 12px;
           display: inline-flex;
-          align-items: center;
           gap: 4px;
+          align-items: center;
+          font-size: 12px;
+          color: #389e0d;
           white-space: nowrap;
         }
 
         .sum-hint {
-          color: #98a2b3;
           font-size: 12px;
+          color: #98a2b3;
           white-space: nowrap;
+        }
+
+        .sum-refresh {
+          border-radius: 8px;
+        }
+
+        .sum-export {
+          border-radius: 8px;
+          background: linear-gradient(135deg, @primary-color 0%, #2f86f6 100%);
+          border: 0;
+          box-shadow: 0 6px 14px -10px fade(@primary-color, 80%);
         }
       }
     }
@@ -679,64 +906,70 @@
 
     /* 空态：报告流水线占位 */
     .cp-empty {
-      flex: 1;
       display: flex;
+      flex: 1;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      padding: 24px;
+      padding: 30px 24px;
+      overflow-y: auto;
 
       .empty-icon {
-        width: 56px;
-        height: 56px;
-        border-radius: 16px;
         display: flex;
         align-items: center;
         justify-content: center;
-        font-size: 26px;
+        width: 64px;
+        height: 64px;
+        margin-bottom: 16px;
+        font-size: 28px;
         color: @primary-color;
-        background: fade(@primary-color, 8%);
-        margin-bottom: 14px;
+        background: linear-gradient(135deg, fade(@primary-color, 12%), fade(@primary-color, 4%));
+        border: 1px solid fade(@primary-color, 18%);
+        border-radius: 20px;
+        box-shadow: 0 12px 30px -18px fade(@primary-color, 80%);
+        animation: cp-empty-float 3.2s ease-in-out infinite;
       }
 
       .empty-title {
+        margin-bottom: 6px;
         font-size: 15px;
         font-weight: 600;
         color: rgba(0, 0, 0, 0.85);
-        margin-bottom: 6px;
       }
 
       .empty-desc {
+        max-width: 400px;
+        margin-bottom: 16px;
         font-size: 12px;
+        line-height: 1.7;
         color: #98a2b3;
-        margin-bottom: 14px;
         text-align: center;
-        max-width: 360px;
       }
 
       .empty-actions {
-        margin-bottom: 14px;
+        margin-bottom: 16px;
       }
 
       .empty-query {
         display: flex;
         flex-wrap: wrap;
+        gap: 8px;
         align-items: center;
         justify-content: center;
-        gap: 8px;
         width: 100%;
-        max-width: 460px;
+        max-width: 520px;
+        padding: 14px;
         margin-bottom: 18px;
-        padding: 12px;
-        border-radius: 10px;
-        background: #f7f9fc;
-        border: 1px dashed #e4e9f0;
+        background: rgba(255, 255, 255, 0.8);
+        border: 1px dashed fade(@primary-color, 24%);
+        border-radius: 14px;
+        box-shadow: 0 10px 26px -24px rgba(16, 33, 61, 0.5);
 
         .eq-title {
           flex: 0 0 100%;
+          margin-bottom: 2px;
           font-size: 12px;
           color: #667085;
-          margin-bottom: 2px;
         }
 
         :deep(.ant-input) {
@@ -748,17 +981,27 @@
       .empty-pipeline {
         display: flex;
         flex-wrap: wrap;
-        justify-content: center;
         gap: 8px;
-        max-width: 460px;
+        justify-content: center;
+        max-width: 560px;
 
         .ep-chip {
-          padding: 4px 12px;
-          border-radius: 999px;
-          border: 1px dashed #d4dae3;
-          color: #98a2b3;
+          padding: 5px 13px;
           font-size: 12px;
-          background: #fafbfd;
+          color: #667085;
+          background: rgba(255, 255, 255, 0.8);
+          border: 1px solid rgba(23, 43, 99, 0.08);
+          border-radius: 999px;
+          transition:
+            color 0.18s,
+            border-color 0.18s,
+            box-shadow 0.18s;
+
+          &:hover {
+            color: @primary-color;
+            border-color: fade(@primary-color, 40%);
+            box-shadow: 0 6px 16px -12px fade(@primary-color, 80%);
+          }
         }
       }
     }
@@ -767,48 +1010,55 @@
       flex: 1;
       min-height: 0;
       overflow-y: auto;
-      padding: 12px 14px 16px;
+      padding: 12px 16px 18px;
 
       .chapter-card {
         position: relative;
-        border: 1px solid #eef1f6;
-        border-radius: 10px;
         margin-bottom: 10px;
         overflow: hidden;
-        transition: box-shadow 0.2s, border-color 0.2s;
+        background: rgba(255, 255, 255, 0.86);
+        border: 1px solid rgba(23, 43, 99, 0.08);
+        border-radius: 14px;
+        box-shadow: 0 1px 2px rgba(16, 33, 61, 0.03);
+        transition:
+          transform 0.18s ease,
+          box-shadow 0.18s ease,
+          border-color 0.18s ease;
 
         /* 状态色轨（颜色由模板内联注入） */
         .card-rail {
           position: absolute;
-          left: 0;
           top: 0;
           bottom: 0;
+          left: 0;
           width: 3px;
+          border-radius: 3px 0 0 3px;
         }
 
         &:hover {
-          border-color: #dbe2ec;
-          box-shadow: 0 2px 10px rgba(16, 33, 61, 0.06);
+          border-color: fade(@primary-color, 28%);
+          box-shadow: 0 12px 28px -20px rgba(16, 33, 61, 0.45);
+          transform: translateY(-1px);
         }
 
         .card-header {
           display: flex;
           align-items: center;
           gap: 8px;
-          padding: 9px 12px 9px 15px;
+          padding: 11px 14px 11px 18px;
           cursor: pointer;
 
           .ch-no {
-            flex: 0 0 22px;
-            height: 22px;
-            border-radius: 6px;
             display: inline-flex;
+            flex: 0 0 24px;
             align-items: center;
             justify-content: center;
+            height: 24px;
             font-size: 12px;
             font-weight: 600;
-            color: #475467;
-            background: #f2f4f7;
+            color: @primary-color;
+            background: fade(@primary-color, 9%);
+            border-radius: 8px;
           }
 
           .ch-name {
@@ -882,7 +1132,7 @@
         }
 
         .card-body {
-          padding: 0 12px 12px 15px;
+          padding: 2px 14px 14px 18px;
 
           .body-alert {
             display: flex;
@@ -926,11 +1176,12 @@
           .content-box {
             max-height: 46vh;
             overflow-y: auto;
-            border: 1px solid #eef1f6;
-            border-radius: 8px;
-            padding: 12px 14px;
+            padding: 14px 16px;
             margin-bottom: 12px;
-            background: #fafbfd;
+            background: #fff;
+            border: 1px solid rgba(23, 43, 99, 0.07);
+            border-radius: 10px;
+            box-shadow: inset 0 1px 3px rgba(16, 33, 61, 0.03);
           }
 
           .card-actions {
@@ -939,20 +1190,25 @@
             gap: 8px;
             flex-wrap: wrap;
 
+            .ant-btn {
+              border-radius: 8px;
+            }
+
             .btn-pass {
-              background: #52c41a;
-              border-color: #52c41a;
               color: #fff;
+              background: linear-gradient(135deg, #52c41a 0%, #38a314 100%);
+              border: 0;
+              box-shadow: 0 6px 14px -10px rgba(82, 196, 26, 0.9);
 
               &:not(:disabled):hover {
-                background: #73d13d;
-                border-color: #73d13d;
+                background: linear-gradient(135deg, #73d13d 0%, #4bb52a 100%);
               }
 
               &:disabled {
                 color: #fff;
                 background: #b7eb8f;
                 border-color: #b7eb8f;
+                box-shadow: none;
               }
             }
 
@@ -1019,46 +1275,78 @@
     display: flex;
     gap: 12px;
     align-items: stretch;
+    /* 左右两栏共用固定高度，标题条、内边距、行高一致，文字起始位置对齐 */
+    height: 560px;
+
+    .edit-pane-wrap,
+    .preview-pane {
+      display: flex;
+      flex: 1 1 50%;
+      flex-direction: column;
+      min-width: 0;
+      overflow: hidden;
+      background: #fafbfd;
+      border: 1px solid #eaecf0;
+      border-radius: 8px;
+    }
+
+    .pane-title {
+      display: flex;
+      flex: 0 0 auto;
+      align-items: center;
+      height: 28px;
+      padding: 0 12px;
+      font-size: 11px;
+      color: #98a2b3;
+      background: #f5f7fa;
+      border-bottom: 1px solid #eaecf0;
+    }
 
     .edit-pane {
-      flex: 1 1 50%;
-      min-width: 0;
+      flex: 1;
+      min-height: 0;
+      width: 100%;
+      height: auto;
+      padding: 10px 14px;
       font-size: 13px;
       line-height: 1.7;
-      height: 540px;
-      resize: vertical;
+      resize: none;
+      background: transparent;
+      border: 0;
+      border-radius: 0;
+      box-shadow: none;
+
+      &:focus {
+        border: 0;
+        box-shadow: none;
+      }
     }
 
     .preview-pane {
-      flex: 1 1 50%;
-      min-width: 0;
-      display: flex;
-      flex-direction: column;
-      border: 1px solid #f0f0f0;
-      border-radius: 6px;
-      background: #fafafa;
-
-      .preview-title {
-        flex: 0 0 auto;
-        padding: 4px 10px;
-        font-size: 11px;
-        color: #98a2b3;
-        border-bottom: 1px solid #f0f0f0;
-        background: #f5f7fa;
-        border-radius: 6px 6px 0 0;
-      }
-
       .preview-body {
         flex: 1;
         min-height: 0;
         overflow: auto;
-        padding: 8px 14px;
+        padding: 10px 14px;
         font-size: 13px;
         line-height: 1.7;
 
-        /* 预览与编辑两侧字号保持一致，标题按比例收敛 */
+        /* 预览与编辑两侧字号、行高、首行位置保持一致，标题按比例收敛 */
         :deep(.vditor-reset) {
+          padding: 0;
+          margin: 0;
           font-size: 13px;
+          line-height: 1.7;
+          color: #1f2a37;
+          background: transparent;
+
+          > :first-child {
+            margin-top: 0;
+          }
+
+          p {
+            margin: 0 0 10px;
+          }
 
           h1 {
             font-size: 1.45em;

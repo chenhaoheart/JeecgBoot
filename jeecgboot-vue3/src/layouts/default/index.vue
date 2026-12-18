@@ -1,6 +1,8 @@
 <template>
   <Layout :class="[layoutBoxClass]" v-bind="lockEvents">
     <LayoutFeatures />
+    <!-- AI助手悬浮窗：挂在布局层而不是路由视图里，切换页面不卸载 -->
+    <AiAssistantFloat v-if="getAiAssistantLoaded" />
     <LayoutHeader fixed v-if="getShowFullHeaderRef" />
     <Layout :class="[layoutClass]">
       <LayoutSideBar v-if="getShowSidebar || getIsMobile" />
@@ -30,12 +32,15 @@
 
   import { useAppInject } from '/@/hooks/web/useAppInject';
   import { useGlobSetting } from '/@/hooks/setting';
+  import { useAiAssistant } from '/@/views/dashboard/ai/components/float/useAiAssistant';
 
   export default defineComponent({
     name: 'DefaultLayout',
     components: {
       LayoutFeatures: createAsyncComponent(() => import('/@/layouts/default/feature/index.vue')),
       LayoutFooter: createAsyncComponent(() => import('/@/layouts/default/footer/index.vue')),
+      // 首次打开才加载，不用 AI 助手的用户不产生开销
+      AiAssistantFloat: createAsyncComponent(() => import('/@/views/dashboard/ai/components/float/AiAssistantFloat.vue')),
       LayoutHeader,
       LayoutContent,
       LayoutSideBar,
@@ -49,6 +54,7 @@
       const { getShowSidebar, getIsMixSidebar, getShowMenu, getMenuType } = useMenuSetting();
       const glob = useGlobSetting();
       const { isQiankunMicro } = glob;
+      const { loaded: getAiAssistantLoaded } = useAiAssistant();
 
       // Create a lock screen monitor
       const lockEvents = useLockPage();
@@ -82,6 +88,7 @@
       return {
         getShowFullHeaderRef,
         getShowSidebar,
+        getAiAssistantLoaded,
         prefixCls,
         getIsMobile,
         getIsMixSidebar,
