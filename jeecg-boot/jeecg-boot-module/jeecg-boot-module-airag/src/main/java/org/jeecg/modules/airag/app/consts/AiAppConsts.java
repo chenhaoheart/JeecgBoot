@@ -48,6 +48,14 @@ public class AiAppConsts {
      */
     public static final String APP_METADATA_FLOW_INPUTS = "flowInputs";
 
+    //update-begin---author:zcode---date:20261219---for:【通用智能体】应用元数据:是否为通用智能体（系统默认助手使用的应用）-----------
+    /**
+     * 应用元数据:是否为通用智能体（"1"=是）。系统默认助手（悬浮窗、AI助手页）使用被标记的应用，
+     * 提示词、模型、开场白都在该应用里配置
+     */
+    public static final String APP_METADATA_GENERAL_AGENT = "generalAgent";
+    //update-end---author:zcode---date:20261219---for:【通用智能体】应用元数据:是否为通用智能体（系统默认助手使用的应用）-----------
+
     /**
      * 是否开启记忆
      */

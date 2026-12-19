@@ -365,7 +365,7 @@
   });
 
   const props = defineProps(['uuid', 'prologue', 'formState', 'url', 'type','historyData','chatTitle','presetQuestion','quickCommandData','showAdvertising','hasExtraFlowInputs','conversationSettings','sessionType','usingContext','showContextButton']);
-  const emit = defineEmits(['save','reload-message-title','edit-settings','toggle-using-context']);
+  const emit = defineEmits(['save','reload-message-title','edit-settings','toggle-using-context','agent-action']);
   //【LHZP-1351】AI生成过程中用户向上滚动时不再强制滚动到底部
   const { scrollRef, scrollToBottom, scrollToBottomIfAuto } = useScroll();
   const prompt = ref<string>('');
@@ -976,6 +976,9 @@
       if (!updateThinkingTool(toolTag, true)) {
         currentToolTag.value = '';
       }
+      //update-begin---author:zcode---date:20261219---for:【通用智能体】动作类工具（打开页面、生成报告）执行成功后通知外层跳转---
+      emitAgentAction(toolTag);
+      //update-end---author:zcode---date:20261219---for:【通用智能体】动作类工具（打开页面、生成报告）执行成功后通知外层跳转---
     }
     //update-end---author:wangshuai---date:20260827---for：【LHZP-1614】【AI】思考过程不显示工具调用---
 
@@ -1574,6 +1577,58 @@
     }
     return null;
   }
+
+  //update-begin---author:zcode---date:20261219---for:【通用智能体】动作类工具（打开页面、生成报告）执行成功后向上发出 agent-action---
+  /** 会触发页面动作的工具：打开页面 → navigate；生成山洪报告 → report（交给报告工作台） */
+  const AGENT_ACTION_TOOLS: Record<string, 'navigate' | 'report'> = {
+    open_page: 'navigate',
+    generate_flood_report: 'report',
+  };
+
+  /**
+   * 工具执行结束时，如果是动作类工具且执行成功，把工具返回的动作交给外层处理。
+   * 失败或有歧义时不跳转，由模型根据工具返回的内容继续回答。
+   */
+  function emitAgentAction(toolTag: string) {
+    if (!toolTag || !toolTag.includes('<jeecg-tool-exec')) {
+      return;
+    }
+    try {
+      const box = document.createElement('div');
+      box.innerHTML = toolTag;
+      const content = box.querySelector('jeecg-tool-exec > data')?.textContent?.trim();
+      const record = content ? JSON.parse(content) : null;
+      const actionType = AGENT_ACTION_TOOLS[record?.name];
+      if (!actionType || record.hasError) {
+        return;
+      }
+      const output = parseToolOutput(record.output);
+      if (!output || output.ok !== true) {
+        return;
+      }
+      if (actionType === 'navigate' && output.path) {
+        emit('agent-action', { type: 'navigate', path: output.path, title: output.title });
+      } else if (actionType === 'report' && output.lybm && output.message) {
+        emit('agent-action', { type: 'report', lybm: output.lybm, lymc: output.lymc, message: output.message });
+      }
+    } catch (error) {
+      // 工具结果不是约定的结构时忽略，不影响正常回复
+    }
+  }
+
+  /** 工具结果可能是对象、JSON 文本，或被再编码一层的 JSON 文本 */
+  function parseToolOutput(raw: unknown): Record<string, any> | null {
+    let value = raw;
+    for (let depth = 0; depth < 2 && typeof value === 'string'; depth++) {
+      try {
+        value = JSON.parse(value);
+      } catch (error) {
+        return null;
+      }
+    }
+    return value && typeof value === 'object' ? (value as Record<string, any>) : null;
+  }
+  //update-end---author:zcode---date:20261219---for:【通用智能体】动作类工具（打开页面、生成报告）执行成功后向上发出 agent-action---
 
   /**
    * 隐藏思考文本中的工具技术名称。

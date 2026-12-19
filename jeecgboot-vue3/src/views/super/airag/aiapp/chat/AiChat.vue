@@ -50,6 +50,7 @@
           :showContextButton="!isMultiSession"
           @toggle-using-context="toggleUsingContext"
           @edit-settings="handleEditSettings"
+          @agent-action="emit('agent-action', $event)"
           ref="chatRef"
         ></chat>
       </div>
@@ -82,6 +83,7 @@
   import { useAppInject } from "@/hooks/web/useAppInject";
   import Loading from '@/components/Loading/src/Loading.vue';
   import { getChatErrorMessage } from './chatError';
+  import { getGeneralAgentInfo } from './generalAgent.api';
 
   const props = defineProps({
     /** 开启后不再从路由读取应用id和参数，固定为系统默认助手（悬浮窗挂在布局层，当前路由是任意业务页面） */
@@ -91,7 +93,8 @@
     /** 是否把容器高度锁定为挂载时的像素高度；窗口尺寸会变的场景（悬浮窗）需关闭 */
     lockHeight: { type: Boolean, default: true },
   });
-  const emit = defineEmits(['update:expand']);
+  // agent-action：聊天里的动作类工具（打开页面、生成报告）执行成功后，交给宿主处理跳转
+  const emit = defineEmits(['update:expand', 'agent-action']);
 
   const router = useRouter();
   const userId = useUserStore().getUserInfo?.id;
@@ -398,15 +401,34 @@
       getApplicationData(params.appId, shareToken);
       initChartData(params.appId);
     } else {
-      initChartData();
-      appData.value.metadata = { izDraw: '1', defaultSelect: '0' }
-      quickCommandData.value = [
-          { name: '山洪调查如何开展', descr: "山洪灾害风险隐患调查是如何开展的？请结合知识库说明技术路线和主要工作步骤。" },
-          { name: '流域风险隐患检索', descr: "请从知识库检索黑峪河流域存在哪些山洪风险隐患，并列出隐患点明细。" },
-          { name: '隐患类型有哪些', descr: "山洪灾害风险隐患调查中，隐患点分为哪些类型？请结合知识库说明各类隐患的判别依据。" },
-          { name: '防范治理建议', descr: "针对山洪灾害风险隐患，在监测预警、工程治理、群测群防方面有哪些防范治理建议？请依据知识库回答。" },];
+      //update-begin---author:zcode---date:20261219---for:【通用智能体】默认助手使用被标记为“通用智能体”的AI应用（提示词、模型、开场白在应用里配置）-----------
+      loadGeneralAgent();
+      //update-end---author:zcode---date:20261219---for:【通用智能体】默认助手使用被标记为“通用智能体”的AI应用（提示词、模型、开场白在应用里配置）-----------
     }
   });
+
+  //update-begin---author:zcode---date:20261219---for:【通用智能体】默认助手使用被标记为“通用智能体”的AI应用（提示词、模型、开场白在应用里配置）-----------
+  /**
+   * 系统默认助手 = 标记为“通用智能体”的 AI 应用，按应用加载（与打开一个普通应用相同）；
+   * 没有配置通用智能体时，沿用内置的默认助手。
+   */
+  async function loadGeneralAgent() {
+    const agent = await getGeneralAgentInfo().catch(() => null);
+    if (agent?.id) {
+      appId.value = agent.id;
+      getApplicationData(agent.id);
+      initChartData(agent.id);
+      return;
+    }
+    initChartData();
+    appData.value.metadata = { izDraw: '1', defaultSelect: '0' }
+    quickCommandData.value = [
+        { name: '山洪调查如何开展', descr: "山洪灾害风险隐患调查是如何开展的？请结合知识库说明技术路线和主要工作步骤。" },
+        { name: '流域风险隐患检索', descr: "请从知识库检索黑峪河流域存在哪些山洪风险隐患，并列出隐患点明细。" },
+        { name: '隐患类型有哪些', descr: "山洪灾害风险隐患调查中，隐患点分为哪些类型？请结合知识库说明各类隐患的判别依据。" },
+        { name: '防范治理建议', descr: "针对山洪灾害风险隐患，在监测预警、工程治理、群测群防方面有哪些防范治理建议？请依据知识库回答。" },];
+  }
+  //update-end---author:zcode---date:20261219---for:【通用智能体】默认助手使用被标记为“通用智能体”的AI应用（提示词、模型、开场白在应用里配置）-----------
 
   onUnmounted(() => {
     chatData.value = [];

@@ -3,6 +3,7 @@ package org.jeecg.modules.airag.shreport.service;
 import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONArray;
 import com.alibaba.fastjson.JSONObject;
+import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.data.message.ChatMessage;
 import dev.langchain4j.data.message.SystemMessage;
 import dev.langchain4j.data.message.UserMessage;
@@ -50,6 +51,90 @@ public class ShReportAgentService {
     private static final java.util.regex.Pattern PICKER_PATTERN =
             java.util.regex.Pattern.compile("(自己选|你选|随便|任意|都可以|选一个|来一个|挑一个)");
 
+    // ---------- 意图规则：只让明确的指令直接执行，提问和咨询一律走普通问答 ----------
+
+    /** 知识类问法：问概念、原因、一般做法。句首没有祈使词时按普通问答处理，不进意图解析 */
+    private static final java.util.regex.Pattern KNOWLEDGE_QUESTION = java.util.regex.Pattern.compile(
+            "(是什么|什么是|为什么|为何|多久|是不是|会不会|有什么用|包括什么|包括哪些|有哪些要求|要注意什么|需要什么"
+                    + "|原理|含义|意思|定义|区别|指什么|怎么算|怎么计算|如何计算|计算方式|口径|一般|通常|应该)");
+
+    /** 问做法：怎么/如何。句中有进度、状态等明确短语时仍按查询进度处理（「第三章状态如何」） */
+    private static final java.util.regex.Pattern HOW_QUESTION = java.util.regex.Pattern.compile(
+            "(怎么(?!样)|如何|怎样(?!了))");
+
+    /** 问位置或人：在哪/哪里/谁，一律按提问处理 */
+    private static final java.util.regex.Pattern WHERE_WHO_QUESTION = java.util.regex.Pattern.compile(
+            "(在哪|哪里|哪儿|谁)");
+
+    /** 评价类问法：怎么样/怎样了；句中有进度、状态、导出等明确短语时不算（「进度怎么样了」） */
+    private static final java.util.regex.Pattern EVALUATION_QUESTION = java.util.regex.Pattern.compile(
+            "(怎么样|怎样了)");
+
+    /** 是非问句：以吗/呢/了没/不结尾；句中有进度、状态、导出等明确短语时不算（「报告能导出吗」） */
+    private static final java.util.regex.Pattern YES_NO_QUESTION = java.util.regex.Pattern.compile(
+            "(吗[？?]*$|呢[？?]*$|了没[？?]*$|不[？?]*$)");
+
+    /** 句首的祈使或请求表达：出现时不按咨询句处理 */
+    private static final java.util.regex.Pattern IMPERATIVE_PREFIX = java.util.regex.Pattern.compile(
+            "^\\s*(请|帮我|帮忙|麻烦|给我|替我|为我|现在|直接|马上|立刻|开始|继续|能不能|能否|可不可以|可以|能|要|想要|我想|我要"
+                    + "|把|将|给|重新|再|生成|编写|撰写|写|出|做|来|修改|调整|重写|改写|细化|补充|导出|下载|查看|查一下|查询|统计|列|整理|拟|发)");
+
+    /** 一期调查成果报告的检索说法：要有检索动词或文档短语，只出现“知识库”三个字不算 */
+    private static final java.util.regex.Pattern KB_RETRIEVAL = java.util.regex.Pattern.compile(
+            "((查|查看|查询|检索|搜索|翻|找|调出|摘要|总结|写了什么|写了啥|怎么写|怎么写的|原文|有哪些|说了什么|讲了什么)"
+                    + "[^。；;]{0,12}(成果报告|一期|调查成果|报告摘要|知识库))"
+                    + "|((成果报告|调查成果报告|报告摘要|一期报告|知识库)[^。；;]{0,12}"
+                    + "(写了什么|写了啥|怎么写|怎么写的|有哪些|说了什么|讲了什么|原文|摘要))"
+                    + "|(范文|原来怎么写|原来怎么写的)");
+
+    /** 请求解说的动词：带“请”字也是咨询（「请结合知识库说明技术路线」），不是报告操作 */
+    private static final java.util.regex.Pattern EXPLAIN_REQUEST = java.util.regex.Pattern.compile(
+            "(说明|介绍|解释|讲解|讲讲|说说|谈谈|阐述|描述一下|分析一下|比较一下|总结一下)");
+
+    /** 明确的进度/状态问法：带上报告对象，单独的“怎么样了”不算 */
+    private static final java.util.regex.Pattern STATUS_PHRASE = java.util.regex.Pattern.compile(
+            "((第[一二三四五六七0-9１-７]+章|章节|报告|生成|批次|当前)[^。；;]{0,6}(进度|状态))"
+                    + "|(进度|生成了吗|生成好了吗|生成完了吗|生成了没|写完了吗|写好了吗|写好了没|完成了吗|完成没有|生成到哪|到哪一步了)");
+
+    /** 明确的导出说法：导出/下载 + 对象，或对象 + 导出/下载（「这个报告能导出吗」） */
+    private static final java.util.regex.Pattern EXPORT_PHRASE = java.util.regex.Pattern.compile(
+            "(导出|下载).*(word|Word|WORD|报告|文档|文件)"
+                    + "|(报告|word|Word|WORD|文档|文件).*(导出|下载)"
+                    + "|^\\s*(导出|下载)\\s*$|导出Word|导出.*第\\s*[0-9０-９1-7１-７一二三四五六七]\\s*章");
+
+    /** 单章修改的明确动词：单独一个“写/改”不算 */
+    private static final java.util.regex.Pattern CHAPTER_EDIT_VERB = java.util.regex.Pattern.compile(
+            "(修改|调整|重写|改写|重做|细化|补充|补全|补一下|加上|加进|加入|增加|添上|重新生成|再生成|重新写|再写"
+                    + "|改一下|改一改|改改|改成|写一下|写详细|写清楚|写具体|写明|扩写|精简|润色|优化|完善|更新|换成|替换|删掉|删除|去掉|压缩|修正)");
+
+    /** 在问哪里/如何/需不需要修改，是在征求意见而不是下指令 */
+    private static final java.util.regex.Pattern EDIT_ADVICE = java.util.regex.Pattern.compile(
+            "(需要|应该|建议|哪里|如何|怎么)[^，。；;！!]{0,6}(修改|调整|重写|改写|完善|优化|更新|补充|重做)");
+
+    /** 生成报告的动词：后面跟“得/的”是在评价（写得怎么样），不算 */
+    private static final java.util.regex.Pattern GENERATE_VERB = java.util.regex.Pattern.compile(
+            "(重新生成|再生成|生成|编写|撰写|写(?!得|的)|出(?!来|错|现)|做(?!得|的|了)|来一份|出一版)");
+
+    /** 出大纲的明确说法：动词紧挨着大纲，单独提到“大纲”不算 */
+    private static final java.util.regex.Pattern OUTLINE_REQUEST = java.util.regex.Pattern.compile(
+            ".*(出|列|写|整理|拟|做|给|生成|来|看|发)(我)?(一下|一份|一个|个|份|出)?(的)?(初步的)?(大纲|提纲|章节框架|写作框架|写作结构|章节安排).*"
+                    + "|.*先(给我|给|出|列|写|做|整理|拟|发).*(大纲|提纲).*");
+
+    /** 普通问答的系统提示：业务助手口吻，不提意图解析 */
+    private static final String CHAT_SYSTEM_PROMPT =
+            "你是山洪灾害风险隐患调查与防治领域的智能助手，在山洪报告助手工作台里回答用户的问题。"
+                    + "用简洁的中文直接回答，不输出 JSON。章节正文在页面右侧的章节面板。"
+                    + "涉及具体调查数据（数量、分布）时不要臆造，可提示用户用「XX流域有多少个隐患点」这类问法查询。";
+
+    /** 普通问答带入上下文的历史条数上限 */
+    private static final int CHAT_HISTORY_WINDOW = 12;
+
+    /** 写入上下文的单条助手回答长度上限 */
+    private static final int CHAT_REPLY_HISTORY_LIMIT = 400;
+
+    /** 会话上下文保留的最大条数（问答轮会同时占用“用户/助手”两条） */
+    private static final int HISTORY_LIMIT = 40;
+
     private static final String INTENT_SYSTEM_PROMPT =
             "你是「山洪灾害风险隐患调查报告生成助手」的意图解析器。根据对话历史和用户最新消息，输出一个JSON对象（不要输出任何其他文字、不要使用代码块）：" +
             "{\"action\":\"...\",\"chapterNo\":数字或null,\"wsmc\":\"流域名称或null\",\"requirement\":\"用户对内容的补充要求\",\"reply\":\"给用户的中文回复\"}\n" +
@@ -71,6 +156,8 @@ public class ShReportAgentService {
             "2. 如果对话中从未出现流域名称且本次要生成报告或出大纲，从用户消息里提取流域名称放入 wsmc；提取不到时禁止用 CHAT 拒绝或追问，仍返回对应动作（GENERATE_ALL/PREPARE_OUTLINE，wsmc 置 null，requirement 只放对报告内容的补充要求，\u300c帮我生成（XX流域的）整份报告\u300d这类触发语本身不算要求，没有实质补充要求时置 null），系统会把流域候选列表列出来供用户点选；当用户让系统自行挑选流域（如「你自己选」「随便来一个」「选哪个都行」）时，同样 wsmc 置 null 返回 GENERATE_ALL，reply 简短表示将自行选择；\n" +
             "3. reply 用简洁中文说明你将执行的操作；\n" +
             "4. 必须严格输出合法 JSON，chapterNo 只能是 1-7 的整数或 null。\n" +
+            "5. 用户在提问、咨询或讨论（如“是什么”“为什么”“有哪些类型”“评价一下”），或只是提到报告、章节而并没有要求执行时，必须返回 CHAT，"
+            + "不得返回 GENERATE_ALL/GENERATE_CHAPTER/EXPORT/PREPARE_OUTLINE；只有用户明确要求执行某个操作时才返回对应动作。\n" +
             "示例：\n" +
             "用户：帮我生成上九三公别河上游流域的整份报告\n" +
             "{\"action\":\"GENERATE_ALL\",\"chapterNo\":null,\"wsmc\":\"上九三公别河上游流域\",\"requirement\":null,\"reply\":\"好的，我将生成该流域的全部7个章节\"}\n" +
@@ -271,13 +358,17 @@ public class ShReportAgentService {
         JSONObject ctx = sessionStore.getOrCreate(conversationId, batchNoParam);
         sessionStore.save(conversationId, ctx);
         try {
-            sendEvent(emitter, sseLock, "text", "收到，我先分析一下你的需求…");
+            JSONObject quickRule = ruleBasedIntent(userMessage);
+            // 咨询类提问直接进入问答，不出“先分析需求”的提示
+            if (!quickRule.getBooleanValue("consultative")) {
+                sendEvent(emitter, sseLock, "text", "收到，我先分析一下你的需求…");
+            }
             if (stopped(conversationId, live)) {
                 sendEvent(emitter, sseLock, "text", "已停止。");
                 sendEvent(emitter, sseLock, "done", "cancelled");
                 return false;
             }
-            JSONObject intent = parseIntent(conversationId, ctx, userMessage);
+            JSONObject intent = parseIntent(conversationId, ctx, userMessage, quickRule);
             if (stopped(conversationId, live)) {
                 sendEvent(emitter, sseLock, "text", "已停止。");
                 sendEvent(emitter, sseLock, "done", "cancelled");
@@ -352,8 +443,10 @@ public class ShReportAgentService {
                     break;
                 }
                 default:
-                    streamChatReply(conversationId, ctx, userMessage, reply, emitter, sseLock);
+                    streamChatReply(conversationId, ctx, userMessage, emitter, sseLock);
                     sendEvent(emitter, sseLock, "done", "ok");
+                    // 问答轮的上下文在 streamChatReply 里按“用户/助手”成对记录，不再写解析结果
+                    return false;
             }
             appendHistory(ctx, conversationId, userMessage, intent.toJSONString());
             return false;
@@ -905,10 +998,11 @@ public class ShReportAgentService {
         return sb.toString();
     }
 
-    private JSONObject parseIntent(String conversationId, JSONObject ctx, String userMessage) {
-        JSONObject rule = ruleBasedIntent(userMessage);
+    private JSONObject parseIntent(String conversationId, JSONObject ctx, String userMessage, JSONObject rule) {
         String ruleAction = rule.getString("action");
-        if (rule.getString("confirmLybm") != null
+        // 咨询类提问由规则层直接判定为普通问答，不再交给意图模型（避免被判成生成、修改等动作）
+        if (rule.getBooleanValue("consultative")
+                || rule.getString("confirmLybm") != null
                 || "QUERY_STATUS".equals(ruleAction)
                 || "EXPORT".equals(ruleAction)
                 || "GENERATE_CHAPTER".equals(ruleAction)
@@ -1001,44 +1095,44 @@ public class ShReportAgentService {
             o.put("reply", "已选择流域：" + confirm.group(1).trim());
             return o;
         }
-        // 状态/进度类查询词必须带生成语境：「状态」单字过宽，会把
-        // 「把第三章各隐患点的治理状态写清楚」这类改稿请求误判成查进度（规则优先，模型没有纠正机会）
-        if (m.matches(".*(进度|生成状态|报告状态|章节状态|批次状态|生成了吗|好了吗|写完了吗|完成了吗|完成没有|生成到哪|到哪一步了|怎么样了).*")) {
-            o.put("action", "QUERY_STATUS");
-        } else if (m.matches(".*(导出|下载).*(word|Word|WORD|报告).*") || m.matches(".*导出.*(文档|文件).*") || "导出".equals(m)
-                || "导出Word".equalsIgnoreCase(m.replace(" ", ""))
-                || m.matches(".*导出.*第\\s*[0-9０-９1-7１-７一二三四五六七]\\s*章.*")) {
-            o.put("action", "EXPORT");
-            int exportCh = extractChapterNo(m);
-            if (exportCh > 0) {
-                o.put("chapterNo", exportCh);
-            }
-        } else if (extractChapterNo(m) == 0 && ShReportKnowledgeService.looksLikeKbQuestion(m)) {
+        // 规则优先且模型没有纠正机会，所以只让明确的指令在这里直接执行：
+        // 知识类提问先拦下，统计类问句保证数字有出处，其余提问和咨询一律走普通问答
+        boolean imperative = IMPERATIVE_PREFIX.matcher(m).find();
+        int chapterNo = extractChapterNo(m);
+        // 祈使句里点名章节并带修改动词 = 明确的单章修改指令；要求里出现“分析一下/说明”这类词也不当成咨询
+        boolean editCommand = imperative && chapterNo > 0 && !EDIT_ADVICE.matcher(m).find()
+                && CHAPTER_EDIT_VERB.matcher(m).find();
+        if (KB_RETRIEVAL.matcher(m).find()) {
             o.put("action", "QUERY_KB");
-        } else if (extractChapterNo(m) == 0 && isStatsQuestion(m)) {
+        } else if (isKnowledgeQuestion(m, imperative, editCommand)) {
+            o.put("action", "CHAT");
+            o.put("consultative", true);
+        } else if (isStatsQuestion(m)) {
             // 统计类提问兜底：模型意图解析不可用时仍能回答数据问题
             o.put("action", "QUERY_DATA");
             o.put("dataQuery", guessDataQuery(m));
             o.put("scope", m.matches(".*(当前|该|此)流域.*") ? "bound" : "all");
-        } else if (extractChapterNo(m) == 0
-                && (m.matches(".*(大纲|提纲|框架|章节安排|写作结构).*")
-                || m.matches(".*先(列|出|给).*(章节|提纲|大纲).*"))) {
+        } else if (isAskingQuestion(m, imperative)) {
+            o.put("action", "CHAT");
+            o.put("consultative", true);
+        } else if (EXPORT_PHRASE.matcher(m).find() || "导出Word".equalsIgnoreCase(m.replace(" ", ""))) {
+            o.put("action", "EXPORT");
+            if (chapterNo > 0) {
+                o.put("chapterNo", chapterNo);
+            }
+        } else if (chapterNo > 0 && !EDIT_ADVICE.matcher(m).find() && CHAPTER_EDIT_VERB.matcher(m).find()) {
+            o.put("action", "GENERATE_CHAPTER");
+            o.put("chapterNo", chapterNo);
+            o.put("requirement", m);
+        } else if (isWholeReportRequest(m, imperative, chapterNo)) {
+            o.put("action", "GENERATE_ALL");
+        } else if (STATUS_PHRASE.matcher(m).find()) {
+            o.put("action", "QUERY_STATUS");
+        } else if (OUTLINE_REQUEST.matcher(m).matches()) {
             // 两阶段生成：先出提纲确认，再放行暂存的生成动作
             o.put("action", "PREPARE_OUTLINE");
         } else {
-            int chapterNo = extractChapterNo(m);
-            boolean whole = m.matches(".*(整份|全部|完整|整个).*(报告|章节).*") || m.contains("生成报告")
-                    || (m.contains("报告") && chapterNo == 0 && m.matches(".*(生成|编写|生成一下|帮我).*"))
-                    || (chapterNo > 0 && m.contains("报告") && !m.contains("修改"));
-            if (chapterNo > 0 && !whole && m.matches(".*(生成|修改|调整|重新|细化|改|写).*")) {
-                o.put("action", "GENERATE_CHAPTER");
-                o.put("chapterNo", chapterNo);
-                o.put("requirement", m);
-            } else if (whole || (chapterNo == 0 && m.contains("重新生成"))) {
-                o.put("action", "GENERATE_ALL");
-            } else {
-                o.put("action", "CHAT");
-            }
+            o.put("action", "CHAT");
         }
         Matcher wsmc = Pattern.compile("([\\u4e00-\\u9fa5A-Za-z0-9]{2,20}流域)").matcher(m);
         if (wsmc.find()) {
@@ -1055,10 +1149,44 @@ public class ShReportAgentService {
         } else {
             o.put("requirement", null);
         }
-        o.put("reply", "（规则解析）" + ("CHAT".equals(o.getString("action"))
-                ? "我暂时无法调用智能解析，你可以直接说「生成整份报告」或「修改第三章：表格再细化」。"
-                : "明白了，我将按你的要求执行。"));
+        // 普通问答不带回执：规则层的 CHAT 说明只会被当成“意图摘要”塞给问答模型，起干扰作用
+        o.put("reply", "CHAT".equals(o.getString("action"))
+                ? null : "（规则解析）明白了，我将按你的要求执行。");
         return o;
+    }
+
+    /** 知识类提问：问概念、原因、一般做法，或请求解说。句首有祈使词时只有“请说明/请介绍”这类才算，且不能是明确的单章修改指令 */
+    static boolean isKnowledgeQuestion(String m, boolean imperative, boolean editCommand) {
+        if (EXPLAIN_REQUEST.matcher(m).find()
+                && !STATUS_PHRASE.matcher(m).find() && !EXPORT_PHRASE.matcher(m).find() && !editCommand) {
+            return true;
+        }
+        return !imperative && KNOWLEDGE_QUESTION.matcher(m).find();
+    }
+
+    /**
+     * 问做法、评价、是非问句：句首没有祈使词时按提问处理。
+     * 「进度怎么样了」「报告能导出吗」虽然带问法，但句中有进度/导出的明确说法，仍按指令处理。
+     */
+    static boolean isAskingQuestion(String m, boolean imperative) {
+        if (imperative) {
+            return false;
+        }
+        if (WHERE_WHO_QUESTION.matcher(m).find()) {
+            return true;
+        }
+        if (HOW_QUESTION.matcher(m).find()) {
+            return !STATUS_PHRASE.matcher(m).find();
+        }
+        boolean explicit = STATUS_PHRASE.matcher(m).find() || EXPORT_PHRASE.matcher(m).find();
+        return !explicit && (EVALUATION_QUESTION.matcher(m).find() || YES_NO_QUESTION.matcher(m).find());
+    }
+
+    /** 是否明确要求生成整份报告：整份/全部 + 报告，或祈使句里带生成动词和“报告” */
+    static boolean isWholeReportRequest(String m, boolean imperative, int chapterNo) {
+        boolean wholeObject = m.matches(".*(整份|全部|完整|整个|全套).*(报告|章节).*");
+        boolean imperativeReport = imperative && m.contains("报告") && GENERATE_VERB.matcher(m).find();
+        return wholeObject || m.contains("生成报告") || imperativeReport || (chapterNo == 0 && m.contains("重新生成"));
     }
 
     /** 统计类提问兜底识别：问数量/分布/清单，且不含章节号（避免误伤「第三章多统计一些数据」） */
@@ -1068,8 +1196,8 @@ public class ShReportAgentService {
         return asking && topic;
     }
 
-    /** 从问题措辞猜统计类别（仅规则兜底用，主链路由模型给 dataQuery） */
-    static String guessDataQuery(String m) {
+    /** 从问题措辞猜统计类别（规则兜底和通用智能体的统计查询工具共用，主链路由模型给 dataQuery） */
+    public static String guessDataQuery(String m) {
         if (m.matches(".*(哪些|清单|列表).*(小流域|流域).*")) {
             return ShReportConstants.Q_LIST_WATERSHEDS;
         }
@@ -1156,9 +1284,7 @@ public class ShReportAgentService {
         }
         history.add("用户：" + userMessage);
         history.add("解析结果：" + intentJson);
-        while (history.size() > 20) {
-            history.remove(0);
-        }
+        trimHistory(history);
         sessionStore.save(conversationId, ctx);
     }
 
@@ -1184,32 +1310,77 @@ public class ShReportAgentService {
 
     /**
      * 闲聊/咨询：按 token 推 delta，让对话框边生成边显示。
+     * 本轮的提问和回答按“用户：/助手：”成对写入会话上下文，后续追问能接上一轮；意图解析结果不带入问答。
      */
-    private void streamChatReply(String conversationId, JSONObject ctx, String userMessage, String intentReply,
+    private void streamChatReply(String conversationId, JSONObject ctx, String userMessage,
                                  SseEmitter emitter, Object sseLock) {
+        appendChatUserTurn(ctx, conversationId, userMessage);
         List<ChatMessage> messages = new ArrayList<>();
-        messages.add(SystemMessage.from(
-                "你是山洪灾害风险隐患调查报告生成助手。用简洁中文直接回答用户，不要输出 JSON，不要重复「收到，我先分析」。"
-                        + "章节正文在页面右侧章节面板，生成后可点「刷新」查看；不要编造调查数据。"));
+        messages.add(SystemMessage.from(CHAT_SYSTEM_PROMPT));
         JSONArray history = ctx.getJSONArray("history");
-        if (history != null) {
-            int from = Math.max(0, history.size() - 6);
-            for (int i = from; i < history.size(); i++) {
-                messages.add(UserMessage.from(history.getString(i)));
+        int from = Math.max(0, history.size() - 1 - (CHAT_HISTORY_WINDOW - 1));
+        for (int i = from; i < history.size() - 1; i++) {
+            String line = history.getString(i);
+            if (line == null || line.startsWith("解析结果：")) {
+                continue;
+            }
+            if (line.startsWith("助手：")) {
+                messages.add(AiMessage.from(line.substring(3)));
+            } else {
+                messages.add(UserMessage.from(line.startsWith("用户：") ? line.substring(3) : line));
             }
         }
         StringBuilder user = new StringBuilder();
         if (!empty(ctx.getString("lymc"))) {
             user.append("当前流域：").append(ctx.getString("lymc")).append('\n');
         }
-        if (!empty(intentReply)) {
-            user.append("系统意图摘要：").append(intentReply).append('\n');
-        }
-        user.append("用户：").append(userMessage == null ? "" : userMessage);
+        user.append(userMessage == null ? "" : userMessage);
         messages.add(UserMessage.from(user.toString()));
         AIChatParams params = new AIChatParams();
         params.setTemperature(0.5);
-        streamLlmTokens(conversationId, ctx, messages, params, "chat", emitter, sseLock);
+        streamLlmTokens(conversationId, ctx, messages, params, "chat", emitter, sseLock,
+                reply -> appendChatAssistantTurn(ctx, conversationId, reply));
+    }
+
+    /** 问答轮的用户提问写入上下文：在生成回答之前写入，保证与助手回答的先后顺序 */
+    private void appendChatUserTurn(JSONObject ctx, String conversationId, String userMessage) {
+        synchronized (ctx) {
+            chatHistory(ctx).add("用户：" + (userMessage == null ? "" : userMessage));
+            trimHistory(ctx.getJSONArray("history"));
+            sessionStore.save(conversationId, ctx);
+        }
+    }
+
+    /** 问答轮的助手回答写入上下文：流式结束后才有完整正文，截断避免撑大后续请求 */
+    private void appendChatAssistantTurn(JSONObject ctx, String conversationId, String reply) {
+        if (reply == null || reply.isBlank()) {
+            return;
+        }
+        synchronized (ctx) {
+            String text = reply.trim();
+            if (text.length() > CHAT_REPLY_HISTORY_LIMIT) {
+                text = text.substring(0, CHAT_REPLY_HISTORY_LIMIT) + "…";
+            }
+            chatHistory(ctx).add("助手：" + text);
+            trimHistory(ctx.getJSONArray("history"));
+            sessionStore.save(conversationId, ctx);
+        }
+    }
+
+    private JSONArray chatHistory(JSONObject ctx) {
+        JSONArray history = ctx.getJSONArray("history");
+        if (history == null) {
+            history = new JSONArray();
+            ctx.put("history", history);
+        }
+        return history;
+    }
+
+    /** 会话上下文按条数裁剪（问答轮会同时占用“用户/助手”两条） */
+    private void trimHistory(JSONArray history) {
+        while (history.size() > HISTORY_LIMIT) {
+            history.remove(0);
+        }
     }
 
     /**
@@ -1219,6 +1390,13 @@ public class ShReportAgentService {
      */
     private void streamLlmTokens(String conversationId, JSONObject ctx, List<ChatMessage> messages,
                                  AIChatParams params, String scene, SseEmitter emitter, Object sseLock) {
+        streamLlmTokens(conversationId, ctx, messages, params, scene, emitter, sseLock, null);
+    }
+
+    /** onCompleteReply：流式正常结束时拿到完整正文（可为 null），用于把回答写回会话上下文 */
+    private void streamLlmTokens(String conversationId, JSONObject ctx, List<ChatMessage> messages,
+                                 AIChatParams params, String scene, SseEmitter emitter, Object sseLock,
+                                 java.util.function.Consumer<String> onCompleteReply) {
         String modelId = resolveModelId(ctx);
         String thought = ctx == null ? null : ctx.getString("thought");
         boolean showThinking = "standard".equals(thought) || "deep".equals(thought);
@@ -1279,6 +1457,9 @@ public class ShReportAgentService {
                 .onCompleteResponse((ChatResponse response) -> {
                     try {
                         recordStreamUsage(conversationId, modelId, scene, response);
+                        if (onCompleteReply != null && response != null && response.aiMessage() != null) {
+                            onCompleteReply.accept(response.aiMessage().text());
+                        }
                     } finally {
                         done.countDown();
                     }

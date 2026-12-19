@@ -20,6 +20,12 @@ public interface ShReportAgentSessionMapper {
     /** 用户的会话列表（按更新时间倒序） */
     List<ShReportAgentSession> listByUser(@Param("userId") String userId);
 
+    /**
+     * 用户最近一次生成了报告的会话（通用智能体的“报告进度”工具用）。
+     * 只取元数据、不取消息正文；batchNo 非空时取该批次所在的会话。
+     */
+    ShReportAgentSession selectLatestWithBatch(@Param("userId") String userId, @Param("batchNo") String batchNo);
+
     /** 行锁读取：并集合并期间阻塞同一会话的其他写入方 */
     ShReportAgentSession selectForUpdate(@Param("userId") String userId, @Param("conversationId") String conversationId);
 

@@ -23,6 +23,7 @@ import org.jeecg.modules.airag.app.consts.AiAppConsts;
 import org.jeecg.modules.airag.app.consts.Prompts;
 import org.jeecg.modules.airag.app.entity.AiragApp;
 import org.jeecg.modules.airag.app.mapper.AiragAppMapper;
+import org.jeecg.modules.airag.app.service.GeneralAgentAppService;
 import org.jeecg.modules.airag.app.service.IAiragAppService;
 import org.jeecg.modules.airag.app.vo.AiArticleWriteVersionVo;
 import org.jeecg.modules.airag.app.vo.AppVariableVo;
@@ -141,6 +142,9 @@ public class AiragAppServiceImpl extends ServiceImpl<AiragAppMapper, AiragApp> i
 				.setSysOrgCode(null)
 				.setStatus(AiAppConsts.STATUS_ENABLE)
 				.setShareToken(null);
+		//update-begin---author:zcode---date:20261219---for:【通用智能体】复制出的应用不再带有“通用智能体”标记（全系统只有一个）-----------
+		copiedApp.setMetadata(GeneralAgentAppService.removeMark(sourceApp.getMetadata()));
+		//update-end---author:zcode---date:20261219---for:【通用智能体】复制出的应用不再带有“通用智能体”标记（全系统只有一个）-----------
 		if (!this.save(copiedApp)) {
 			throw new JeecgBootBizTipException("复制应用失败");
 		}

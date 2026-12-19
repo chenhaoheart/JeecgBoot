@@ -6,4 +6,21 @@
         SELECT * FROM airag_app WHERE id = #{id}
     </select>
 
+    <!-- update-begin author:zcode date:20261219 for:【通用智能体】按元数据标记查找通用智能体应用（metadata.generalAgent="1"；XML 注释里不能写连续横线，所以标记格式与 Java 不同） -->
+    <select id="listGeneralAgents" resultType="org.jeecg.modules.airag.app.entity.AiragApp">
+        SELECT * FROM airag_app
+        WHERE type = 'chatSimple'
+          AND status IN ('enable', 'release')
+          AND metadata LIKE '%"generalAgent":"1"%'
+        <if test="excludeId != null and excludeId != ''">
+            AND id != #{excludeId}
+        </if>
+        ORDER BY update_time DESC
+    </select>
+
+    <update id="updateMetadataIgnoreTenant">
+        UPDATE airag_app SET metadata = #{metadata} WHERE id = #{id}
+    </update>
+    <!-- update-end author:zcode date:20261219 for:【通用智能体】按元数据标记查找通用智能体应用 -->
+
 </mapper>

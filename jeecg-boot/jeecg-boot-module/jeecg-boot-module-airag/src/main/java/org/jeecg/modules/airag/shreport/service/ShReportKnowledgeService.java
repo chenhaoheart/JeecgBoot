@@ -336,13 +336,6 @@ public class ShReportKnowledgeService {
         return (ws + " " + topic + " 调查成果").trim();
     }
 
-    static boolean looksLikeKbQuestion(String msg) {
-        if (msg == null || msg.isBlank()) {
-            return false;
-        }
-        return msg.matches(".*(一期|成果报告|知识库|已上报|调查成果报告|报告摘要|原来怎么写|范文).*");
-    }
-
     static String extractWatershed(String text) {
         if (text == null) {
             return null;

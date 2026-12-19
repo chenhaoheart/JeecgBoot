@@ -134,8 +134,46 @@ public class JeecgBizToolsProvider implements JeecgToolsProvider {
             log.info("【AI工具】当前用户无 airag:knowledge:list 权限，跳过知识库工具注册");
         }
 
+        //update-begin---author:zcode---date:20261219---for:【通用智能体】打开页面、查询调查统计、生成山洪报告、查询报告进度工具-----------
+        // 通用智能体工具：登录用户名在请求线程上解析后传入（工具在异步线程里执行，取不到请求上下文）
+        if (generalAgentTools != null) {
+            tools.putAll(generalAgentTools.build(currentUsername()));
+        }
+        //update-end---author:zcode---date:20261219---for:【通用智能体】打开页面、查询调查统计、生成山洪报告、查询报告进度工具-----------
+
         return tools;
     }
+
+    //update-begin---author:zcode---date:20261219---for:【通用智能体】打开页面、查询调查统计、生成山洪报告、查询报告进度工具-----------
+    @Autowired(required = false)
+    private GeneralAgentTools generalAgentTools;
+
+    /**
+     * 当前请求的登录用户名；未登录、token 缺失或校验不通过时返回 null。
+     * 与 currentUserPermissions 取同一个 token 并验签，通用智能体工具按它判断菜单授权。
+     *
+     * @return
+     * @author zcode
+     * @date 2026/12/19
+     */
+    private String currentUsername() {
+        try {
+            HttpServletRequest req = SpringContextUtils.getHttpServletRequest();
+            if (req == null) {
+                return null;
+            }
+            String token = TokenUtils.getTokenByRequest(req);
+            if (StringUtils.isBlank(token)) {
+                return null;
+            }
+            TokenUtils.verifyToken(token, commonApi, redisUtil);
+            return JwtUtil.getUsername(token);
+        } catch (Exception e) {
+            log.warn("【AI工具】解析当前用户名失败: {}", e.getMessage());
+            return null;
+        }
+    }
+    //update-end---author:zcode---date:20261219---for:【通用智能体】打开页面、查询调查统计、生成山洪报告、查询报告进度工具-----------
 
     /**
      * 解析当前 HTTP 请求 JWT 对应用户的权限码集合。

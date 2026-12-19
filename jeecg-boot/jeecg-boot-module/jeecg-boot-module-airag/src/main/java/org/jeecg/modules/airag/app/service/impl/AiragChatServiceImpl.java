@@ -36,6 +36,7 @@ import org.jeecg.modules.airag.app.consts.Prompts;
 import org.jeecg.modules.airag.app.entity.AiragApp;
 import org.jeecg.modules.airag.app.enums.ImageSizeEnum;
 import org.jeecg.modules.airag.app.mapper.AiragAppMapper;
+import org.jeecg.modules.airag.app.service.GeneralAgentAppService;
 import org.jeecg.modules.airag.app.service.IAiragChatService;
 import org.jeecg.modules.airag.app.service.IAiragVariableService;
 import org.jeecg.modules.airag.app.vo.*;
@@ -67,6 +68,7 @@ import org.jeecg.modules.airag.llm.mapper.AiragModelMapper;
 import org.jeecg.modules.airag.llm.service.IAiragFlowPluginService;
 import org.jeecg.modules.airag.llm.service.IAiragKnowledgeDocService;
 import org.jeecg.modules.airag.llm.service.IAiragKnowledgeService;
+import org.jeecg.modules.airag.shreport.agent.GeneralAgentToolSupport;
 import org.jeecg.modules.airag.shreport.service.ShReportKnowledgeService;
 import org.jetbrains.annotations.NotNull;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -122,6 +124,11 @@ public class AiragChatServiceImpl implements IAiragChatService {
     @Autowired
     JeecgToolsProvider jeecgToolsProvider;
 
+    //update-begin---author:zcode---date:20261219---for:【通用智能体】系统默认助手使用被标记为“通用智能体”的AI应用-----------
+    @Autowired
+    GeneralAgentAppService generalAgentAppService;
+    //update-end---author:zcode---date:20261219---for:【通用智能体】系统默认助手使用被标记为“通用智能体”的AI应用-----------
+
     @Autowired
     AiragModelMapper airagModelMapper;
     
@@ -170,6 +177,15 @@ public class AiragChatServiceImpl implements IAiragChatService {
         if (oConvertUtils.isNotEmpty(chatSendParams.getAppId())) {
             app = airagAppMapper.getByIdIgnoreTenant(chatSendParams.getAppId());
         }
+        //update-begin---author:zcode---date:20261219---for:【通用智能体】系统默认助手使用被标记为“通用智能体”的AI应用-----------
+        // 未指定应用、或指定的是内置默认助手时，改用通用智能体应用（提示词、模型在应用里配置）；没有配置则维持原来的默认助手
+        if (isDefaultAssistantRequest(chatSendParams)) {
+            AiragApp generalAgent = generalAgentAppService.resolve();
+            if (generalAgent != null) {
+                app = generalAgent;
+            }
+        }
+        //update-end---author:zcode---date:20261219---for:【通用智能体】系统默认助手使用被标记为“通用智能体”的AI应用-----------
         //update-begin---author:scott ---date:20260721  for：【issues/9787】AI聊天匿名接口安全加固：匿名必须指定已发布应用+分享令牌，禁止回退默认应用-----------
         // 匿名访问校验：必须指定已发布的应用并携带分享令牌，禁止回退默认应用（issues/9787）
         checkAnonymousShareAccess(app, oConvertUtils.isNotEmpty(chatSendParams.getAppId()), chatSendParams.getShareToken());
@@ -300,6 +316,15 @@ public class AiragChatServiceImpl implements IAiragChatService {
         if (oConvertUtils.isEmpty(appId)) {
             appId = AiAppConsts.DEFAULT_APP_ID;
         }
+        //update-begin---author:zcode---date:20261219---for:【通用智能体】通用智能体沿用原默认助手的历史会话-----------
+        // 通用智能体由内置默认助手升级而来，历史会话里记录的应用 id 仍是 default，这里一并列出，原历史不丢
+        boolean generalAgentRequested = false;
+        if (oConvertUtils.isNotEmpty(appId) && !AiAppConsts.DEFAULT_APP_ID.equals(appId)) {
+            AiragApp generalAgent = generalAgentAppService.resolve();
+            generalAgentRequested = generalAgent != null && appId.equals(generalAgent.getId());
+        }
+        final boolean includeLegacyDefault = generalAgentRequested;
+        //update-end---author:zcode---date:20261219---for:【通用智能体】通用智能体沿用原默认助手的历史会话-----------
         String key = getConversationDirCacheKey(null);
         key = key + ":*";
         List<String> keys = redisUtil.scan(key);
@@ -327,7 +352,9 @@ public class AiragChatServiceImpl implements IAiragChatService {
                     continue;
                 }
                 String conversationAppId = app.getId();
-                if (appId.equals(conversationAppId)) {
+                //update-begin---author:zcode---date:20261219---for:【通用智能体】通用智能体沿用原默认助手的历史会话-----------
+                if (appId.equals(conversationAppId) || (includeLegacyDefault && AiAppConsts.DEFAULT_APP_ID.equals(conversationAppId))) {
+                //update-end---author:zcode---date:20261219---for:【通用智能体】通用智能体沿用原默认助手的历史会话-----------
                     conversation.setApp(null);
                     conversation.setMessages(null);
                     conversations.add(conversation);
@@ -548,11 +575,17 @@ public class AiragChatServiceImpl implements IAiragChatService {
      * @since 2026-08-04 LHZP-1610
      */
     private void fillToolDisplayName(ToolExecutionVo vo, Map<String, String> toolDisplayNames) {
-		if (vo == null || toolDisplayNames == null || toolDisplayNames.isEmpty()) {
-			return;
-		}
-		vo.setDisplayName(toolDisplayNames.get(vo.getName()));
-	}
+        if (vo == null) {
+            return;
+        }
+        //update-begin---author:zcode---date:20261219---for:【通用智能体】Java工具（打开页面、统计查询、生成报告等）在工具卡片和思考过程里显示中文名-----------
+        String displayName = toolDisplayNames == null ? null : toolDisplayNames.get(vo.getName());
+        if (displayName == null) {
+            displayName = GeneralAgentToolSupport.TOOL_DISPLAY_NAMES.get(vo.getName());
+        }
+        vo.setDisplayName(displayName);
+        //update-end---author:zcode---date:20261219---for:【通用智能体】Java工具（打开页面、统计查询、生成报告等）在工具卡片和思考过程里显示中文名-----------
+    }
 
     @Override
     public Result<?> clearMessage(String conversationId, String sessionType) {
@@ -626,6 +659,34 @@ public class AiragChatServiceImpl implements IAiragChatService {
         
         return Result.ok(buildShareInfoVO(app));
     }
+
+    //update-begin---author:zcode---date:20261219---for:【通用智能体】通用智能体应用信息（与 initChat 同一结构，不含提示词）-----------
+    @Override
+    public Result<AiragAppShareInfoVO> initGeneralAgent() {
+        AiragApp app = generalAgentAppService.resolve();
+        if (app == null) {
+            return Result.ok();
+        }
+        return initChat(app.getId(), null);
+    }
+
+    /**
+     * 是否为“系统默认助手”的请求：未指定应用（或指定的是内置的 default）、不是图像识别/门户这类带会话类型的专用聊天、且用户已登录。
+     * 只有这类请求才会改用通用智能体应用。
+     *
+     * @param chatSendParams
+     * @return
+     * @author zcode
+     * @date 2026/12/19
+     */
+    private boolean isDefaultAssistantRequest(ChatSendParams chatSendParams) {
+        boolean defaultApp = oConvertUtils.isEmpty(chatSendParams.getAppId())
+                || AiAppConsts.DEFAULT_APP_ID.equals(chatSendParams.getAppId());
+        return defaultApp
+                && oConvertUtils.isEmpty(chatSendParams.getSessionType())
+                && oConvertUtils.isNotEmpty(getUsername(null));
+    }
+    //update-end---author:zcode---date:20261219---for:【通用智能体】通用智能体应用信息（与 initChat 同一结构，不含提示词）-----------
 
     @Override
     public SseEmitter receiveByRequestId(String requestId) {
@@ -1392,7 +1453,12 @@ public class AiragChatServiceImpl implements IAiragChatService {
         if (oConvertUtils.isNotEmpty(pageModelId)) {
             modelId = pageModelId;
         }
-        AssertUtils.assertNotEmpty("请先选择模型", modelId);
+        //update-begin---author:zcode---date:20261219---for:【通用智能体】通用智能体未配置模型时回退平台默认模型-----------
+        // 其它应用必须配置模型；通用智能体留空时沿用平台默认模型（与原默认助手一致）
+        if (oConvertUtils.isEmpty(modelId) && !GeneralAgentAppService.isGeneralAgent(aiApp)) {
+            AssertUtils.assertNotEmpty("请先选择模型", modelId);
+        }
+        //update-end---author:zcode---date:20261219---for:【通用智能体】通用智能体未配置模型时回退平台默认模型-----------
         // AI应用提示词
         String prompt = aiApp.getPrompt();
         
@@ -1711,7 +1777,9 @@ public class AiragChatServiceImpl implements IAiragChatService {
         }
         HttpServletRequest httpRequest = SpringContextUtils.getHttpServletRequest();
         // 如果是默认app,加载系统默认工具
-        if(chatConversation.getApp().getId().equals(AiAppConsts.DEFAULT_APP_ID)){
+        //update-begin---author:zcode---date:20261219---for:【通用智能体】通用智能体应用同样加载系统默认工具（打开页面、统计查询、生成报告等）-----------
+        if(chatConversation.getApp().getId().equals(AiAppConsts.DEFAULT_APP_ID) || GeneralAgentAppService.isGeneralAgent(chatConversation.getApp())){
+        //update-end---author:zcode---date:20261219---for:【通用智能体】通用智能体应用同样加载系统默认工具（打开页面、统计查询、生成报告等）-----------
             // Security fix: 仅已登录用户可加载敏感业务工具(add_user,grant_user_roles等),匿名用户仍可正常使用AI聊天
             String currentUser = getUsername(httpRequest);
             if (oConvertUtils.isNotEmpty(currentUser)) {

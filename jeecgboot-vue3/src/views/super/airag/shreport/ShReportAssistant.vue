@@ -40,21 +40,34 @@
 </template>
 
 <script lang="ts" setup>
-  import { computed, nextTick, ref, watch } from 'vue';
+  import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, ref, watch } from 'vue';
   import { useRoute, useRouter } from 'vue-router';
+  import { message } from 'ant-design-vue';
   import { PageWrapper } from '/@/components/Page';
   import ChapterPanel from './components/ChapterPanel.vue';
   import GraphFloat from './components/GraphFloat.vue';
   import OutlineConfirm from './components/OutlineConfirm.vue';
   import ReportToolbar from './components/ReportToolbar.vue';
   import ShChatFloat from './components/ShChatFloat.vue';
-  import { IOutlineChapter } from './ShReportAssistant.api';
+  import { IOutlineChapter, bindWatershed } from './ShReportAssistant.api';
+  import { type ReportHandoff, consumeReportHandoff, onReportHandoff } from './reportHandoff';
   import { useReportSession } from './useReportSession';
 
   // 组件名必须与路由名一致，供 keep-alive 缓存（切换页签后返回不丢失会话）
   defineOptions({ name: 'super-airag-shreport-ShReportAssistant' });
 
-  const { batchNo, chapters, refreshChapters, setProgress, conversationId, consumePendingGenerate } = useReportSession();
+  const {
+    batchNo,
+    chapters,
+    refreshChapters,
+    setProgress,
+    conversationId,
+    consumePendingGenerate,
+    loading,
+    activeSession,
+    createNewConversation,
+    applyWatershed,
+  } = useReportSession();
   const route = useRoute();
   const router = useRouter();
 
@@ -163,6 +176,64 @@
       applyMapQuery();
     }
   );
+
+  // update-begin---author:zcode---date:20261219---for:【通用智能体】通用智能体的“生成报告”交办到本工作台
+  /**
+   * 通用智能体交办：新建会话 → 等流域在服务端绑定成功 → 在对话里发出指令。
+   * 生成、大纲确认、章节审核都沿用本页原有流程；待办是一次性的，缓存的多个页面实例不会重复执行。
+   */
+  let handoffRunning = false;
+
+  async function runReportHandoff(p: ReportHandoff) {
+    if (handoffRunning) {
+      return;
+    }
+    handoffRunning = true;
+    try {
+      chatOpen.value = true;
+      // 等页面就绪：会话列表同步完、进入页面时的断线重连也结束（连续两次空闲才算稳）
+      let idle = 0;
+      for (let i = 0; i < 100 && idle < 2; i++) {
+        idle = loading.value || !conversationId.value ? 0 : idle + 1;
+        if (idle < 2) {
+          await new Promise((resolve) => setTimeout(resolve, 150));
+        }
+      }
+      if (idle < 2) {
+        throw new Error('会话尚未就绪');
+      }
+      // 刚进页面时系统已建好一个空会话，直接复用，避免留下一个空的新会话
+      const current = activeSession();
+      const reusable = !!current && !current.lybm && (current.messages || []).length <= 1;
+      if (!reusable) {
+        await createNewConversation();
+      }
+      // 绑定成功后再发指令：指令到达服务端时流域必须已经绑定好
+      await bindWatershed(conversationId.value, p.lybm, p.lymc);
+      applyWatershed({ lybm: p.lybm, lymc: p.lymc }, false);
+      await nextTick();
+      await (chatRef.value as any)?.sendText(p.message);
+    } catch (e) {
+      message.error(`报告任务没能启动，请在对话框里手动发送「${p.message}」`);
+      console.error('[报告工作台] 通用智能体交办失败', e);
+    } finally {
+      handoffRunning = false;
+    }
+  }
+
+  function takeReportHandoff() {
+    const pending = consumeReportHandoff();
+    if (pending) {
+      runReportHandoff(pending);
+    }
+  }
+
+  // 页面已打开（含缓存的实例）时由监听接手；首次进入页面由挂载/激活接手
+  const stopHandoffWatch = onReportHandoff(runReportHandoff);
+  onMounted(takeReportHandoff);
+  onActivated(takeReportHandoff);
+  onBeforeUnmount(stopHandoffWatch);
+  // update-end---author:zcode---date:20261219---for:【通用智能体】通用智能体的“生成报告”交办到本工作台
 </script>
 
 <style lang="less" scoped>

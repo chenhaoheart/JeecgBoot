@@ -450,6 +450,25 @@
                         </div>
                       </a-form-item>
                     </a-row>
+                    <!-- update-begin author:zcode date:20261219 for:【通用智能体】设为通用智能体后，系统默认助手（悬浮窗、AI助手页）使用本应用 -->
+                    <a-row v-if="formState.type==='chatSimple'">
+                      <a-form-item :labelCol="labelCol" :wrapperCol="wrapperCol">
+                        <div style="display: flex;margin-top: 10px">
+                          <div style="margin-left: 2px">设为通用智能体：</div>
+                          <a-switch
+                            v-model:checked="generalAgentChecked"
+                            :disabled="isRelease"
+                            checked-children="开"
+                            un-checked-children="关"
+                            @change="handleGeneralAgentChange"
+                          />
+                          <span class="general-agent-tip">
+                            开启后，系统默认助手（悬浮窗、AI助手页）使用本应用的提示词和模型，全系统只能有一个
+                          </span>
+                        </div>
+                      </a-form-item>
+                    </a-row>
+                    <!-- update-end author:zcode date:20261219 for:【通用智能体】设为通用智能体后，系统默认助手（悬浮窗、AI助手页）使用本应用 -->
                     <a-row v-if="izDrawChecked" class="mt-10">
                       <a-col :span="24">
                         <a-form-item :labelCol="labelCol" :wrapperCol="wrapperCol" v-bind="validateInfos.drawModelId">
@@ -647,6 +666,10 @@
       const izDrawChecked = ref<boolean>(false);
       //显示工具调用过程
       const showToolProcessChecked = ref<boolean>(true);
+      //update-begin---author:zcode---date:20261219---for:【通用智能体】设为通用智能体后，系统默认助手（悬浮窗、AI助手页）使用本应用-----------
+      //设为通用智能体
+      const generalAgentChecked = ref<boolean>(false);
+      //update-end---author:zcode---date:20261219---for:【通用智能体】设为通用智能体后，系统默认助手（悬浮窗、AI助手页）使用本应用-----------
       // 是否已发布（仅展示标记；发布后仍允许编排修改）
       const isPublished = ref<boolean>(false);
       // 历史锁：不再用发布状态禁用表单
@@ -1245,6 +1268,9 @@
         quickCommand.value = '';
         multiSessionChecked.value = true;
         izDrawChecked.value = false;
+        //update-begin---author:zcode---date:20261219---for:【通用智能体】设为通用智能体后，系统默认助手（悬浮窗、AI助手页）使用本应用-----------
+        generalAgentChecked.value = false;
+        //update-end---author:zcode---date:20261219---for:【通用智能体】设为通用智能体后，系统默认助手（悬浮窗、AI助手页）使用本应用-----------
         variablesList.value = [];
         izOpenMemoryChecked.value = false;
         memoryLoading.value = false;
@@ -1279,6 +1305,9 @@
           }else{
             showToolProcessChecked.value = true;
           }
+          //update-begin---author:zcode---date:20261219---for:【通用智能体】设为通用智能体后，系统默认助手（悬浮窗、AI助手页）使用本应用-----------
+          generalAgentChecked.value = metadata.value?.generalAgent === '1';
+          //update-end---author:zcode---date:20261219---for:【通用智能体】设为通用智能体后，系统默认助手（悬浮窗、AI助手页）使用本应用-----------
           if(metadata.value?.drawModelId){
             formState.drawModelId = metadata.value.drawModelId;
           }
@@ -1714,6 +1743,21 @@
       }
       //================================================ end 显示工具调用过程 ========================================================
 
+      //================================================ begin 设为通用智能体 =========================================================
+      /**
+       * 设为通用智能体开关回调：开启后系统默认助手（悬浮窗、AI助手页）使用本应用的提示词、模型、开场白。
+       * 打开页面、生成报告靠工具事件驱动前端跳转，所以同时保证“显示工具调用过程”是打开的。
+       */
+      function handleGeneralAgentChange(checked){
+        metadata.value.generalAgent = checked ? "1" : "0";
+        if(checked && !showToolProcessChecked.value){
+          showToolProcessChecked.value = true;
+          metadata.value.showToolProcess = "1";
+        }
+        formState.metadata = JSON.stringify(metadata.value);
+      }
+      //================================================ end 设为通用智能体 =========================================================
+
       return {
         registerModal,
         title,
@@ -1812,6 +1856,10 @@
         handleDrawModelChange,
         showToolProcessChecked,
         handleShowToolProcessChange,
+        //update-begin---author:zcode---date:20261219---for:【通用智能体】设为通用智能体后，系统默认助手（悬浮窗、AI助手页）使用本应用-----------
+        generalAgentChecked,
+        handleGeneralAgentChange,
+        //update-end---author:zcode---date:20261219---for:【通用智能体】设为通用智能体后，系统默认助手（悬浮窗、AI助手页）使用本应用-----------
       };
     },
   };
@@ -1984,6 +2032,14 @@
     margin-right: 10px;
     font-size: 12px
   }
+  // update-begin---author:zcode---date:20261219---for:【通用智能体】设为通用智能体开关右侧的说明
+  .general-agent-tip{
+    margin-left: 10px;
+    color: #6b7280;
+    font-size: 12px;
+    line-height: 22px;
+  }
+  // update-end---author:zcode---date:20261219---for:【通用智能体】设为通用智能体开关右侧的说明
   .item-title{
     color: #111928;
     font-weight: 400;

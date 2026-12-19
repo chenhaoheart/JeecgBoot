@@ -42,7 +42,7 @@
     </div>
     <div :class="`${prefixCls}__body`">
       <!-- ignoreRoute：固定为系统默认助手，不跟随当前路由；会话列表由标题栏的“历史对话”按钮开关 -->
-      <AiChat v-model:expand="sessionExpanded" ignoreRoute :lockHeight="false" />
+      <AiChat v-model:expand="sessionExpanded" ignoreRoute :lockHeight="false" @agent-action="handleAgentAction" />
     </div>
     <template v-if="!maximized">
       <span :class="`${prefixCls}__resize`" data-dir="e" @pointerdown="handleResizeStart('e', $event)" />
@@ -57,16 +57,26 @@
   import { Icon } from '/@/components/Icon';
   import { useDesign } from '/@/hooks/web/useDesign';
   import { useAppInject } from '/@/hooks/web/useAppInject';
+  import { useRouter } from 'vue-router';
   import AiChat from '/@/views/super/airag/aiapp/chat/AiChat.vue';
+  import { runAgentAction, type AgentAction } from '../../agentAction';
   import { useAiAssistant } from './useAiAssistant';
   import { useFloatWindow } from './useFloatWindow';
 
   const { prefixCls } = useDesign('ai-assistant-float');
   const { getIsMobile } = useAppInject();
   const { visible, closeAiAssistant, resetAiAssistant } = useAiAssistant();
+  const router = useRouter();
   const winRef = ref<HTMLElement | null>(null);
   // 历史对话面板是否展开
   const sessionExpanded = ref(false);
+
+  /** 通用智能体打开了页面、或把生成报告交给报告工作台：收起悬浮窗，把屏幕让给目标页面（回复仍在后台继续） */
+  function handleAgentAction(action: AgentAction) {
+    if (runAgentAction(router, action)) {
+      closeAiAssistant();
+    }
+  }
 
   const { rect, maximized, winStyle, handleDragStart, handleResizeStart, toggleMaximize } = useFloatWindow({
     storageKey: 'ai_assistant_float_window',

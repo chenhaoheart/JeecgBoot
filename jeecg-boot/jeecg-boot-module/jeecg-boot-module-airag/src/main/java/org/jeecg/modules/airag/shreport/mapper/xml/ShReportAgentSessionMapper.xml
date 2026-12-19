@@ -33,6 +33,27 @@
         ORDER BY update_time DESC
     </select>
 
+    <!--
+      用户最近一次报告的会话：只取元数据，不取消息正文（通用智能体的“报告进度”工具）。
+      不指定批次时只认“真正生成过章节”的会话：只绑定了流域、没生成过的空会话不算，
+      否则用户刚在新会话里问过一句话，就会被当成“最近一次报告”。
+    -->
+    <select id="selectLatestWithBatch" resultType="org.jeecg.modules.airag.shreport.entity.ShReportAgentSession">
+        SELECT s.id, s.user_id, s.conversation_id, s.batch_no, s.lybm, s.lymc, s.model_id, s.model_label, s.title, s.update_time, s.create_time, s.archived
+        FROM sh_report_agent_session s
+        WHERE s.user_id = #{userId}
+          AND s.batch_no IS NOT NULL AND s.batch_no != ''
+          AND COALESCE(s.archived, 0) = 0
+        <if test="batchNo != null and batchNo != ''">
+            AND s.batch_no = #{batchNo}
+        </if>
+        <if test="batchNo == null or batchNo == ''">
+            AND EXISTS (SELECT 1 FROM sh_report_chapter c WHERE c.batch_no = s.batch_no)
+        </if>
+        ORDER BY s.update_time DESC NULLS LAST
+        LIMIT 1
+    </select>
+
     <select id="selectForUpdate" resultType="org.jeecg.modules.airag.shreport.entity.ShReportAgentSession">
         SELECT *
         FROM sh_report_agent_session

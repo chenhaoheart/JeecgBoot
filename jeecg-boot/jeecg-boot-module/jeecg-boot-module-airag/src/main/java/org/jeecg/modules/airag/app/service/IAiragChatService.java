@@ -105,6 +105,16 @@ public interface IAiragChatService {
      */
     Result<AiragAppShareInfoVO> initChat(String appId, String shareToken);
 
+    //update-begin---author:zcode---date:20261219---for:【通用智能体】通用智能体应用信息-----------
+    /**
+     * 通用智能体应用信息（返回结构与 initChat 一致，不含提示词）；未配置通用智能体时不带数据
+     * @return
+     * @author zcode
+     * @date 2026/12/19
+     */
+    Result<AiragAppShareInfoVO> initGeneralAgent();
+    //update-end---author:zcode---date:20261219---for:【通用智能体】通用智能体应用信息-----------
+
     /**
      * 匿名分享访问校验（登录用户直接放行）。
      * 用于 upload 等匿名写接口，与 send/init 共用同一套规则。

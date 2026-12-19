@@ -15,6 +15,7 @@ import org.jeecg.common.util.oConvertUtils;
 import org.jeecg.config.mybatis.MybatisPlusSaasConfig;
 import org.jeecg.modules.airag.app.consts.AiAppConsts;
 import org.jeecg.modules.airag.app.entity.AiragApp;
+import org.jeecg.modules.airag.app.service.GeneralAgentAppService;
 import org.jeecg.modules.airag.app.service.IAiragAppService;
 import org.jeecg.modules.airag.app.service.IAiragChatService;
 import org.jeecg.modules.airag.app.vo.AiArticleWriteVersionVo;
@@ -44,6 +45,11 @@ public class AiragAppController extends JeecgController<AiragApp, IAiragAppServi
 
     @Autowired
     private IAiragChatService airagChatService;
+
+    //update-begin---author:zcode---date:20261219---for:【通用智能体】保存为通用智能体时取消其它应用上的标记，全系统只保留一个-----------
+    @Autowired
+    private GeneralAgentAppService generalAgentAppService;
+    //update-end---author:zcode---date:20261219---for:【通用智能体】保存为通用智能体时取消其它应用上的标记，全系统只保留一个-----------
 
     /**
      * 分页列表查询
@@ -122,6 +128,9 @@ public class AiragAppController extends JeecgController<AiragApp, IAiragAppServi
             airagApp.setStatus(AiAppConsts.STATUS_ENABLE);
         }
         airagAppService.saveOrUpdate(airagApp);
+        //update-begin---author:zcode---date:20261219---for:【通用智能体】保存为通用智能体时取消其它应用上的标记，全系统只保留一个-----------
+        generalAgentAppService.keepUnique(airagApp);
+        //update-end---author:zcode---date:20261219---for:【通用智能体】保存为通用智能体时取消其它应用上的标记，全系统只保留一个-----------
         return Result.OK("保存完成!", airagApp.getId());
     }
 
