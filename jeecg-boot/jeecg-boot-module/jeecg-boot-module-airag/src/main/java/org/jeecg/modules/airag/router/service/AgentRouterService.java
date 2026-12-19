@@ -7,6 +7,7 @@ import org.jeecg.modules.airag.router.consts.RouteConstants;
 import org.jeecg.modules.airag.router.entity.AgentRoute;
 import org.jeecg.modules.airag.router.model.ClarifyOption;
 import org.jeecg.modules.airag.router.model.PendingRoute;
+import org.jeecg.modules.airag.router.model.RouteCandidate;
 import org.jeecg.modules.airag.router.model.RouteContext;
 import org.jeecg.modules.airag.router.model.RouteDecision;
 import org.jeecg.modules.airag.router.model.RouteSettings;
@@ -56,6 +57,10 @@ public class AgentRouterService {
     @Autowired
     private AgentRouterProperties properties;
 
+    @Autowired(required = false)
+    private SemanticRouteLayer semanticRouteLayer;
+
+    //update-begin---author:zcode---date:20261219---for:【通用智能体】路由阶段2 语义层接入-----------
     public RouteDecision route(RouteContext ctx) {
         long start = System.currentTimeMillis();
         if (ctx == null) {
@@ -117,9 +122,43 @@ public class AgentRouterService {
     }
 
     /**
-     * 规则层之后的扩展点：阶段 2/3/4 接入语义层、决策层、LLM 路由层。
+     * 规则层之后的扩展点：阶段 2 语义层；后续阶段继续接决策层、LLM 路由层。
      */
     protected RouteDecision routeAfterRules(RouteContext ctx, RouteSnapshot snapshot, Set<String> allowedCodes, RouteTrace trace) {
+        List<RouteCandidate> semanticCandidates = new ArrayList<>();
+        if (semanticRouteLayer != null) {
+            try {
+                SemanticRouteLayer.SemanticResult semantic = semanticRouteLayer.match(ctx, snapshot, allowedCodes, trace);
+                if (semantic != null) {
+                    if (semantic.isHighConfidence() && !semantic.getRanked().isEmpty()) {
+                        RouteCandidate top = semantic.getRanked().get(0);
+                        AgentRoute route = snapshot.route(top.getRouteCode());
+                        if (route != null && allowedCodes.contains(route.getCode())) {
+                            RouteParamValidator.Result validated = paramValidator.validate(route, ctx, new LinkedHashMap<>(), snapshot);
+                            if (validated.isValid()) {
+                                return routedDecision(route, validated.getArgs(), RouteConstants.LAYER_SEMANTIC,
+                                        top.getScore(), semantic.getReason(), snapshot, trace);
+                            }
+                            trace.putCandidate(RouteConstants.LAYER_SEMANTIC + "_MISSING_ARGS", validated.getMissingArgs());
+                            semanticCandidates.add(top);
+                        }
+                    } else if (semantic.getDecisionCandidates() != null) {
+                        semanticCandidates.addAll(semantic.getDecisionCandidates());
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("[AgentRouter]语义层异常已跳过: {}", e.getMessage());
+                trace.putCandidate(RouteConstants.LAYER_SEMANTIC + "_ERROR", e.getMessage());
+            }
+        }
+        return routeAfterSemantic(ctx, snapshot, allowedCodes, trace, semanticCandidates);
+    }
+
+    /**
+     * 语义层之后的扩展点：阶段 3/4 接入决策层与 LLM 路由层。
+     */
+    protected RouteDecision routeAfterSemantic(RouteContext ctx, RouteSnapshot snapshot, Set<String> allowedCodes,
+                                               RouteTrace trace, List<RouteCandidate> semanticCandidates) {
         return null;
     }
 
@@ -295,7 +334,9 @@ public class AgentRouterService {
         ToolScope scope = snapshot.getToolScopes().get(route.getCode());
         decision.setToolScope(scope == null ? new ToolScope() : copyScope(scope));
         decision.setExecutionPrompt(route.getExecutionPrompt());
-        trace.putCandidate(layer, route.getCode() + ":" + confidence);
+        if (!trace.getCandidates().containsKey(layer)) {
+            trace.putCandidate(layer, route.getCode() + ":" + confidence);
+        }
         return decision;
     }
 

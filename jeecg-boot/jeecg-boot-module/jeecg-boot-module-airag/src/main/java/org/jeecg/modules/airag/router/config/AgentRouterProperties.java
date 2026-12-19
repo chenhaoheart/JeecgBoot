@@ -29,6 +29,8 @@ public class AgentRouterProperties {
     private int decisionTimeoutMs = 4000;
     /** LLM 路由层调用超时毫秒 */
     private int llmTimeoutMs = 15000;
+    /** embedding 调用超时毫秒 */
+    private int embeddingTimeoutMs = 5000;
     /** 决策层采样温度 */
     private double decisionTemperature = 0.0;
     /** LLM 路由层采样温度 */

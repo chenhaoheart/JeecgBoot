@@ -387,6 +387,7 @@ airag:
     embedding-model-id: '2099990000000000103'
     decision-timeout-ms: 4000
     llm-timeout-ms: 15000
+    embedding-timeout-ms: 5000
     decision-temperature: 0.0
     llm-temperature: 0.0
     embedding-cache-ttl-seconds: 60
