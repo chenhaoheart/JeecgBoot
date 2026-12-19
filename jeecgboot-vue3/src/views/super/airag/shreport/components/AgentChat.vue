@@ -604,9 +604,9 @@
     return !(last && last.__streaming && last.content);
   });
 
-  /** 生成阶段提示文字：收到章节进度事件时更新为具体章节 */
+  /** 生成阶段提示文字：收到章节进度事件时更新为具体章节；没有进度事件时用中性提示（普通问答也会走这里） */
   const stageText = ref('');
-  const typingText = computed(() => stageText.value || '助手正在处理，整份报告生成可能需要几分钟到十几分钟…');
+  const typingText = computed(() => stageText.value || '助手正在思考…');
 
   /** 快捷指令：统一走对话链路，未绑定流域时由助手在对话中引导确认 */
   const heroTips = computed(() => {
