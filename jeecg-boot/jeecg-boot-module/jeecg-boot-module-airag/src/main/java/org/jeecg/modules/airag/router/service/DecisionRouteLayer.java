@@ -182,6 +182,7 @@ public class DecisionRouteLayer {
         JSONObject payload = new JSONObject(true);
         payload.put("userMessage", ctx.getUserMessage());
         JSONObject context = new JSONObject(true);
+        context.put("reportContext", ctx.safeReportContext());
         context.put("pagePath", ctx.getPagePath());
         context.put("sessionType", ctx.getSessionType());
         context.put("pageContext", ctx.safePageContext());

@@ -89,6 +89,37 @@ public class ShReportAgentSessionService {
         return out;
     }
 
+    /** 报告会话摘要列表（不含消息，供工具查询最近一次报告进度） */
+    public List<JSONObject> listSummaries(String userId) {
+        List<JSONObject> out = new ArrayList<>();
+        if (StringUtils.isBlank(userId)) {
+            return out;
+        }
+        for (JSONObject session : unifiedStore.listByUser(userId)) {
+            if (session == null || Boolean.TRUE.equals(session.getBoolean("archived"))) {
+                continue;
+            }
+            JSONObject rc = session.getJSONObject("reportContext");
+            if (rc == null || StringUtils.isBlank(rc.getString("batchNo"))) {
+                continue;
+            }
+            JSONObject s = new JSONObject(true);
+            s.put("conversationId", session.getString("conversationId"));
+            s.put("batchNo", rc.getString("batchNo"));
+            s.put("lybm", rc.getString("lybm"));
+            s.put("lymc", rc.getString("lymc"));
+            s.put("isLymc", firstText(rc.getString("lymc"), rc.getString("wsmc")));
+            s.put("title", session.getString("title"));
+            s.put("updateTime", session.getLongValue("updateTime"));
+            out.add(s);
+        }
+        return out;
+    }
+
+    private static String firstText(String a, String b) {
+        return StringUtils.isNotBlank(a) ? a : b;
+    }
+
     /** 兼容保存：把消息并集并入统一会话（不再写 PG） */
     public void save(String userId, JSONObject s) {
         if (StringUtils.isBlank(userId) || s == null) {

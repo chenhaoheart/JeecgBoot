@@ -22,6 +22,8 @@ public class RouteContext {
     private Map<String, Object> pageContext = new LinkedHashMap<>();
     /** 最近会话摘要（user: ... / assistant: ...） */
     private List<String> recentTurns;
+    /** 报告会话上下文（来自统一会话 reportContext，供指代消解） */
+    private Map<String, Object> reportContext = new LinkedHashMap<>();
     /** 待澄清路由（可空，服务端也会从会话存储读取） */
     private PendingRoute pendingRoute;
     /** 当前用户权限码/菜单 url 集合；为空时由服务端解析 */
@@ -40,5 +42,9 @@ public class RouteContext {
 
     public Map<String, Object> safePageContext() {
         return pageContext == null ? new LinkedHashMap<>() : pageContext;
+    }
+
+    public Map<String, Object> safeReportContext() {
+        return reportContext == null ? new LinkedHashMap<>() : reportContext;
     }
 }

@@ -391,14 +391,24 @@ airag:
     decision-temperature: 0.0
     llm-temperature: 0.0
     embedding-cache-ttl-seconds: 60
+  chat:
+    # 统一对话会话 Redis 存储 TTL（天），<=0 表示不过期；默认 7 天
+    session-ttl-days: 7
+    # 对话融合总开关：关闭时 /airag/chat/send 不接管报告路由执行器（回退旧路由/工具链路）
+    unified-report: true
+    # 深度思考（deep 档）系统提示词所在 AI 应用 id
+    deep-think-prompt-id: '2099990000000000109'
+    # 启动时自动迁移旧通用会话/旧报告 PG 会话到统一会话存储（幂等）
+    migrate-legacy-on-startup: true
 
 # 山洪报告助手：默认使用已激活的火山方舟-agent；前端另选模型时仍可覆盖。
 shreport:
   agent:
     model-id: '2099900548148649986'
-    # 意图解析 / 普通问答的提示词存放在「AI应用管理」的应用记录里，界面修改保存后下一次对话即生效
+    # 意图解析 / 普通问答 / 深度思考的提示词存放在「AI应用管理」的应用记录里，界面修改保存后下一次对话即生效
     intent-prompt-id: '2099990000000000104'   # 山洪报告助手-意图解析
     chat-prompt-id: '2099990000000000105'     # 山洪报告助手-问答
+    deep-think-prompt-id: '2099990000000000109' # 通用智能体-深度思考
     # 普通问答阶段模型可调用的 MCP/插件 id（逗号分隔），默认是「MCP管理」里的 山洪调查数据库
     mcp-plugin-ids: '2099990000000000106'
     # 内置调查数据 MCP 服务的内部调用凭证（需与 airag_mcp.headers 里的 X-Shreport-Mcp-Key 一致）

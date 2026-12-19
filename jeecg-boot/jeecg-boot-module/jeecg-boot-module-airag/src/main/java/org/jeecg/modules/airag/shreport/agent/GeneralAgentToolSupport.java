@@ -25,6 +25,7 @@ public final class GeneralAgentToolSupport {
     public static final String TOOL_OPEN_PAGE = "open_page";
     public static final String TOOL_GENERATE_FLOOD_REPORT = "generate_flood_report";
     public static final String TOOL_FLOOD_REPORT_STATUS = "get_flood_report_status";
+    public static final String TOOL_REPORT_MATERIAL = "report_material";
 
     /** 山洪调查数据库 MCP 工具名（见 ShReportDataMcpController） */
     public static final String TOOL_DESCRIBE_TABLES = "shreport_describe_tables";
@@ -39,6 +40,7 @@ public final class GeneralAgentToolSupport {
             Map.entry(TOOL_OPEN_PAGE, "打开页面"),
             Map.entry(TOOL_GENERATE_FLOOD_REPORT, "生成山洪报告"),
             Map.entry(TOOL_FLOOD_REPORT_STATUS, "查询报告进度"),
+            Map.entry(TOOL_REPORT_MATERIAL, "流域资料管理"),
             Map.entry(TOOL_DESCRIBE_TABLES, "查看调查数据表结构"),
             Map.entry(TOOL_QUERY_DATA, "查询调查数据"),
             Map.entry("query_user_by_name", "查询用户"),

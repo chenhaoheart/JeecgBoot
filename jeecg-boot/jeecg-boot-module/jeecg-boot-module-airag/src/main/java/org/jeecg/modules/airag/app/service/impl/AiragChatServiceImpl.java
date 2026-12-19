@@ -185,6 +185,9 @@ public class AiragChatServiceImpl implements IAiragChatService {
     @Autowired
     private UnifiedChatSessionStore unifiedChatSessionStore;
 
+    @Autowired(required = false)
+    private org.jeecg.modules.airag.router.service.ShReportRouteExecutor shReportRouteExecutor;
+
     @Value("${airag.chat.deep-think-prompt-id:2099990000000000109}")
     private String deepThinkPromptAppId;
     //update-end---author:zcode---date:20261219---for:【对话融合】统一 Redis 会话存储与报告路由执行器-----------
@@ -321,6 +324,14 @@ public class AiragChatServiceImpl implements IAiragChatService {
     @Override
     public Result<?> stop(String requestId) {
         AssertUtils.assertNotEmpty("requestId不能为空", requestId);
+        // 报告长任务停止：联动取消报告生成（并发/章节状态/会话 cancelled）
+        if (shReportRouteExecutor != null) {
+            try {
+                shReportRouteExecutor.cancelByRequestId(requestId);
+            } catch (Exception e) {
+                log.warn("[AI-CHAT]停止报告任务失败 requestId={}: {}", requestId, e.getMessage());
+            }
+        }
         // 设置流程上下文的停止标志，通知正在执行的LLM节点停止输出
         JeecgFlowContext flowContext = AiragLocalCache.get(AiragConsts.CACHE_TYPE_FLOW_CONTEXT, requestId);
         if (flowContext != null) {
@@ -1668,6 +1679,21 @@ public class AiragChatServiceImpl implements IAiragChatService {
             sendRouteClarify(requestId, chatConversation, topicId, messages, sendParams, routeDecision);
             return;
         }
+        //update-begin---author:zcode---date:20261219---for:【对话融合】报告路由执行器接管统一 SSE-----------
+        if (routeDecision != null && shReportRouteExecutor != null && shReportRouteExecutor.supports(routeDecision)) {
+            // 先落盘用户消息与会话设置，执行器会按 conversationId 读取统一会话/报告上下文
+            saveChatConversation(chatConversation, false, SpringContextUtils.getHttpServletRequest(), sendParams.getSessionType());
+            String sessionUser = unifiedChatSessionStore.ownerOf(chatConversation.getId());
+            if (oConvertUtils.isEmpty(sessionUser)) {
+                sessionUser = username;
+            }
+            boolean handled = shReportRouteExecutor.execute(requestId, chatConversation.getId(), topicId,
+                    sessionUser, sendParams, routeDecision);
+            if (handled) {
+                return;
+            }
+        }
+        //update-end---author:zcode---date:20261219---for:【对话融合】报告路由执行器接管统一 SSE-----------
         RouteChatScope routeScope = buildRouteScope(routeDecision);
         //update-end---author:zcode---date:20261219---for:【通用智能体】分层意图路由接入与兜底-----------
         
@@ -2743,6 +2769,24 @@ public class AiragChatServiceImpl implements IAiragChatService {
             ctx.setDirectRouteArgs(sendParams.getRouteArgs());
             ctx.setModelId(resolvePageModelId(sendParams));
             ctx.setRecentTurns(buildRecentTurns(messages));
+            // 报告上下文（统一会话 reportContext）：用于「那大崖沟呢」「改一下第 5 章」等指代消解
+            String owner = unifiedChatSessionStore.ownerOf(chatConversation.getId());
+            JSONObject reportCtx = unifiedChatSessionStore.getReportContext(
+                    oConvertUtils.isNotEmpty(owner) ? owner : username, chatConversation.getId());
+            if (reportCtx != null && !reportCtx.isEmpty()) {
+                ctx.setReportContext(new LinkedHashMap<>(reportCtx));
+                Map<String, Object> pageCtx = ctx.safePageContext();
+                if (!pageCtx.containsKey("boundWatershed") && oConvertUtils.isNotEmpty(reportCtx.getString("lymc"))) {
+                    pageCtx.put("boundWatershed", reportCtx.getString("lymc"));
+                }
+                if (!pageCtx.containsKey("boundLybm") && oConvertUtils.isNotEmpty(reportCtx.getString("lybm"))) {
+                    pageCtx.put("boundLybm", reportCtx.getString("lybm"));
+                }
+                if (!pageCtx.containsKey("batchNo") && oConvertUtils.isNotEmpty(reportCtx.getString("batchNo"))) {
+                    pageCtx.put("batchNo", reportCtx.getString("batchNo"));
+                }
+                ctx.setPageContext(pageCtx);
+            }
             return agentRouterService.route(ctx);
         } catch (Exception e) {
             log.warn("[通用智能体]意图路由异常，回退现有 LLM+工具循环: {}", e.getMessage(), e);

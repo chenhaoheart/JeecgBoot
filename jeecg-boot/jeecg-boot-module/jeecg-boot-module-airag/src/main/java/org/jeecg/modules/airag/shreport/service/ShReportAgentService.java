@@ -108,6 +108,10 @@ public class ShReportAgentService {
     @org.springframework.beans.factory.annotation.Value("${shreport.agent.chat-prompt-id:2099990000000000105}")
     private String chatPromptAppId;
 
+    /** 深度思考引导提示词所在的 AI 应用 id（可在 AI 应用管理修改） */
+    @org.springframework.beans.factory.annotation.Value("${shreport.agent.deep-think-prompt-id:2099990000000000109}")
+    private String deepThinkPromptAppId;
+
     /** 普通问答可调用的 MCP/插件 id（逗号分隔），默认是「MCP管理」里的 山洪调查数据库 */
     @org.springframework.beans.factory.annotation.Value("${shreport.agent.mcp-plugin-ids:2099990000000000106}")
     private String mcpPluginIds;
@@ -444,17 +448,37 @@ public class ShReportAgentService {
         return out;
     }
 
-    /** 启动生成流程；返回 false 表示未启动（并发已满，已向用户提示） */
+    /** 启动生成流程（旧 SSE 链路包装）：返回 false 表示未启动（并发已满，已向用户提示） */
     private boolean startGenerate(String conversationId, JSONObject ctx, String requirement, Integer chapterNo,
                                   SseEmitter emitter, Object sseLock) {
-        // 并发闸门：大模型处理耗时较长，超过上限直接提示，避免全部排队到模型超时
-        if (!concurrencyLimiter.tryStartTask()) {
-            sendEvent(emitter, sseLock, "text", concurrencyLimiter.busyMessage());
-            sendEvent(emitter, sseLock, "refresh", ctx.getString("batchNo"));
-            sendEvent(emitter, sseLock, "done", "ok");
+        ReportEventSink sink = legacySink(emitter, sseLock);
+        return startGenerate(conversationId, ctx, requirement, chapterNo, sink, () -> {
+            liveChats.remove(conversationId);
             try {
                 emitter.complete();
             } catch (Exception ignore) {
+            }
+        });
+    }
+
+    /**
+     * 启动生成流程（统一领域方法，事件通过 ReportEventSink 输出）。
+     * 生成在后台线程执行；返回 false 表示未启动（并发已满/提交失败，已向 sink 输出提示并触发 onFinished）。
+     */
+    public boolean startGenerate(String conversationId, JSONObject ctx, String requirement, Integer chapterNo,
+                                 ReportEventSink sink, Runnable onFinished) {
+        ReportEventSink out = sink == null ? new ReportEventSink() {
+            @Override
+            public void text(String text) {
+            }
+        } : sink;
+        // 并发闸门：大模型处理耗时较长，超过上限直接提示，避免全部排队到模型超时
+        if (!concurrencyLimiter.tryStartTask()) {
+            out.text(concurrencyLimiter.busyMessage());
+            out.refresh(ctx.getString("batchNo"));
+            out.done("ok");
+            if (onFinished != null) {
+                onFinished.run();
             }
             return false;
         }
@@ -464,22 +488,17 @@ public class ShReportAgentService {
         ShReportGenerateService.ProgressListener listener = new ShReportGenerateService.ProgressListener() {
             @Override
             public void onText(String text) {
-                sendEvent(emitter, sseLock, "text", text);
+                out.text(text);
             }
 
             @Override
             public void onProgress(int no, String status, String message) {
-                JSONObject p = new JSONObject();
-                p.put("chapterNo", no);
-                p.put("status", status);
-                p.put("message", message);
-                p.put("batchNo", batchNo);
-                sendEvent(emitter, sseLock, "progress", p.toJSONString());
+                out.progress(no, status, message, batchNo);
             }
 
             @Override
             public void onRefresh(String bn) {
-                sendEvent(emitter, sseLock, "refresh", bn);
+                out.refresh(bn);
             }
 
             @Override
@@ -496,7 +515,7 @@ public class ShReportAgentService {
                 p.put("node", node);
                 p.put("phase", phase);
                 p.put("batchNo", batchNo);
-                sendEvent(emitter, sseLock, "graph", p.toJSONString());
+                out.graph(p);
             }
 
             @Override
@@ -508,13 +527,12 @@ public class ShReportAgentService {
             }
         };
         AtomicBoolean heartbeatStop = new AtomicBoolean(false);
-        startHeartbeat(emitter, sseLock, heartbeatStop);
+        startHeartbeat(out, heartbeatStop);
         if (materialService != null && materialService.enabled()) {
             try {
                 int pending = materialService.countUnready(lybm, batchNo);
                 if (pending > 0) {
-                    sendEvent(emitter, sseLock, "text",
-                            pending + " 份资料尚未解析完成，本次生成只使用已解析资料。可等解析完成后再重新生成本章。");
+                    out.text(pending + " 份资料尚未解析完成，本次生成只使用已解析资料。可等解析完成后再重新生成本章。");
                 }
             } catch (Exception e) {
                 log.debug("检查未解析资料失败: {}", e.getMessage());
@@ -530,19 +548,17 @@ public class ShReportAgentService {
                     } else {
                         generateService.generateChapter(batchNo, lybm, lymc, chapterNo, requirement, outline, modelId, listener);
                     }
-                    sendEvent(emitter, sseLock, "done", "ok");
+                    out.done("ok");
                 } catch (Exception e) {
                     log.error("山洪报告助手生成失败 conv={}", conversationId, e);
-                    sendEvent(emitter, sseLock, "error", "生成失败：" + e.getMessage());
-                    sendEvent(emitter, sseLock, "done", "ok");
+                    out.error("生成失败：" + e.getMessage());
+                    out.done("ok");
                 } finally {
                     concurrencyLimiter.finishTask();
                     usageTracker.unregister(conversationId);
                     heartbeatStop.set(true);
-                    liveChats.remove(conversationId);
-                    try {
-                        emitter.complete();
-                    } catch (Exception ignore) {
+                    if (onFinished != null) {
+                        onFinished.run();
                     }
                 }
             });
@@ -551,13 +567,11 @@ public class ShReportAgentService {
             concurrencyLimiter.finishTask();
             usageTracker.unregister(conversationId);
             heartbeatStop.set(true);
-            liveChats.remove(conversationId);
             log.error("山洪报告生成任务提交失败 conv={}", conversationId, e);
-            sendEvent(emitter, sseLock, "error", "生成任务提交失败：" + e.getMessage());
-            sendEvent(emitter, sseLock, "done", "ok");
-            try {
-                emitter.complete();
-            } catch (Exception ignore) {
+            out.error("生成任务提交失败：" + e.getMessage());
+            out.done("ok");
+            if (onFinished != null) {
+                onFinished.run();
             }
             return false;
         }
@@ -568,7 +582,7 @@ public class ShReportAgentService {
      * SSE 心跳：章节生成期间可能数分钟无任何事件，代理/浏览器会按空闲超时断流，
      * 断流后前端收不到后续章节完成与 done 事件，表现为「一直转圈」。
      */
-    private void startHeartbeat(SseEmitter emitter, Object sseLock, AtomicBoolean stop) {
+    private void startHeartbeat(ReportEventSink sink, AtomicBoolean stop) {
         Thread t = new Thread(() -> {
             while (!stop.get()) {
                 try {
@@ -579,22 +593,24 @@ public class ShReportAgentService {
                 if (stop.get()) {
                     return;
                 }
-                synchronized (sseLock) {
-                    try {
-                        emitter.send(SseEmitter.event().comment("ping"));
-                    } catch (Exception e) {
-                        return;
-                    }
+                try {
+                    sink.ping();
+                } catch (Exception e) {
+                    return;
                 }
             }
         }, "shreport-sse-heartbeat");
         t.setDaemon(true);
         t.start();
     }
-
     /** 两阶段生成之阶段一：产出大纲并推送 outline 事件，生成动作暂存 pendingAction，等用户确认 */
     private void startOutline(String conversationId, JSONObject ctx, String requirement,
                               SseEmitter emitter, Object sseLock) {
+        prepareOutline(legacySink(emitter, sseLock), conversationId, ctx, requirement);
+    }
+
+    /** 产出大纲并推送 outline 事件（统一领域方法，事件通过 ReportEventSink 输出）；不生成章节 */
+    public void prepareOutline(ReportEventSink sink, String conversationId, JSONObject ctx, String requirement) {
         String lymc = ctx.getString("lymc");
         com.alibaba.fastjson.JSONArray outline = outlineService.buildOutline(conversationId, lymc, requirement);
         // 暂存待放行动作：默认生成整份；后续 confirmOutline 消费
@@ -604,11 +620,12 @@ public class ShReportAgentService {
             pending.put("requirement", requirement);
         }
         ctx.put("pendingAction", pending);
+        ctx.put("pendingOutline", outline.toJSONString());
         ctx.remove("outline");
         sessionStore.save(conversationId, ctx);
-        sendEvent(emitter, sseLock, "text", "已整理好《" + lymc + "》报告的写作提纲，请在弹窗中勾选小节、补充要求后确认，我将严格按提纲生成。");
-        sendEvent(emitter, sseLock, "outline", outline.toJSONString());
-        sendEvent(emitter, sseLock, "done", "ok");
+        sink.text("已整理好《" + lymc + "》报告的写作提纲，请在弹窗中勾选小节、补充要求后确认，我将严格按提纲生成。");
+        sink.outline(outline);
+        sink.done("ok");
     }
 
     /** 两阶段生成之阶段二：用户确认大纲后放行暂存的生成动作（返回 true 表示流程异步执行中） */
@@ -672,23 +689,29 @@ public class ShReportAgentService {
         return started;
     }
 
-    /** 未绑定流域时：0 条追问，1 条自动绑定，多条推 choose 并记下 pendingAction */
+    /** 未绑定流域时：0 条追问，1 条自动绑定，多条推 choose 并记下 pendingAction（旧 SSE 链路包装） */
     private boolean ensureWatershed(String conversationId, JSONObject ctx, JSONObject intent,
                                     SseEmitter emitter, Object sseLock) {
+        return ensureWatershed(legacySink(emitter, sseLock), conversationId, ctx, intent);
+    }
+
+    /** 未绑定流域时：0 条追问，1 条自动绑定，多条推候选并记下 pendingAction */
+    public boolean ensureWatershed(ReportEventSink sink, String conversationId, JSONObject ctx, JSONObject intent) {
         String action = intent.getString("action");
         boolean needWs = "GENERATE_ALL".equals(action) || "GENERATE_CHAPTER".equals(action)
-                || "EXPORT".equals(action) || "PREPARE_OUTLINE".equals(action);
+                || "generate".equals(action) || "modify".equals(action)
+                || "EXPORT".equals(action) || "export".equals(action)
+                || "PREPARE_OUTLINE".equals(action) || "outline".equals(action);
         if (!needWs) {
             return true;
         }
         if (!empty(ctx.getString("lybm"))) {
-            sendWatershed(emitter, sseLock, ctx);
+            sendWatershed(sink, ctx);
             return true;
         }
         String hint = firstNonEmpty(intent.getString("wsmc"), ctx.getString("wsmc"));
-        // 兜底：规则/模型都没抽出 wsmc 时，用整句再试一次（用户常直接说库里的准确名称，如「上九三公别河上游」）
         if (hint == null) {
-            hint = intent.getString("requirement");
+            hint = firstNonEmpty(intent.getString("watershed"), intent.getString("requirement"));
         }
         List<Map<String, Object>> hits = hint == null ? List.of() : generateService.searchWatersheds(hint);
         if (hits.size() == 1) {
@@ -697,14 +720,14 @@ public class ShReportAgentService {
             ctx.put("lymc", String.valueOf(one.get("lymc")));
             ctx.put("wsmc", ctx.getString("lymc"));
             sessionStore.save(conversationId, ctx);
-            sendWatershed(emitter, sseLock, ctx);
+            sendWatershed(sink, ctx);
             return true;
         }
         if (hits.size() > 1) {
             ctx.put("pendingAction", intent);
             sessionStore.save(conversationId, ctx);
-            sendEvent(emitter, sseLock, "text", "找到多个同名/相近流域，请点选一个：");
-            sendEvent(emitter, sseLock, "choose", JSON.toJSONString(hits));
+            sink.text("找到多个同名/相近流域，请点选一个：");
+            sink.choose(toJsonArray(hits));
             return false;
         }
         ctx.put("pendingAction", intent);
@@ -718,14 +741,24 @@ public class ShReportAgentService {
             fuzzy = generateService.listWatersheds(8);
         }
         if (!fuzzy.isEmpty()) {
-            sendEvent(emitter, sseLock, "text", matched
+            sink.text(matched
                     ? "没有精确匹配到「" + hint + "」的流域，请点选最接近的一个："
                     : "请从下面点选要生成报告的流域：");
-            sendEvent(emitter, sseLock, "choose", JSON.toJSONString(fuzzy));
+            sink.choose(toJsonArray(fuzzy));
             return false;
         }
-        sendEvent(emitter, sseLock, "text", "知识库中暂时没有可用的流域清单。请直接告诉我流域名称（例如「生成上九三公别河上游的报告」），我会锁定后继续。");
+        sink.text("知识库中暂时没有可用的流域清单。请直接告诉我流域名称（例如「生成上九三公别河上游的报告」），我会锁定后继续。");
         return false;
+    }
+
+    static com.alibaba.fastjson.JSONArray toJsonArray(List<Map<String, Object>> rows) {
+        com.alibaba.fastjson.JSONArray arr = new com.alibaba.fastjson.JSONArray();
+        if (rows != null) {
+            for (Map<String, Object> row : rows) {
+                arr.add(row);
+            }
+        }
+        return arr;
     }
 
     private void applyWatershedHint(String conversationId, JSONObject ctx, JSONObject intent) {
@@ -764,6 +797,11 @@ public class ShReportAgentService {
     }
 
     private void handleExport(JSONObject ctx, SseEmitter emitter, Object sseLock, String reply, Integer chapterNo) {
+        exportReport(legacySink(emitter, sseLock), ctx, reply, chapterNo);
+    }
+
+    /** 导出 Word（统一领域方法，事件通过 ReportEventSink 输出） */
+    public void exportReport(ReportEventSink sink, JSONObject ctx, String reply, Integer chapterNo) {
         String batchNo = ctx.getString("batchNo");
         String lybm = ctx.getString("lybm");
         List<Map<String, Object>> rows = generateService.listChapters(batchNo, lybm);
@@ -771,20 +809,16 @@ public class ShReportAgentService {
                 ? String.valueOf(chapterNo) : "";
         List<Map<String, Object>> exportRows = ReportWordBuilder.selectExportChapters(rows, chapterNos);
         if (exportRows.isEmpty()) {
-            sendEvent(emitter, sseLock, "text", "当前没有可导出的章节内容，请先生成后再导出。" + buildStatusReply(batchNo, lybm, reply));
-            sendEvent(emitter, sseLock, "refresh", batchNo);
-            sendEvent(emitter, sseLock, "done", "ok");
+            sink.text("当前没有可导出的章节内容，请先生成后再导出。" + buildStatusReply(batchNo, lybm, reply));
+            sink.refresh(batchNo);
+            sink.done("ok");
             return;
         }
-        String payload = batchNo + "|" + lybm;
-        if (!chapterNos.isEmpty()) {
-            payload = payload + "|" + chapterNos;
-        }
         String scope = chapterNos.isEmpty() ? "已有章节" : ("《" + ShReportConstants.chapterName(chapterNo) + "》");
-        sendEvent(emitter, sseLock, "text", "开始下载 Word（" + scope + "，未生成或生成中的章节会跳过）。");
-        sendEvent(emitter, sseLock, "download", payload);
-        sendEvent(emitter, sseLock, "refresh", batchNo);
-        sendEvent(emitter, sseLock, "done", "ok");
+        sink.text("开始下载 Word（" + scope + "，未生成或生成中的章节会跳过）。");
+        sink.download(batchNo, lybm, chapterNos);
+        sink.refresh(batchNo);
+        sink.done("ok");
     }
 
     private void handleQueryKb(String conversationId, JSONObject ctx, JSONObject intent, String userMessage,
@@ -977,7 +1011,7 @@ public class ShReportAgentService {
         return o;
     }
 
-    private String buildStatusReply(String batchNo, String lybm, String modelReply) {
+    public String buildStatusReply(String batchNo, String lybm, String modelReply) {
         if (batchNo == null || batchNo.isBlank()) {
             // 新会话还没绑批次就问进度（快捷指令「查看当前进度」任何时候都可点），给引导而不是空括号
             return "还没有开始生成报告。请先在顶部选择流域，然后说「生成整份报告」，或点对话区的快捷指令「生成整份报告」。";
@@ -1010,11 +1044,11 @@ public class ShReportAgentService {
         sessionStore.save(conversationId, ctx);
     }
 
-    private void sendWatershed(SseEmitter emitter, Object sseLock, JSONObject ctx) {
+    private void sendWatershed(ReportEventSink sink, JSONObject ctx) {
         String lybm = ctx.getString("lybm");
         String lymc = ctx.getString("lymc");
         if (!empty(lybm)) {
-            sendEvent(emitter, sseLock, "watershed", lybm + "|" + (lymc == null ? "" : lymc));
+            sink.watershed(lybm, lymc, ctx.getString("batchNo"));
         }
     }
 
@@ -1139,10 +1173,13 @@ public class ShReportAgentService {
         boolean showThinking = "standard".equals(thought) || "deep".equals(thought);
         params.setNoThinking(!showThinking);
         if ("deep".equals(thought)) {
-            List<ChatMessage> hinted = new ArrayList<>(messages.size() + 1);
-            hinted.add(SystemMessage.from("请在回答前进行深入、细致的推理分析，梳理关键数据与逻辑后再给出最终结论。"));
-            hinted.addAll(messages);
-            messages = hinted;
+            String deepPrompt = loadPrompt(deepThinkPromptAppId, "深度思考");
+            if (deepPrompt != null && !deepPrompt.isBlank()) {
+                List<ChatMessage> hinted = new ArrayList<>(messages.size() + 1);
+                hinted.add(SystemMessage.from(deepPrompt));
+                hinted.addAll(messages);
+                messages = hinted;
+            }
         }
         TokenStream stream;
         try {
@@ -1257,6 +1294,20 @@ public class ShReportAgentService {
         } catch (Exception e) {
             log.debug("流式用量统计失败：{}", e.getMessage());
         }
+    }
+
+    /** 旧链路命名 SSE 事件适配器 */
+    private ReportEventSink legacySink(SseEmitter emitter, Object sseLock) {
+        Runnable ping = () -> {
+            synchronized (sseLock) {
+                try {
+                    emitter.send(SseEmitter.event().comment("ping"));
+                } catch (Exception ignore) {
+                }
+            }
+        };
+        return new org.jeecg.modules.airag.shreport.component.SseReportEventSink(
+                (event, data) -> sendEvent(emitter, sseLock, event, data), ping);
     }
 
     private void sendEvent(SseEmitter emitter, Object lock, String event, Object data) {

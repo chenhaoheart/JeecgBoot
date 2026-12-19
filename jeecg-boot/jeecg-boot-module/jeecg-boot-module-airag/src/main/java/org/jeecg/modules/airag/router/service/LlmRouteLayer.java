@@ -209,6 +209,7 @@ public class LlmRouteLayer {
         context.put("pagePath", ctx.getPagePath());
         context.put("sessionType", ctx.getSessionType());
         context.put("pageContext", ctx.safePageContext());
+        context.put("reportContext", ctx.safeReportContext());
         payload.put("context", context);
         payload.put("recentTurns", ctx.getRecentTurns() == null ? new ArrayList<>() : ctx.getRecentTurns());
         JSONArray routeArray = new JSONArray();

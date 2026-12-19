@@ -10,7 +10,9 @@ import org.apache.commons.lang3.StringUtils;
 import org.jeecg.modules.airag.shreport.agent.GeneralAgentToolSupport;
 import org.jeecg.modules.airag.shreport.entity.ShReportAgentSession;
 import org.jeecg.modules.airag.shreport.mapper.ShReportAgentSessionMapper;
+import org.jeecg.modules.airag.shreport.service.ShReportAgentSessionService;
 import org.jeecg.modules.airag.shreport.service.ShReportGenerateService;
+import org.jeecg.modules.airag.shreport.service.ShReportMaterialService;
 import org.jeecg.modules.system.entity.SysPermission;
 import org.jeecg.modules.system.entity.SysUser;
 import org.jeecg.modules.system.service.ISysPermissionService;
@@ -53,6 +55,12 @@ public class GeneralAgentTools {
     @Autowired
     private ShReportAgentSessionMapper shReportAgentSessionMapper;
 
+    @Autowired(required = false)
+    private ShReportAgentSessionService shReportAgentSessionService;
+
+    @Autowired(required = false)
+    private ShReportMaterialService shReportMaterialService;
+
     /**
      * 当前用户可用的通用智能体工具，按菜单授权注册：没有对应菜单权限的用户根本看不到这些工具
      *
@@ -87,6 +95,9 @@ public class GeneralAgentTools {
         if (reportAllowed) {
             tools.put(generateReportSpec(), generateReportExecutor());
             tools.put(reportStatusSpec(), reportStatusExecutor(username));
+            if (shReportMaterialService != null && shReportMaterialService.enabled()) {
+                tools.put(reportMaterialSpec(), reportMaterialExecutor());
+            }
         }
         return tools;
     }
@@ -238,14 +249,46 @@ public class GeneralAgentTools {
             JSONObject args = args(toolExecutionRequest.arguments());
             JSONObject out = new JSONObject();
             try {
-                // 会话表里 user_id 存的是登录用户名
-                ShReportAgentSession session = shReportAgentSessionMapper.selectLatestWithBatch(username,
-                        StringUtils.trimToNull(args.getString("batchNo")));
-                if (session == null) {
+                String batchArg = StringUtils.trimToNull(args.getString("batchNo"));
+                String batchNo = null;
+                String lybm = null;
+                String lymc = null;
+                boolean found = false;
+                if (shReportAgentSessionService != null) {
+                    for (JSONObject s : shReportAgentSessionService.listSummaries(username)) {
+                        String bn = s.getString("batchNo");
+                        if (StringUtils.isBlank(bn)) {
+                            continue;
+                        }
+                        if (batchArg != null && !batchArg.equals(bn)) {
+                            continue;
+                        }
+                        if (batchArg == null) {
+                            List<Map<String, Object>> probe = shReportGenerateService.listChapters(bn, s.getString("lybm"));
+                            if (probe == null || probe.isEmpty()) {
+                                continue;
+                            }
+                        }
+                        batchNo = bn;
+                        lybm = s.getString("lybm");
+                        lymc = s.getString("lymc");
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found && shReportAgentSessionMapper != null) {
+                    // 兼容兜底：旧 PG 会话表（尚未迁移或服务未就绪时）
+                    ShReportAgentSession session = shReportAgentSessionMapper.selectLatestWithBatch(username, batchArg);
+                    if (session != null) {
+                        batchNo = session.getBatchNo();
+                        lybm = session.getLybm();
+                        lymc = session.getLymc();
+                        found = true;
+                    }
+                }
+                if (!found) {
                     return fail("你还没有生成过山洪报告。可以告诉我流域名称（例如「帮我生成大崖沟流域的报告」），我来为你生成。");
                 }
-                String batchNo = session.getBatchNo();
-                String lybm = session.getLybm();
                 List<Map<String, Object>> rows = shReportGenerateService.listChapters(batchNo, lybm);
                 JSONArray chapters = new JSONArray();
                 for (Map<String, Object> row : rows) {
@@ -257,10 +300,10 @@ public class GeneralAgentTools {
                     chapters.add(one);
                 }
                 out.put("ok", true);
-                out.put("lymc", session.getLymc());
+                out.put("lymc", lymc);
                 out.put("batchNo", batchNo);
                 out.put("chapters", chapters);
-                out.put("answer", GeneralAgentToolSupport.buildStatusText(session.getLymc(), batchNo, rows));
+                out.put("answer", GeneralAgentToolSupport.buildStatusText(lymc, batchNo, rows));
             } catch (Exception e) {
                 log.warn("【通用智能体】查询报告进度失败: {}", e.getMessage());
                 out.put("ok", false);
@@ -268,6 +311,123 @@ public class GeneralAgentTools {
             }
             return out.toJSONString();
         };
+    }
+
+    // ============================================================ 流域资料工具 ============================================================
+
+    private ToolSpecification reportMaterialSpec() {
+        return ToolSpecification.builder()
+                .name(GeneralAgentToolSupport.TOOL_REPORT_MATERIAL)
+                .description("查看或管理山洪报告工作台的流域资料（上传的 Excel/PDF/Word/图片资料及解析状态）。"
+                        + "\n\n - action=list：列出当前流域/批次的资料清单与解析状态（默认）。"
+                        + "\n\n - action=delete：删除指定资料，需要 id。"
+                        + "\n\n - action=reparse：重新解析指定资料，需要 id。"
+                        + "\n\n - action=update：调整资料标签，需要 id，可选 category、chapterNos、dataOverride。"
+                        + "\n\n - action=upload：不在对话中接收文件，返回引导让用户到报告工作台的「流域资料」面板上传。")
+                .parameters(JsonObjectSchema.builder()
+                        .addStringProperty("action", "操作类型：list/delete/reparse/update/upload，默认 list")
+                        .addStringProperty("watershed", "小流域名称（可选，默认当前会话绑定流域）")
+                        .addStringProperty("watershedCode", "小流域编码（可选）")
+                        .addStringProperty("batchNo", "批次号（可选）")
+                        .addStringProperty("id", "资料 id（delete/reparse/update 必填）")
+                        .addStringProperty("category", "资料类别（update 可选）：基础数据/历史山洪调查/现场照片图纸/其他")
+                        .addStringProperty("chapterNos", "适用章节号，逗号分隔如 1,3,5（update 可选）")
+                        .addStringProperty("dataOverride", "是否以此为准 true/false（update 可选）")
+                        .build())
+                .build();
+    }
+
+    private ToolExecutor reportMaterialExecutor() {
+        return (toolExecutionRequest, memoryId) -> {
+            JSONObject args = args(toolExecutionRequest.arguments());
+            String convId = memoryId == null ? null : String.valueOf(memoryId);
+            String action = StringUtils.defaultIfBlank(args.getString("action"), "list").trim().toLowerCase();
+            JSONObject out = new JSONObject();
+            try {
+                if ("upload".equals(action)) {
+                    out.put("ok", false);
+                    out.put("message", "资料上传请在报告工作台的「流域资料」面板选择文件或文件夹上传，上传后会自动解析。");
+                    return out.toJSONString();
+                }
+                if ("list".equals(action) || "status".equals(action)) {
+                    String lybm = StringUtils.trimToNull(args.getString("watershedCode"));
+                    String watershed = StringUtils.trimToNull(args.getString("watershed"));
+                    if (lybm == null && watershed != null) {
+                        Map<String, Object> picked = GeneralAgentToolSupport.pickWatershed(watershed,
+                                shReportGenerateService.searchWatersheds(watershed));
+                        if (picked != null) {
+                            lybm = String.valueOf(picked.get("lybm"));
+                        }
+                    }
+                    String batchNo = StringUtils.trimToNull(args.getString("batchNo"));
+                    List<Map<String, Object>> rows = shReportMaterialService.list(convId, lybm, batchNo);
+                    JSONArray list = new JSONArray();
+                    for (Map<String, Object> row : rows) {
+                        JSONObject one = new JSONObject();
+                        one.put("id", row.get("id"));
+                        one.put("fileName", row.get("fileName"));
+                        one.put("lybm", row.get("lybm"));
+                        one.put("lymc", row.get("lymc"));
+                        one.put("batchNo", row.get("batchNo"));
+                        one.put("category", row.get("category"));
+                        one.put("chapterNos", row.get("chapterNos"));
+                        one.put("parseStatus", row.get("parseStatus"));
+                        one.put("failReason", row.get("failReason"));
+                        list.add(one);
+                    }
+                    out.put("ok", true);
+                    out.put("action", action);
+                    out.put("count", list.size());
+                    out.put("materials", list);
+                    out.put("message", list.isEmpty() ? "当前流域暂无资料。" : "共 " + list.size() + " 份资料。");
+                    return out.toJSONString();
+                }
+                Long id = parseLong(args.get("id"));
+                if (id == null) {
+                    out.put("ok", false);
+                    out.put("message", "请提供资料 id。");
+                    return out.toJSONString();
+                }
+                if ("delete".equals(action)) {
+                    shReportMaterialService.delete(id, convId);
+                    out.put("ok", true);
+                    out.put("message", "已删除资料 #" + id);
+                } else if ("reparse".equals(action)) {
+                    shReportMaterialService.reparse(id, convId);
+                    out.put("ok", true);
+                    out.put("message", "已提交资料 #" + id + " 重新解析");
+                } else if ("update".equals(action)) {
+                    Boolean override = args.get("dataOverride") == null
+                            ? null : Boolean.valueOf(String.valueOf(args.get("dataOverride")));
+                    shReportMaterialService.updateTags(id, convId, StringUtils.trimToNull(args.getString("category")),
+                            StringUtils.trimToNull(args.getString("chapterNos")), override);
+                    out.put("ok", true);
+                    out.put("message", "已更新资料 #" + id);
+                } else {
+                    out.put("ok", false);
+                    out.put("message", "不支持的资料操作：" + action);
+                }
+            } catch (Exception e) {
+                log.warn("【通用智能体】资料工具执行失败: {}", e.getMessage());
+                out.put("ok", false);
+                out.put("message", "资料操作失败：" + e.getMessage());
+            }
+            return out.toJSONString();
+        };
+    }
+
+    private static Long parseLong(Object raw) {
+        if (raw == null) {
+            return null;
+        }
+        if (raw instanceof Number n) {
+            return n.longValue();
+        }
+        try {
+            return Long.parseLong(String.valueOf(raw).trim());
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     // ============================================================ 公共方法 ============================================================
