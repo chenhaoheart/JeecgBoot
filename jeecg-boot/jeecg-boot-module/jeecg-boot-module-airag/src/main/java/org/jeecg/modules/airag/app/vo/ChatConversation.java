@@ -1,5 +1,7 @@
 package org.jeecg.modules.airag.app.vo;
 
+import com.alibaba.fastjson.JSONObject;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Data;
 import org.jeecg.modules.airag.app.entity.AiragApp;
 import org.jeecg.modules.airag.common.vo.MessageHistory;
@@ -57,4 +59,26 @@ public class ChatConversation {
      * 是否保存会话
      */
     private Boolean izSaveSession;
+
+    //update-begin---author:zcode---date:20261219---for:【对话融合】统一会话扩展字段-----------
+    /** 最近更新时间（列表排序/展示） */
+    private Date updateTime;
+
+    /** 会话级思考深度：off / standard / deep */
+    private String thoughtLevel;
+
+    /** 会话级模型选择 */
+    private String modelId;
+    private String modelLabel;
+
+    /** 报告会话标识与上下文摘要 */
+    private Boolean hasReport;
+    private String reportBatchNo;
+    private String lymc;
+    private Boolean archived;
+
+    /** 统一会话原始 JSON（内部保存时保留 reportContext/reportFlags/usage 等扩展字段，不参与接口序列化） */
+    @JsonIgnore
+    private JSONObject sessionJson;
+    //update-end---author:zcode---date:20261219---for:【对话融合】统一会话扩展字段-----------
 }

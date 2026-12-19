@@ -20,6 +20,9 @@ public interface ShReportAgentSessionMapper {
     /** 用户的会话列表（按更新时间倒序） */
     List<ShReportAgentSession> listByUser(@Param("userId") String userId);
 
+    /** 全部用户的会话（统一会话历史一次性迁移用） */
+    List<ShReportAgentSession> listAll();
+
     /**
      * 用户最近一次生成了报告的会话（通用智能体的“报告进度”工具用）。
      * 只取元数据、不取消息正文；batchNo 非空时取该批次所在的会话。

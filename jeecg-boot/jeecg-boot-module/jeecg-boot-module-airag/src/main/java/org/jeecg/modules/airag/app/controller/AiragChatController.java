@@ -45,6 +45,9 @@ public class AiragChatController {
     @Autowired
     AiragChatRateLimitService rateLimitService;
 
+    @Autowired(required = false)
+    org.jeecg.modules.airag.app.service.UnifiedChatSessionMigrationService migrationService;
+
     @Value(value = "${jeecg.path.upload}")
     private String uploadpath;
 
@@ -218,6 +221,27 @@ public class AiragChatController {
     @PutMapping(value = "/conversation/update/title")
     public Result<?> updateConversationTitle(@RequestBody ChatConversation updateTitleParams) {
         return chatService.updateConversationTitle(updateTitleParams);
+    }
+
+    /**
+     * 幂等迁移旧历史会话（旧通用 Redis 会话 + sh_report_agent_session）到统一会话存储
+     */
+    @IgnoreAuth
+    @PostMapping(value = "/migrate/legacy")
+    public Result<?> migrateLegacySessions() {
+        if (migrationService == null) {
+            return Result.error("迁移服务不可用");
+        }
+        return Result.ok(migrationService.migrateAll());
+    }
+
+    /**
+     * 更新统一会话设置（思考模式/模型选择），会话级持久化
+     */
+    @IgnoreAuth
+    @PostMapping(value = "/conversation/settings")
+    public Result<?> updateConversationSettings(@RequestBody JSONObject params) {
+        return chatService.updateConversationSettings(params);
     }
 
     /**

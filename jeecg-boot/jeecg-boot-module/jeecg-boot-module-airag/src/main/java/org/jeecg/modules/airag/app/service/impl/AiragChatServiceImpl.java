@@ -40,6 +40,8 @@ import org.jeecg.modules.airag.app.mapper.AiragAppMapper;
 import org.jeecg.modules.airag.app.service.GeneralAgentAppService;
 import org.jeecg.modules.airag.app.service.IAiragChatService;
 import org.jeecg.modules.airag.app.service.IAiragVariableService;
+import org.jeecg.modules.airag.app.service.UnifiedChatSessionCodec;
+import org.jeecg.modules.airag.app.service.UnifiedChatSessionStore;
 import org.jeecg.modules.airag.app.vo.*;
 import org.jeecg.modules.airag.common.consts.AiragConsts;
 import org.jeecg.modules.airag.common.handler.AIChatParams;
@@ -83,6 +85,7 @@ import org.jeecg.modules.airag.router.service.RouteLogService;
 import org.jeecg.modules.airag.router.service.RouteToolExecutor;
 import org.jetbrains.annotations.NotNull;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.BoundValueOperations;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
@@ -178,6 +181,17 @@ public class AiragChatServiceImpl implements IAiragChatService {
     @Autowired(required = false)
     private ShReportKnowledgeService shReportKnowledgeService;
 
+    //update-begin---author:zcode---date:20261219---for:【对话融合】统一 Redis 会话存储与报告路由执行器-----------
+    @Autowired
+    private UnifiedChatSessionStore unifiedChatSessionStore;
+
+    @Value("${airag.chat.deep-think-prompt-id:2099990000000000109}")
+    private String deepThinkPromptAppId;
+    //update-end---author:zcode---date:20261219---for:【对话融合】统一 Redis 会话存储与报告路由执行器-----------
+
+    @Value("${airag.chat.session-ttl-days:7}")
+    private long chatSessionTtlDays;
+
     //update-begin---author:zcode---date:20261004---for:【图像识别】会话双写PG持久化（Redis丢失后可恢复）-----------
     @Autowired
     private ImgRecChatSessionPgStore imgRecChatSessionPgStore;
@@ -233,6 +247,30 @@ public class AiragChatServiceImpl implements IAiragChatService {
         if(null != chatSendParams.getIzSaveSession()){
             chatConversation.setIzSaveSession(chatSendParams.getIzSaveSession());
         }
+        //update-begin---author:zcode---date:20261219---for:【对话融合】思考模式/模型选择写入统一会话-----------
+        JSONObject sessionJson = chatConversation.getSessionJson();
+        if (sessionJson != null) {
+            String thought = resolveThoughtLevel(chatSendParams, sessionJson);
+            chatConversation.setThoughtLevel(thought);
+            sessionJson.put("thoughtLevel", thought);
+            if (chatSendParams.getModelId() != null) {
+                String modelId = chatSendParams.getModelId().trim();
+                sessionJson.put("modelId", modelId);
+                chatConversation.setModelId(modelId);
+                if (oConvertUtils.isNotEmpty(modelId)) {
+                    try {
+                        AiragModel model = airagModelMapper.getByIdIgnoreTenant(modelId);
+                        String label = model == null ? null : model.getName();
+                        sessionJson.put("modelLabel", oConvertUtils.getString(label, ""));
+                        chatConversation.setModelLabel(label);
+                    } catch (Exception ignore) {
+                    }
+                } else {
+                    sessionJson.put("modelLabel", "");
+                }
+            }
+        }
+        //update-end---author:zcode---date:20261219---for:【对话融合】思考模式/模型选择写入统一会话-----------
         // 保存变量
         saveVariables(app);
         // 发送消息
@@ -349,50 +387,32 @@ public class AiragChatServiceImpl implements IAiragChatService {
             generalAgentRequested = generalAgent != null && appId.equals(generalAgent.getId());
         }
         final boolean includeLegacyDefault = generalAgentRequested;
+        final String filterAppId = appId;
         //update-end---author:zcode---date:20261219---for:【通用智能体】通用智能体沿用原默认助手的历史会话-----------
-        String key = getConversationDirCacheKey(null);
-        key = key + ":*";
-        List<String> keys = redisUtil.scan(key);
-        log.info("[AI-CONV] getConversations appId={}, scanPattern={}, scanKeys={}", appId, key, keys);
-        // 如果键集合为空，返回空列表
-        if (keys.isEmpty()) {
-            return Result.ok(Collections.emptyList());
-        }
-
-        // 遍历键集合，获取对应的 ChatConversation 对象
+        String user = currentChatUserKey();
+        List<JSONObject> sessions = unifiedChatSessionStore.listByUser(user);
+        log.info("[AI-CONV] getConversations appId={}, userId={}, sessions={}", filterAppId, user, sessions.size());
         List<ChatConversation> conversations = new ArrayList<>();
-        for (Object k : keys) {
-            ChatConversation conversation = null;
-            try {
-                conversation = (ChatConversation) redisTemplate.boundValueOps(k).get();
-            } catch (Exception e) {
-                log.warn("[AI-CONV] 反序列化会话失败 key={}, err={}", k, e.getMessage());
+        for (JSONObject session : sessions) {
+            if (session == null || unifiedChatSessionStore.isDeleted(user, session.getString("conversationId"))) {
                 continue;
             }
-
-            if (conversation != null) {
-                AiragApp app = conversation.getApp();
-                log.info("[AI-CONV] key={}, app={}, appIdInConv={}", k, app == null ? "null" : "object", app == null ? "-" : app.getId());
-                if (null == app) {
-                    continue;
-                }
-                String conversationAppId = app.getId();
-                //update-begin---author:zcode---date:20261219---for:【通用智能体】通用智能体沿用原默认助手的历史会话-----------
-                if (appId.equals(conversationAppId) || (includeLegacyDefault && AiAppConsts.DEFAULT_APP_ID.equals(conversationAppId))) {
-                //update-end---author:zcode---date:20261219---for:【通用智能体】通用智能体沿用原默认助手的历史会话-----------
+            String conversationAppId = session.getString("appId");
+            if (filterAppId.equals(conversationAppId)
+                    || (includeLegacyDefault && AiAppConsts.DEFAULT_APP_ID.equals(conversationAppId))
+                    || (oConvertUtils.isEmpty(conversationAppId) && AiAppConsts.DEFAULT_APP_ID.equals(filterAppId))
+                    || (generalAgentRequested && AiAppConsts.DEFAULT_APP_ID.equals(conversationAppId))) {
+                ChatConversation conversation = UnifiedChatSessionCodec.toConversation(session, false);
+                if (conversation != null) {
                     conversation.setApp(null);
                     conversation.setMessages(null);
                     conversations.add(conversation);
                 }
-            } else {
-                log.warn("[AI-CONV] 会话读取为空 key={}", k);
             }
         }
-
-        // 对会话列表按创建时间降序排序
         conversations.sort((o1, o2) -> {
-            Date date1 = o1.getCreateTime();
-            Date date2 = o2.getCreateTime();
+            Date date1 = o1.getUpdateTime() != null ? o1.getUpdateTime() : o1.getCreateTime();
+            Date date2 = o2.getUpdateTime() != null ? o2.getUpdateTime() : o2.getCreateTime();
             if (date1 == null && date2 == null) {
                 return 0;
             }
@@ -404,63 +424,79 @@ public class AiragChatServiceImpl implements IAiragChatService {
             }
             return date2.compareTo(date1);
         });
-
-        // 返回结果
         return Result.ok(conversations);
     }
 
     @Override
     public Result<?> getMessages(String conversationId, String sessionType) {
         AssertUtils.assertNotEmpty("请先选择会话", conversationId);
-        //update-begin---author:wangshuai---date:2025-12-10---for:【QQYUN-14127】【AI】AI应用门户---
-        String key = getConversationCacheKey(conversationId, null, sessionType);
-        //update-end---author:wangshuai---date:2025-12-10---for:【QQYUN-14127】【AI】AI应用门户---
-        if (oConvertUtils.isEmpty(key)) {
-            return Result.ok(Collections.emptyList());
-        }
-        ChatConversation chatConversation = (ChatConversation) redisTemplate.boundValueOps(key).get();
-        if (oConvertUtils.isObjectEmpty(chatConversation)) {
+        String user = currentChatUserKey();
+        JSONObject session = loadUnifiedSession(user, conversationId, sessionType);
+        if (oConvertUtils.isObjectEmpty(session)) {
             //update-begin---author:zcode---date:20261004---for:【图像识别】Redis丢失时从PG回灌会话-----------
             if (ImgRecChatSessionPgStore.SESSION_TYPE_IMGREC.equals(sessionType)) {
-                chatConversation = restoreImgrecFromPg(getUsername(null), conversationId, key);
+                ChatConversation restored = restoreImgrecFromPg(user, conversationId, null);
+                if (restored != null) {
+                    session = restored.getSessionJson();
+                }
             }
-            if (oConvertUtils.isObjectEmpty(chatConversation)) {
             //update-end---author:zcode---date:20261004---for:【图像识别】Redis丢失时从PG回灌会话-----------
-                return Result.ok(Collections.emptyList());
-            }
         }
-        //update-begin---author:chenrui ---date:20251106  for：[issues/8545]新建AI应用的时候只能选择没有自定义参数的AI流程------------
-        // 返回消息列表和会话设置信息
+        if (oConvertUtils.isObjectEmpty(session)) {
+            return Result.ok(Collections.emptyList());
+        }
+        ChatConversation chatConversation = UnifiedChatSessionCodec.toConversation(session, true);
+        // 补全应用信息（showToolProcess 与门户 appData）
+        AiragApp app = null;
+        if (chatConversation.getApp() == null || oConvertUtils.isEmpty(chatConversation.getApp().getId())) {
+            String appId = session.getString("appId");
+            if (oConvertUtils.isNotEmpty(appId) && !AiAppConsts.DEFAULT_APP_ID.equals(appId)) {
+                try {
+                    app = airagAppMapper.getByIdIgnoreTenant(appId);
+                } catch (Exception ignore) {
+                }
+            }
+        } else {
+            app = chatConversation.getApp();
+        }
         Map<String, Object> result = new HashMap<>();
-        // 解析是否显示工具调用过程（默认为true）
         boolean showToolProcess = true;
-        AiragApp chatApp = chatConversation.getApp();
-        if (chatApp != null && oConvertUtils.isNotEmpty(chatApp.getMetadata())) {
+        if (app != null && oConvertUtils.isNotEmpty(app.getMetadata())) {
             try {
-                JSONObject appMetadataJson = JSONObject.parseObject(chatApp.getMetadata());
+                JSONObject appMetadataJson = JSONObject.parseObject(app.getMetadata());
                 if (appMetadataJson != null && "0".equals(appMetadataJson.getString("showToolProcess"))) {
                     showToolProcess = false;
                 }
             } catch (Exception ignored) {
             }
         }
-        // 合并工具调用相关的消息
         List<MessageHistory> messages = chatConversation.getMessages();
         if (oConvertUtils.isObjectNotEmpty(messages)) {
-            Map<String, String> toolDisplayNames = showToolProcess ? getFlowToolDisplayNames(chatApp) : Collections.emptyMap();
+            Map<String, String> toolDisplayNames = showToolProcess ? getFlowToolDisplayNames(app) : Collections.emptyMap();
             messages = mergeToolMessages(messages, showToolProcess, toolDisplayNames);
         }
         result.put("messages", messages);
         result.put("flowInputs", chatConversation.getFlowInputs());
-        //update-begin---author:wangshuai---date:2025-12-10---for:【QQYUN-14127】【AI】AI应用门户---
-        if(oConvertUtils.isNotEmpty(sessionType)){
-            result.put("appData", chatConversation.getApp());
+        if (oConvertUtils.isNotEmpty(sessionType)) {
+            result.put("appData", app != null ? app : chatConversation.getApp());
         }
-        //update-end---author:wangshuai---date:2025-12-10---for:【QQYUN-14127】【AI】AI应用门户---
+        // 统一会话扩展字段：会话级思考模式/模型/报告上下文/用量（旧前端忽略即可）
+        result.put("thoughtLevel", oConvertUtils.getString(session.getString("thoughtLevel"), "off"));
+        result.put("modelId", oConvertUtils.getString(session.getString("modelId"), ""));
+        result.put("modelLabel", oConvertUtils.getString(session.getString("modelLabel"), ""));
+        result.put("usage", session.getJSONObject("usage"));
+        JSONObject rc = session.getJSONObject("reportContext");
+        if (rc != null && !rc.isEmpty()) {
+            result.put("reportContext", rc);
+        }
+        JSONObject flags = session.getJSONObject("reportFlags");
+        if (flags != null) {
+            result.put("hasReport", Boolean.TRUE.equals(flags.getBoolean("hasReport")));
+            result.put("lastReportAction", flags.getString("lastReportAction"));
+        }
+        result.put("title", session.getString("title"));
         return Result.ok(result);
-        //update-end---author:chenrui ---date:20251106  for：[issues/8545]新建AI应用的时候只能选择没有自定义参数的AI流程------------
     }
-
 
     /**
      * 合并工具调用相关的历史记录，生成带有工具执行标签的AI消息
@@ -615,18 +651,11 @@ public class AiragChatServiceImpl implements IAiragChatService {
     @Override
     public Result<?> clearMessage(String conversationId, String sessionType) {
         AssertUtils.assertNotEmpty("请先选择会话", conversationId);
-        //update-begin---author:wangshuai---date:2025-12-10---for:【QQYUN-14127】【AI】AI应用门户---
-        String key = getConversationCacheKey(conversationId, null,sessionType);
-        //update-end---author:wangshuai---date:2025-12-10---for:【QQYUN-14127】【AI】AI应用门户---
-        if (oConvertUtils.isEmpty(key)) {
-            return Result.ok(Collections.emptyList());
-        }
-        ChatConversation chatConversation = (ChatConversation) redisTemplate.boundValueOps(key).get();
-        if (null != chatConversation && oConvertUtils.isObjectNotEmpty(chatConversation.getMessages())) {
-            chatConversation.getMessages().clear();
-            //update-begin---author:wangshuai---date:2025-12-10---for:【QQYUN-14127】【AI】AI应用门户---
-            saveChatConversation(chatConversation,sessionType);
-            //update-end---author:wangshuai---date:2025-12-10---for:【QQYUN-14127】【AI】AI应用门户---
+        String user = currentChatUserKey();
+        JSONObject session = loadUnifiedSession(user, conversationId, sessionType);
+        if (session != null) {
+            session.put("messages", new JSONArray());
+            unifiedChatSessionStore.save(user, session, false);
         }
         return Result.ok();
     }
@@ -725,7 +754,7 @@ public class AiragChatServiceImpl implements IAiragChatService {
         }
         SseEmitter emitter = createSSE(requestId);
         // 120秒
-        final long timeoutMillis = 120_000L;
+        final long timeoutMillis = 30 * 60 * 1000L;
         // 使用线程池提交任务
         SSE_THREAD_POOL.submit(() -> {
             int lastIndex = 0;
@@ -806,23 +835,73 @@ public class AiragChatServiceImpl implements IAiragChatService {
     @Override
     public Result<?> deleteConversation(String conversationId, String sessionType) {
         AssertUtils.assertNotEmpty("请选择要删除会话", conversationId);
-        //update-begin---author:wangshuai---date:2025-12-10---for:【QQYUN-14127】【AI】AI应用门户---
-        String key = getConversationCacheKey(conversationId, null, sessionType);
-        //update-end---author:wangshuai---date:2025-12-10---for:【QQYUN-14127】【AI】AI应用门户---
+        String user = currentChatUserKey();
         //update-begin---author:zcode---date:20261004---for:【图像识别】同步删除PG持久化会话-----------
         if (ImgRecChatSessionPgStore.SESSION_TYPE_IMGREC.equals(sessionType)) {
-            imgRecChatSessionPgStore.delete(getUsername(null), conversationId);
+            imgRecChatSessionPgStore.delete(user, conversationId);
         }
         //update-end---author:zcode---date:20261004---for:【图像识别】同步删除PG持久化会话-----------
-        if (oConvertUtils.isNotEmpty(key)) {
-            Boolean delete = redisTemplate.delete(key);
-            if (delete) {
-                return Result.ok();
-            } else {
-                return Result.error("删除会话失败");
+        unifiedChatSessionStore.delete(user, conversationId);
+        // 清掉旧 key，避免旧格式会话被再次读取/迁移复活
+        try {
+            String legacyKey = getConversationCacheKey(conversationId, null, sessionType);
+            if (oConvertUtils.isNotEmpty(legacyKey)) {
+                redisTemplate.delete(legacyKey);
+            }
+            if (oConvertUtils.isNotEmpty(sessionType)) {
+                String defaultKey = getConversationCacheKey(conversationId, null, "");
+                if (oConvertUtils.isNotEmpty(defaultKey)) {
+                    redisTemplate.delete(defaultKey);
+                }
+            }
+        } catch (Exception e) {
+            log.warn("[ai-chat]清理旧会话缓存失败: {}", e.getMessage());
+        }
+        return Result.ok();
+    }
+
+    @Override
+    public Result<?> updateConversationSettings(JSONObject params) {
+        if (params == null) {
+            return Result.error("参数不能为空");
+        }
+        String conversationId = params.getString("conversationId");
+        if (oConvertUtils.isEmpty(conversationId)) {
+            return Result.ok();
+        }
+        String user = currentChatUserKey();
+        JSONObject session = loadUnifiedSession(user, conversationId, params.getString("sessionType"));
+        if (session == null) {
+            return Result.ok();
+        }
+        if (params.containsKey("thoughtLevel")) {
+            String thought = normalizeThoughtLevel(params.getString("thoughtLevel"));
+            session.put("thoughtLevel", thought);
+            JSONObject rc = session.getJSONObject("reportContext");
+            if (rc != null && !rc.isEmpty()) {
+                rc.put("thought", thought);
             }
         }
-        log.warn("[ai-chat]删除会话:未找到会话:{}", conversationId);
+        if (params.containsKey("modelId")) {
+            String modelId = oConvertUtils.getString(params.getString("modelId"), "").trim();
+            session.put("modelId", modelId);
+            String label = params.getString("modelLabel");
+            if (oConvertUtils.isEmpty(label) && oConvertUtils.isNotEmpty(modelId)) {
+                try {
+                    AiragModel model = airagModelMapper.getByIdIgnoreTenant(modelId);
+                    label = model == null ? "" : model.getName();
+                } catch (Exception ignore) {
+                    label = "";
+                }
+            }
+            session.put("modelLabel", oConvertUtils.getString(label, ""));
+            JSONObject rc = session.getJSONObject("reportContext");
+            if (rc != null && !rc.isEmpty()) {
+                rc.put("modelId", modelId);
+                rc.put("modelLabel", oConvertUtils.getString(label, ""));
+            }
+        }
+        unifiedChatSessionStore.save(user, session, false);
         return Result.ok();
     }
 
@@ -831,18 +910,14 @@ public class AiragChatServiceImpl implements IAiragChatService {
         AssertUtils.assertNotEmpty("请先选择会话", updateTitleParams);
         AssertUtils.assertNotEmpty("请先选择会话", updateTitleParams.getId());
         AssertUtils.assertNotEmpty("请输入会话标题", updateTitleParams.getTitle());
-        String key = getConversationCacheKey(updateTitleParams.getId(), null, updateTitleParams.getSessionType());
-        if (oConvertUtils.isEmpty(key)) {
-            log.warn("[ai-chat]删除会话:未找到会话:{}", updateTitleParams.getId());
-            return Result.ok();
+        String user = currentChatUserKey();
+        JSONObject session = loadUnifiedSession(user, updateTitleParams.getId(), updateTitleParams.getSessionType());
+        if (session != null) {
+            session.put("title", updateTitleParams.getTitle());
+            unifiedChatSessionStore.save(user, session, false);
+        } else {
+            log.warn("[ai-chat]更新会话标题:未找到会话:{}", updateTitleParams.getId());
         }
-        ChatConversation chatConversation = (ChatConversation) redisTemplate.boundValueOps(key).get();
-        //update-begin---author:wangshuai---date:2025-12-10---for:【QQYUN-14127】【AI】AI应用门户---
-        if (chatConversation != null) {
-            chatConversation.setTitle(updateTitleParams.getTitle());
-        }
-        saveChatConversation(chatConversation,updateTitleParams.getSessionType());
-        //update-end---author:wangshuai---date:2025-12-10---for:【QQYUN-14127】【AI】AI应用门户---
         return Result.ok();
     }
 
@@ -911,35 +986,27 @@ public class AiragChatServiceImpl implements IAiragChatService {
             app = new AiragApp();
             app.setId(AiAppConsts.DEFAULT_APP_ID);
         }
-        ChatConversation chatConversation = null;
-        //update-begin---author:wangshuai---date:2025-12-10---for:【QQYUN-14127】【AI】AI应用门户---
-        String key = getConversationCacheKey(conversationId, null,sessionType);
-        //update-end---author:wangshuai---date:2025-12-10---for:【QQYUN-14127】【AI】AI应用门户---
-        if (oConvertUtils.isNotEmpty(key)) {
-            chatConversation = (ChatConversation) redisTemplate.boundValueOps(key).get();
+        String user = currentChatUserKey();
+        String convId = oConvertUtils.getString(conversationId, UUIDGenerator.generate());
+        JSONObject session = unifiedChatSessionStore.get(user, convId);
+        if (session == null) {
+            session = loadLegacyConversationSession(user, convId, sessionType);
         }
-        if (null == chatConversation) {
-            chatConversation = createConversation(conversationId);
+        if (session == null) {
+            session = unifiedChatSessionStore.newSession(user, convId);
         }
+        session.put("appId", app.getId());
+        session.put("app", JSON.toJSON(app));
+        if (oConvertUtils.isNotEmpty(sessionType)) {
+            session.put("sessionType", sessionType);
+        } else if (oConvertUtils.isEmpty(session.getString("sessionType"))) {
+            session.put("sessionType", "");
+        }
+        // 先落一次，保证 owner/索引就绪（长任务执行器按 conversationId 反查用户）
+        unifiedChatSessionStore.save(user, session);
+        ChatConversation chatConversation = UnifiedChatSessionCodec.toConversation(session, true);
         chatConversation.setApp(app);
-        return chatConversation;
-    }
-
-    /**
-     * 创建新的会话
-     *
-     * @param conversationId
-     * @return
-     * @author chenrui
-     * @date 2025/2/26 15:53
-     */
-    @NotNull
-    private ChatConversation createConversation(String conversationId) {
-        // 新会话
-        conversationId = oConvertUtils.getString(conversationId, UUIDGenerator.generate());
-        ChatConversation chatConversation = new ChatConversation();
-        chatConversation.setId(conversationId);
-        chatConversation.setCreateTime(new Date());
+        chatConversation.setSessionJson(session);
         return chatConversation;
     }
 
@@ -955,7 +1022,7 @@ public class AiragChatServiceImpl implements IAiragChatService {
     }
 
     /**
-     * 保存会话
+     * 保存会话到统一 Redis 会话存储
      *
      * @param chatConversation
      * @param temp             是否临时会话
@@ -966,37 +1033,148 @@ public class AiragChatServiceImpl implements IAiragChatService {
         if (null == chatConversation) {
             return;
         }
-        
         //如果是不保存会话直接返回
-        if(null != chatConversation.getIzSaveSession() && !chatConversation.getIzSaveSession()){
+        if (null != chatConversation.getIzSaveSession() && !chatConversation.getIzSaveSession()) {
             return;
         }
-
-        //update-begin---author:wangshuai---date:2025-12-10---for:【QQYUN-14127】【AI】AI应用门户---
-        String key = getConversationCacheKey(chatConversation.getId(), httpRequest, sessionType);
-        //update-end---author:wangshuai---date:2025-12-10---for:【QQYUN-14127】【AI】AI应用门户---
-        if (oConvertUtils.isEmpty(key)) {
+        String conversationId = chatConversation.getId();
+        if (oConvertUtils.isEmpty(conversationId)) {
             return;
         }
-        BoundValueOperations chatRedisCacheOp = redisTemplate.boundValueOps(key);
-        chatRedisCacheOp.set(chatConversation);
-        if (temp) {
-            chatRedisCacheOp.expire(3, TimeUnit.HOURS);
+        String user = currentChatUserKey(httpRequest);
+        JSONObject session = chatConversation.getSessionJson();
+        if (session == null) {
+            user = oConvertUtils.isNotEmpty(user) ? user : unifiedChatSessionStore.ownerOf(conversationId);
+            if (oConvertUtils.isEmpty(user)) {
+                log.warn("[ai-chat]保存会话失败：无法解析用户 conversationId={}", conversationId);
+                return;
+            }
+            session = unifiedChatSessionStore.get(user, conversationId);
+            if (session == null) {
+                session = unifiedChatSessionStore.newSession(user, conversationId);
+            }
+            chatConversation.setSessionJson(session);
         }
+        if (oConvertUtils.isEmpty(user)) {
+            user = session.getString("userId");
+        }
+        if (oConvertUtils.isEmpty(user)) {
+            user = unifiedChatSessionStore.ownerOf(conversationId);
+        }
+        if (oConvertUtils.isEmpty(user)) {
+            log.warn("[ai-chat]保存会话失败：无法解析用户 conversationId={}", conversationId);
+            return;
+        }
+        UnifiedChatSessionCodec.applyConversationToSession(chatConversation, session, null);
+        if (oConvertUtils.isNotEmpty(sessionType)) {
+            session.put("sessionType", sessionType);
+        }
+        unifiedChatSessionStore.save(user, session);
         //update-begin---author:zcode---date:20261004---for:【图像识别】会话异步双写PG持久化（base64图片转存文件，不落PG）-----------
         if (ImgRecChatSessionPgStore.SESSION_TYPE_IMGREC.equals(sessionType) && !temp) {
-            String username = getUsername(httpRequest);
-            if (oConvertUtils.isNotEmpty(username)) {
+            if (oConvertUtils.isNotEmpty(user)) {
                 HttpServletRequest req = httpRequest != null ? httpRequest : SpringContextUtils.getHttpServletRequest();
                 String baseUrl = req == null ? null
                         : req.getScheme() + "://" + req.getServerName() + ":" + req.getServerPort() + req.getContextPath();
-                imgRecChatSessionPgStore.persistAsync(username, chatConversation.getId(), chatConversation.getTitle(),
+                imgRecChatSessionPgStore.persistAsync(user, chatConversation.getId(), chatConversation.getTitle(),
                         chatConversation.getApp() == null ? null : chatConversation.getApp().getId(),
                         JSON.toJSONString(chatConversation), baseUrl);
             }
         }
         //update-end---author:zcode---date:20261004---for:【图像识别】会话异步双写PG持久化（base64图片转存文件，不落PG）-----------
     }
+
+    //update-begin---author:zcode---date:20261219---for:【对话融合】统一会话读取/迁移辅助-----------
+    private String currentChatUserKey() {
+        return currentChatUserKey(null);
+    }
+
+    private String currentChatUserKey(HttpServletRequest httpRequest) {
+        String username = getUsername(httpRequest);
+        if (oConvertUtils.isNotEmpty(username)) {
+            return username;
+        }
+        try {
+            HttpServletRequest req = httpRequest != null ? httpRequest : SpringContextUtils.getHttpServletRequest();
+            if (req != null) {
+                String sessionId = req.getSession().getId();
+                if (oConvertUtils.isNotEmpty(sessionId)) {
+                    return sessionId;
+                }
+            }
+        } catch (Exception e) {
+            log.warn("[ai-chat]解析当前会话用户失败: {}", e.getMessage());
+        }
+        return null;
+    }
+
+    /** 读取当前用户的统一会话；不存在时尝试读取旧格式 Redis 会话并迁入统一存储 */
+    private JSONObject loadUnifiedSession(String user, String conversationId, String sessionType) {
+        if (oConvertUtils.isEmpty(user) || oConvertUtils.isEmpty(conversationId)) {
+            return null;
+        }
+        JSONObject session = unifiedChatSessionStore.get(user, conversationId);
+        if (session == null) {
+            session = loadLegacyConversationSession(user, conversationId, sessionType);
+        }
+        return session;
+    }
+
+    /** 旧通用会话格式 airag:chat:{username}[:{sessionType}]:{conversationId} 兼容读取并迁移 */
+    private JSONObject loadLegacyConversationSession(String user, String conversationId, String sessionType) {
+        if (oConvertUtils.isEmpty(user) || oConvertUtils.isEmpty(conversationId) || redisTemplate == null) {
+            return null;
+        }
+        try {
+            String legacyKey = getConversationCacheKey(conversationId, null, sessionType);
+            if (oConvertUtils.isEmpty(legacyKey)) {
+                return null;
+            }
+            Object raw = redisTemplate.boundValueOps(legacyKey).get();
+            if (raw == null && oConvertUtils.isNotEmpty(sessionType)) {
+                String defaultKey = getConversationCacheKey(conversationId, null, "");
+                if (oConvertUtils.isNotEmpty(defaultKey)) {
+                    raw = redisTemplate.boundValueOps(defaultKey).get();
+                }
+            }
+            if (raw == null) {
+                return null;
+            }
+            ChatConversation legacy = null;
+            if (raw instanceof ChatConversation c) {
+                legacy = c;
+            } else {
+                JSONObject json = raw instanceof Map ? new JSONObject((Map<String, Object>) raw) : JSON.parseObject(String.valueOf(raw));
+                if (json != null) {
+                    json.remove("@class");
+                    legacy = json.toJavaObject(ChatConversation.class);
+                }
+            }
+            if (legacy == null) {
+                return null;
+            }
+            if (oConvertUtils.isEmpty(legacy.getId())) {
+                legacy.setId(conversationId);
+            }
+            if (oConvertUtils.isNotEmpty(sessionType) && oConvertUtils.isEmpty(legacy.getSessionType())) {
+                legacy.setSessionType(sessionType);
+            }
+            AiragApp generalAgent = generalAgentAppService.resolve();
+            String appIdFallback = generalAgent != null ? generalAgent.getId() : AiAppConsts.DEFAULT_APP_ID;
+            JSONObject session = UnifiedChatSessionCodec.toUnifiedFromLegacyConversation(legacy, appIdFallback);
+            if (session == null) {
+                return null;
+            }
+            session.put("conversationId", conversationId);
+            session.put("userId", user);
+            unifiedChatSessionStore.save(user, session, false);
+            return session;
+        } catch (Exception e) {
+            log.warn("[ai-chat]读取旧会话失败 conv={}: {}", conversationId, e.getMessage());
+            return null;
+        }
+    }
+    //update-end---author:zcode---date:20261219---for:【对话融合】统一会话读取/迁移辅助-----------
 
     /**
      * 构造消息
@@ -1012,68 +1190,54 @@ public class AiragChatServiceImpl implements IAiragChatService {
         if (oConvertUtils.isObjectEmpty(messagesHistory)) {
             return new LinkedList<>();
         }
+        // 统一会话为单条消息流：不再按 topicId 过滤分叉历史
         LinkedList<ChatMessage> chatMessages = new LinkedList<>();
-        for (int i = messagesHistory.size() - 1; i >= 0; i--) {
-            MessageHistory history = messagesHistory.get(i);
-            if (topicId.equals(history.getTopicId())) {
-                ChatMessage chatMessage = null;
-                switch (history.getRole()) {
-                    case AiragConsts.MESSAGE_ROLE_USER:
-                        List<Content> contents = new ArrayList<>();
-                        List<MessageHistory.ImageHistory> images = history.getImages();
-                        if (oConvertUtils.isObjectNotEmpty(images) && !images.isEmpty()) {
-                            contents.addAll(images.stream().map(imageHistory -> {
-                                if (oConvertUtils.isNotEmpty(imageHistory.getUrl())) {
-                                    return ImageContent.from(imageHistory.getUrl());
-                                } else {
-                                    return ImageContent.from(imageHistory.getBase64Data(), imageHistory.getMimeType());
-                                }
-                            }).collect(Collectors.toList()));
-                        }
-                        contents.add(TextContent.from(history.getContent()));
-                        chatMessage = UserMessage.from(contents);
-                        break;
-                    case AiragConsts.MESSAGE_ROLE_AI:
-                        // 重建AI消息，包括工具执行请求
-                        // 获取内容，如果为空则使用空字符串（AiMessage不允许null）
-                        String aiContent = oConvertUtils.getString(history.getContent(), "");
-                        if (oConvertUtils.isObjectNotEmpty(history.getToolExecutionRequests())) {
-                            // 有工具执行请求，重建带工具调用的AiMessage
-                            List<ToolExecutionRequest> toolRequests = history.getToolExecutionRequests().stream()
-                                    .map(toolReq -> ToolExecutionRequest.builder()
-                                            .id(toolReq.getId())
-                                            .name(toolReq.getName())
-                                            .arguments(toolReq.getArguments())
-                                            .build())
-                                    .collect(Collectors.toList());
-                            chatMessage = AiMessage.from(aiContent, toolRequests);
+        for (MessageHistory history : messagesHistory) {
+            ChatMessage chatMessage = null;
+            String role = history.getRole();
+            if (AiragConsts.MESSAGE_ROLE_USER.equals(role)) {
+                List<Content> contents = new ArrayList<>();
+                List<MessageHistory.ImageHistory> images = history.getImages();
+                if (oConvertUtils.isObjectNotEmpty(images) && !images.isEmpty()) {
+                    contents.addAll(images.stream().map(imageHistory -> {
+                        if (oConvertUtils.isNotEmpty(imageHistory.getUrl())) {
+                            return ImageContent.from(imageHistory.getUrl());
                         } else {
-                            chatMessage = new AiMessage(aiContent);
+                            return ImageContent.from(imageHistory.getBase64Data(), imageHistory.getMimeType());
                         }
-                        break;
-                    case AiragConsts.MESSAGE_ROLE_TOOL:
-                        // 重建工具执行结果消息
-                        // 需要重建ToolExecutionRequest，第一个参数是request对象，第二个参数是result字符串
-                        ToolExecutionRequest recreatedRequest = ToolExecutionRequest.builder()
-                                .id(history.getContent()) // content字段存储的是工具执行的id
-                                .name("unknown") // 工具名称在重建时不重要，因为主要用于AI理解结果
-                                .arguments("{}")
-                                .build();
-                        //update-begin---author:scott ---date:20260416  for：【PR#9539】修复通义千问API不接受null消息内容-----------
-                        String toolResult = history.getToolExecutionResult() != null ? history.getToolExecutionResult() : "";
-                        chatMessage = ToolExecutionResultMessage.from(recreatedRequest, toolResult);
-                        //update-end---author:scott ---date:20260416  for：【PR#9539】修复通义千问API不接受null消息内容-----------
-                        break;
+                    }).collect(Collectors.toList()));
                 }
-                if (null == chatMessage) {
-                    continue;
+                contents.add(TextContent.from(history.getContent() == null ? "" : history.getContent()));
+                chatMessage = UserMessage.from(contents);
+            } else if (AiragConsts.MESSAGE_ROLE_AI.equals(role)) {
+                String aiContent = oConvertUtils.getString(history.getContent(), "");
+                if (oConvertUtils.isObjectNotEmpty(history.getToolExecutionRequests())) {
+                    List<ToolExecutionRequest> toolRequests = history.getToolExecutionRequests().stream()
+                            .map(toolReq -> ToolExecutionRequest.builder()
+                                    .id(toolReq.getId())
+                                    .name(toolReq.getName())
+                                    .arguments(toolReq.getArguments())
+                                    .build())
+                            .collect(Collectors.toList());
+                    chatMessage = AiMessage.from(aiContent, toolRequests);
+                } else {
+                    chatMessage = new AiMessage(aiContent);
                 }
-                chatMessages.addFirst(chatMessage);
+            } else if (AiragConsts.MESSAGE_ROLE_TOOL.equals(role)) {
+                ToolExecutionRequest recreatedRequest = ToolExecutionRequest.builder()
+                        .id(history.getContent())
+                        .name("unknown")
+                        .arguments("{}")
+                        .build();
+                String toolResult = history.getToolExecutionResult() != null ? history.getToolExecutionResult() : "";
+                chatMessage = ToolExecutionResultMessage.from(recreatedRequest, toolResult);
+            }
+            if (null != chatMessage) {
+                chatMessages.add(chatMessage);
             }
         }
         return chatMessages;
     }
-
 
     /**
      * 追加消息
@@ -1270,10 +1434,8 @@ public class AiragChatServiceImpl implements IAiragChatService {
                 if (oConvertUtils.isObjectNotEmpty(sendParams.getEnableSearch())) {
                     aiChatParams.setEnableSearch(sendParams.getEnableSearch());
                 }
-                // 设置深度思考搜索参数
-                if (oConvertUtils.isObjectNotEmpty(sendParams.getEnableThink())) {
-                    aiChatParams.setReturnThinking(sendParams.getEnableThink());
-                }
+                // 思考模式（兼容无应用分支）
+                applyThoughtToParams(chatConversation, sendParams, messages, topicId, aiChatParams);
                 //update-begin---author:wangshuai---date:2025-12-10---for:【QQYUN-14127】【AI】AI应用门户---
                 sendWithDefault(requestId, chatConversation, topicId, resolvePageModelId(sendParams), messages, aiChatParams, sendParams.getSessionType());
                 //update-end---author:wangshuai---date:2025-12-10---for:【QQYUN-14127】【AI】AI应用门户---
@@ -1596,10 +1758,8 @@ public class AiragChatServiceImpl implements IAiragChatService {
             aiChatParams.setEnableSearch(sendParams.getEnableSearch());
         }
 
-        // 设置深度思考参数（如果前端传递了）
-        if (sendParams != null && oConvertUtils.isObjectNotEmpty(sendParams.getEnableThink())) {
-            aiChatParams.setReturnThinking(sendParams.getEnableThink());
-        }
+        // 思考模式：off 关闭 / standard 标准 / deep 深度（会话级保存，报告生成共用）
+        applyThoughtToParams(chatConversation, sendParams, messages, topicId, aiChatParams);
         
         // 设置记忆库的插件
         if(sendParams != null && oConvertUtils.isNotEmpty(memoryId)){
@@ -2022,6 +2182,9 @@ public class AiragChatServiceImpl implements IAiragChatService {
             }
         }).onPartialThinking((partialThinking) -> {
             try {
+                if (!Boolean.TRUE.equals(finalAiChatParams.getReturnThinking())) {
+                    return;
+                }
                 if (oConvertUtils.isEmpty(partialThinking)) {
                     return;
                 }
@@ -2083,6 +2246,7 @@ public class AiragChatServiceImpl implements IAiragChatService {
                     usage.put("totalTokens", Math.round((inChars + outChars) / 2.0));
                     usage.put("estimated", true);
                 }
+                accumulateSessionUsage(chatConversation, usage);
                 eventData.setData(usage);
                 //update-end---author:scott ---date:20260919  for：AI助手页前端展示token消耗，MESSAGE_END携带本轮用量-----------
                 //update-begin---author:scott ---date:20260810  for：AI应用支持智能识别和图文混合生成-----------
@@ -2243,10 +2407,9 @@ public class AiragChatServiceImpl implements IAiragChatService {
         if (oConvertUtils.isEmpty(chatConversation.getId())) {
             return;
         }
-        //update-begin---author:wangshuai---date:2025-12-10---for:【QQYUN-14127】【AI】AI应用门户---
-        String key = getConversationCacheKey(chatConversation.getId(), null,"");
-        //update-end---author:wangshuai---date:2025-12-10---for:【QQYUN-14127】【AI】AI应用门户---
-        if (oConvertUtils.isEmpty(key)) {
+        final String summaryUser = currentChatUserKey();
+        final String summaryConvId = chatConversation.getId();
+        if (oConvertUtils.isEmpty(summaryUser)) {
             return;
         }
         CompletableFuture.runAsync(() -> {
@@ -2265,24 +2428,18 @@ public class AiragChatServiceImpl implements IAiragChatService {
                 log.warn("AI总结会话失败" + e.getMessage(), e);
                 summaryTitle = "";
             }
-            // 更新会话标题
-            ChatConversation cachedConversation = (ChatConversation) redisTemplate.boundValueOps(key).get();
-            if (null == cachedConversation) {
-                cachedConversation = chatConversation;
-            }
-            if (oConvertUtils.isEmpty(chatConversation.getTitle())) {
-                // 再次判断标题是否为空,只有标题为空才更新
-                if (oConvertUtils.isNotEmpty(summaryTitle)) {
-                    cachedConversation.setTitle(summaryTitle);
-                } else {
-                    int maxLength = AiAppConsts.CONVERSATION_MAX_TITLE_LENGTH;
-                    cachedConversation.setTitle(question.length() > maxLength ? question.substring(0, maxLength) : question);
+            // 更新会话标题（统一会话存储）
+            final String finalSummaryTitle = summaryTitle;
+            unifiedChatSessionStore.update(summaryUser, summaryConvId, session -> {
+                if (oConvertUtils.isEmpty(session.getString("title"))) {
+                    if (oConvertUtils.isNotEmpty(finalSummaryTitle)) {
+                        session.put("title", finalSummaryTitle);
+                    } else {
+                        int maxLength = AiAppConsts.CONVERSATION_MAX_TITLE_LENGTH;
+                        session.put("title", question.length() > maxLength ? question.substring(0, maxLength) : question);
+                    }
                 }
-                //保存会话
-                //update-begin---author:wangshuai---date:2025-12-10---for:【QQYUN-14127】【AI】AI应用门户---
-                saveChatConversation(cachedConversation,"");
-                //update-end---author:wangshuai---date:2025-12-10---for:【QQYUN-14127】【AI】AI应用门户---
-            }
+            });
         });
     }
 
@@ -2439,6 +2596,96 @@ public class AiragChatServiceImpl implements IAiragChatService {
             return null;
         }
         return sendParams.getModelId();
+    }
+
+    // ============================================================ 【对话融合】思考模式 / 统一会话用量 ============================================================
+
+    static String normalizeThoughtLevel(String raw) {
+        if (raw == null) {
+            return "off";
+        }
+        String t = raw.trim().toLowerCase(Locale.ROOT);
+        if ("standard".equals(t) || "deep".equals(t) || "off".equals(t)) {
+            return t;
+        }
+        return "off";
+    }
+
+    private String resolveThoughtLevel(ChatSendParams sendParams, JSONObject session) {
+        if (sendParams != null && sendParams.getThoughtLevel() != null) {
+            return normalizeThoughtLevel(sendParams.getThoughtLevel());
+        }
+        if (sendParams != null && sendParams.getEnableThink() != null) {
+            return Boolean.TRUE.equals(sendParams.getEnableThink()) ? "standard" : "off";
+        }
+        if (session != null && session.getString("thoughtLevel") != null) {
+            return normalizeThoughtLevel(session.getString("thoughtLevel"));
+        }
+        return "off";
+    }
+
+    private String resolveSessionThought(ChatConversation conversation, ChatSendParams sendParams) {
+        JSONObject session = conversation == null ? null : conversation.getSessionJson();
+        return resolveThoughtLevel(sendParams, session);
+    }
+
+    /** 应用思考深度：透传 returnThinking / noThinking，deep 额外注入可配置的深度思考提示词 */
+    private void applyThoughtToParams(ChatConversation conversation, ChatSendParams sendParams,
+                                      List<ChatMessage> messages, String topicId, AIChatParams aiChatParams) {
+        String thought = resolveSessionThought(conversation, sendParams);
+        boolean showThinking = "standard".equals(thought) || "deep".equals(thought);
+        aiChatParams.setReturnThinking(showThinking);
+        aiChatParams.setNoThinking(!showThinking);
+        if ("deep".equals(thought)) {
+            String deepPrompt = loadDeepThinkPrompt();
+            if (oConvertUtils.isNotEmpty(deepPrompt)) {
+                appendMessage(messages, SystemMessage.from(deepPrompt), conversation, topicId);
+            }
+        }
+    }
+
+    private String loadDeepThinkPrompt() {
+        if (oConvertUtils.isEmpty(deepThinkPromptAppId) || airagAppMapper == null) {
+            return null;
+        }
+        try {
+            AiragApp app = airagAppMapper.getByIdIgnoreTenant(deepThinkPromptAppId);
+            return app == null ? null : app.getPrompt();
+        } catch (Exception e) {
+            log.warn("[对话融合]读取深度思考提示词失败 id={}: {}", deepThinkPromptAppId, e.getMessage());
+            return null;
+        }
+    }
+
+    /** 把本轮 LLM 用量累计到统一会话 usage 节点 */
+    private void accumulateSessionUsage(ChatConversation conversation, JSONObject roundUsage) {
+        if (conversation == null || roundUsage == null || conversation.getSessionJson() == null) {
+            return;
+        }
+        JSONObject session = conversation.getSessionJson();
+        JSONObject usage = session.getJSONObject("usage");
+        if (usage == null) {
+            usage = new JSONObject(true);
+            usage.put("calls", 0);
+            usage.put("inputTokens", 0L);
+            usage.put("outputTokens", 0L);
+            usage.put("totalTokens", 0L);
+        }
+        long in = roundUsage.getLongValue("inputTokens");
+        long out = roundUsage.getLongValue("outputTokens");
+        long total = roundUsage.getLongValue("totalTokens");
+        if (total <= 0) {
+            total = in + out;
+        }
+        usage.put("calls", usage.getIntValue("calls") + 1);
+        usage.put("inputTokens", usage.getLongValue("inputTokens") + in);
+        usage.put("outputTokens", usage.getLongValue("outputTokens") + out);
+        usage.put("totalTokens", usage.getLongValue("inputTokens") + usage.getLongValue("outputTokens"));
+        if (roundUsage.getBooleanValue("estimated")) {
+            usage.put("estimated", true);
+        }
+        usage.put("updateTime", System.currentTimeMillis());
+        session.put("usage", usage);
     }
 
     // ============================================================ 【通用智能体】分层意图路由接入 ============================================================
@@ -2844,47 +3091,31 @@ public class AiragChatServiceImpl implements IAiragChatService {
      */
     @Override
     public Result<?> getConversationsByType(String sessionType) {
-        String key = getConversationDirCacheKey(null);
-        key = key + ":" + sessionType + ":*";
-        List<String> keys = redisUtil.scan(key);
-        // 如果键集合为空，返回空列表
-        if (keys.isEmpty()) {
-            //update-begin---author:zcode---date:20261004---for:【图像识别】Redis丢失时从PG兜底会话列表-----------
-            if (ImgRecChatSessionPgStore.SESSION_TYPE_IMGREC.equals(sessionType)) {
-                List<ChatConversation> pgConversations = new ArrayList<>();
-                mergeImgrecFromPg(getUsername(null), pgConversations);
-                return Result.ok(pgConversations);
-            }
-            //update-end---author:zcode---date:20261004---for:【图像识别】Redis丢失时从PG兜底会话列表-----------
-            return Result.ok(Collections.emptyList());
-        }
-
-        // 遍历键集合，获取对应的 ChatConversation 对象
+        String user = currentChatUserKey();
+        List<JSONObject> sessions = unifiedChatSessionStore.listByUser(user);
         List<ChatConversation> conversations = new ArrayList<>();
-        for (Object k : keys) {
-            ChatConversation conversation = (ChatConversation) redisTemplate.boundValueOps(k).get();
-
+        for (JSONObject session : sessions) {
+            if (session == null) {
+                continue;
+            }
+            if (oConvertUtils.isNotEmpty(sessionType) && !sessionType.equals(session.getString("sessionType"))) {
+                continue;
+            }
+            ChatConversation conversation = UnifiedChatSessionCodec.toConversation(session, false);
             if (conversation != null) {
-                AiragApp app = conversation.getApp();
-                if (null == app) {
-                    continue;
-                }
                 conversation.setApp(null);
                 conversation.setMessages(null);
                 conversations.add(conversation);
             }
         }
-
         //update-begin---author:zcode---date:20261004---for:【图像识别】Redis丢失时从PG兜底会话列表-----------
         if (ImgRecChatSessionPgStore.SESSION_TYPE_IMGREC.equals(sessionType)) {
-            mergeImgrecFromPg(getUsername(null), conversations);
+            mergeImgrecFromPg(user, conversations);
         }
         //update-end---author:zcode---date:20261004---for:【图像识别】Redis丢失时从PG兜底会话列表-----------
-
-        // 对会话列表按创建时间降序排序
         conversations.sort((o1, o2) -> {
-            Date date1 = o1.getCreateTime();
-            Date date2 = o2.getCreateTime();
+            Date date1 = o1.getUpdateTime() != null ? o1.getUpdateTime() : o1.getCreateTime();
+            Date date2 = o2.getUpdateTime() != null ? o2.getUpdateTime() : o2.getCreateTime();
             if (date1 == null && date2 == null) {
                 return 0;
             }
@@ -2896,8 +3127,6 @@ public class AiragChatServiceImpl implements IAiragChatService {
             }
             return date2.compareTo(date1);
         });
-
-        // 返回结果
         return Result.ok(conversations);
     }
 
@@ -2925,8 +3154,14 @@ public class AiragChatServiceImpl implements IAiragChatService {
                 return null;
             }
             chatConversation.setSessionType(ImgRecChatSessionPgStore.SESSION_TYPE_IMGREC);
-            redisTemplate.boundValueOps(redisKey).set(chatConversation);
-            log.info("[imgrec]会话已从PG回灌Redis: conversationId={}, 消息数={}",
+            JSONObject session = UnifiedChatSessionCodec.toUnifiedFromLegacyConversation(chatConversation, AiAppConsts.DEFAULT_APP_ID);
+            if (session != null) {
+                session.put("conversationId", conversationId);
+                session.put("userId", username);
+                unifiedChatSessionStore.save(username, session, false);
+                chatConversation.setSessionJson(session);
+            }
+            log.info("[imgrec]会话已从PG回灌统一会话: conversationId={}, 消息数={}",
                     conversationId, chatConversation.getMessages() == null ? 0 : chatConversation.getMessages().size());
             return chatConversation;
         } catch (Exception e) {

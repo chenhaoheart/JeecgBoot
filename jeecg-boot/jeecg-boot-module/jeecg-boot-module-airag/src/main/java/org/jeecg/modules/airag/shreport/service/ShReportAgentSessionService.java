@@ -1,32 +1,32 @@
 package org.jeecg.modules.airag.shreport.service;
 
-import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONArray;
 import com.alibaba.fastjson.JSONObject;
 import com.baomidou.dynamic.datasource.annotation.DS;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
+import org.jeecg.modules.airag.app.consts.AiAppConsts;
+import org.jeecg.modules.airag.app.entity.AiragApp;
+import org.jeecg.modules.airag.app.service.GeneralAgentAppService;
+import org.jeecg.modules.airag.app.service.UnifiedChatSessionCodec;
+import org.jeecg.modules.airag.app.service.UnifiedChatSessionStore;
 import org.jeecg.modules.airag.shreport.entity.ShReportAgentSession;
 import org.jeecg.modules.airag.shreport.mapper.ShReportAgentSessionMapper;
-import org.jeecg.modules.airag.shreport.util.ShReportSessionMessageMerge;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
- * AI 助手会话列表的跨浏览器持久化：会话元数据 + 消息记录按用户入库。
- * MyBatis 实现，SQL 见 mapper/xml/ShReportAgentSessionMapper.xml，
- * 数据源路由到一张图 PostgreSQL（shreport_map 库），与调查数据同库便于统一运维。
+ * 山洪报告助手会话兼容服务：统一会话存储（Redis）成为唯一主存储。
  * <p>
- * 本类必须保留 @DS：save() 带 @Transactional，事务在进入方法时就从路由数据源取连接，
- * 只在 mapper 接口上标注 @DS 的话切换发生在事务开始之后，会被主库（MySQL）连接抢先绑定，
- * 行锁和 upsert 都会打到旧表。@DS 拦截器优先级高于事务拦截器，先切库再开事务才能命中 PG。
- * 前端 localStorage 只作本机缓存与降级，登录同一账号的其他浏览器从库里恢复；
- * 表结构在应用就绪时幂等创建（无独立迁移脚本）。
+ * 原 sh_report_agent_session（一张图 PostgreSQL 库）保留为历史备份只读数据源，供一次性迁移使用；
+ * 旧的 /sh/report/agent/sessions* 接口通过本类适配到统一会话列表，不再写入 PG。
  */
 @Slf4j
 @DS("shreport")
@@ -35,6 +35,12 @@ public class ShReportAgentSessionService {
 
     @Autowired
     private ShReportAgentSessionMapper sessionMapper;
+
+    @Autowired
+    private UnifiedChatSessionStore unifiedStore;
+
+    @Autowired(required = false)
+    private GeneralAgentAppService generalAgentAppService;
 
     @EventListener(ApplicationReadyEvent.class)
     public void initTable() {
@@ -45,81 +51,160 @@ public class ShReportAgentSessionService {
         }
     }
 
-    /** 当前用户的会话列表（按更新时间倒序），messages 已解析为 JSON 数组 */
+    /** 全部用户的原始会话行（统一会话历史一次性迁移用） */
+    public List<ShReportAgentSession> listAll() {
+        return sessionMapper.listAll();
+    }
+
+    /** 当前用户的报告会话列表（统一会话存储中带 reportContext 的会话，按更新时间倒序） */
     public List<JSONObject> list(String userId) {
         List<JSONObject> out = new ArrayList<>();
-        for (ShReportAgentSession row : sessionMapper.listByUser(userId)) {
+        if (StringUtils.isBlank(userId)) {
+            return out;
+        }
+        for (JSONObject session : unifiedStore.listByUser(userId)) {
+            if (session == null) {
+                continue;
+            }
+            JSONObject rc = session.getJSONObject("reportContext");
+            JSONObject flags = session.getJSONObject("reportFlags");
+            boolean hasReport = (rc != null && !rc.isEmpty())
+                    || (flags != null && Boolean.TRUE.equals(flags.getBoolean("hasReport")));
+            if (!hasReport) {
+                continue;
+            }
             JSONObject s = new JSONObject(true);
-            s.put("conversationId", row.getConversationId());
-            s.put("batchNo", row.getBatchNo());
-            s.put("lybm", row.getLybm());
-            s.put("lymc", row.getLymc());
-            s.put("modelId", row.getModelId());
-            s.put("modelLabel", row.getModelLabel());
-            s.put("title", row.getTitle());
-            s.put("messages", parseMessages(row.getMessages()));
-            s.put("updateTime", row.getUpdateTime() == null ? 0L : row.getUpdateTime());
-            s.put("archived", row.getArchived() != null && row.getArchived() == 1);
+            s.put("conversationId", session.getString("conversationId"));
+            s.put("batchNo", rc == null ? null : rc.getString("batchNo"));
+            s.put("lybm", rc == null ? null : rc.getString("lybm"));
+            s.put("lymc", rc == null ? null : rc.getString("lymc"));
+            s.put("modelId", StringUtils.defaultIfBlank(session.getString("modelId"), rc == null ? null : rc.getString("modelId")));
+            s.put("modelLabel", StringUtils.defaultIfBlank(session.getString("modelLabel"), rc == null ? null : rc.getString("modelLabel")));
+            s.put("title", session.getString("title"));
+            s.put("messages", toLegacyMessages(session.getJSONArray("messages")));
+            s.put("updateTime", session.getLongValue("updateTime"));
+            s.put("archived", Boolean.TRUE.equals(session.getBoolean("archived")));
             out.add(s);
         }
         return out;
     }
 
-    /** 按（用户, 会话）保存；消息按时间并集写入，旧窗口不能用整份旧列表覆盖新对话 */
-    @Transactional
+    /** 兼容保存：把消息并集并入统一会话（不再写 PG） */
     public void save(String userId, JSONObject s) {
+        if (StringUtils.isBlank(userId) || s == null) {
+            return;
+        }
         String conversationId = s.getString("conversationId");
-        ShReportAgentSession existing = sessionMapper.selectForUpdate(userId, conversationId);
-        JSONArray incomingMsgs = s.getJSONArray("messages");
-        if (incomingMsgs == null) {
-            incomingMsgs = new JSONArray();
+        if (StringUtils.isBlank(conversationId)) {
+            return;
+        }
+        JSONObject session = unifiedStore.get(userId, conversationId);
+        if (session == null) {
+            if (unifiedStore.isDeleted(userId, conversationId)) {
+                return;
+            }
+            session = unifiedStore.newSession(userId, conversationId);
+            session.put("appId", resolveDefaultAppId());
+            session.put("sessionType", "");
+        }
+        if (StringUtils.isNotBlank(s.getString("title")) && StringUtils.isBlank(session.getString("title"))) {
+            session.put("title", s.getString("title"));
+        }
+        if (s.getBooleanValue("archived")) {
+            session.put("archived", true);
+        }
+        JSONArray incoming = s.getJSONArray("messages");
+        if (incoming != null) {
+            session.put("messages", mergeMessages(session.getJSONArray("messages"), incoming));
         }
         long incomingTs = s.getLongValue("updateTime");
-        if (existing != null) {
-            long oldTs = existing.getUpdateTime() == null ? 0L : existing.getUpdateTime();
-            s.put("messages", ShReportSessionMessageMerge.merge(parseMessages(existing.getMessages()), incomingMsgs));
-            s.put("updateTime", Math.max(oldTs, incomingTs));
-            if (incomingTs < oldTs) {
-                // 陈旧写入（另一个浏览器/窗口拿着更旧的快照来补推）：消息走并集补齐，
-                // 但元数据一律置空交给 upsert 的 COALESCE 保留库中原值。
-                // 否则会把新标题回退成旧标题、把别处刚做的归档标记取消掉（会话"复活"到主列表）。
-                for (String key : new String[] {"batchNo", "lybm", "lymc", "modelId", "modelLabel", "title", "archived"}) {
-                    s.put(key, null);
-                }
-            }
+        long oldTs = session.getLongValue("updateTime");
+        if (incomingTs > 0) {
+            session.put("updateTime", Math.max(oldTs, incomingTs));
         }
-        sessionMapper.upsert(toEntity(userId, s));
+        unifiedStore.save(userId, session, incomingTs <= 0);
     }
 
     public void delete(String userId, String conversationId) {
-        sessionMapper.deleteByUserAndConversationId(userId, conversationId);
-    }
-
-    private static ShReportAgentSession toEntity(String userId, JSONObject s) {
-        ShReportAgentSession row = new ShReportAgentSession();
-        row.setUserId(userId);
-        row.setConversationId(s.getString("conversationId"));
-        row.setBatchNo(s.getString("batchNo"));
-        row.setLybm(s.getString("lybm"));
-        row.setLymc(s.getString("lymc"));
-        row.setModelId(s.getString("modelId"));
-        row.setModelLabel(s.getString("modelLabel"));
-        row.setTitle(s.getString("title"));
-        JSONArray msgs = s.getJSONArray("messages");
-        row.setMessages(msgs == null ? "[]" : msgs.toJSONString());
-        row.setUpdateTime(s.getLongValue("updateTime"));
-        Object archived = s.get("archived");
-        // 部分保存不携带 archived：置 null 交给 upsert 的 COALESCE 保留库中原值
-        row.setArchived(archived == null ? null : (Boolean.TRUE.equals(archived) ? 1 : 0));
-        return row;
-    }
-
-    private static JSONArray parseMessages(String json) {
+        unifiedStore.delete(userId, conversationId);
         try {
-            JSONArray arr = JSON.parseArray(json == null || json.isEmpty() ? "[]" : json);
-            return arr == null ? new JSONArray() : arr;
+            sessionMapper.deleteByUserAndConversationId(userId, conversationId);
         } catch (Exception e) {
-            return new JSONArray();
+            log.debug("清理旧报告会话表记录失败 conv={}: {}", conversationId, e.getMessage());
         }
+    }
+
+    private JSONArray toLegacyMessages(JSONArray messages) {
+        JSONArray out = new JSONArray();
+        if (messages == null) {
+            return out;
+        }
+        for (int i = 0; i < messages.size(); i++) {
+            JSONObject msg = messages.getJSONObject(i);
+            if (msg == null) {
+                continue;
+            }
+            JSONObject copy = new JSONObject(true);
+            copy.putAll(msg);
+            copy.put("role", UnifiedChatSessionCodec.toUnifiedRole(msg.getString("role")));
+            out.add(copy);
+        }
+        return out;
+    }
+
+    private JSONArray mergeMessages(JSONArray old, JSONArray incoming) {
+        Map<String, JSONObject> byId = new LinkedHashMap<>();
+        ingest(byId, old);
+        ingest(byId, incoming);
+        List<JSONObject> list = new ArrayList<>(byId.values());
+        list.sort((a, b) -> Long.compare(a.getLongValue("time"), b.getLongValue("time")));
+        JSONArray out = new JSONArray();
+        out.addAll(list);
+        return out;
+    }
+
+    private void ingest(Map<String, JSONObject> byId, JSONArray arr) {
+        if (arr == null) {
+            return;
+        }
+        for (int i = 0; i < arr.size(); i++) {
+            JSONObject raw = arr.getJSONObject(i);
+            if (raw == null || StringUtils.isBlank(raw.getString("role"))) {
+                continue;
+            }
+            JSONObject msg = new JSONObject(true);
+            msg.putAll(raw);
+            String role = UnifiedChatSessionCodec.toUnifiedRole(msg.getString("role"));
+            msg.put("role", role);
+            long time = msg.getLongValue("time");
+            if (time <= 0) {
+                time = System.currentTimeMillis();
+                msg.put("time", time);
+            }
+            String id = msg.getString("id");
+            if (StringUtils.isBlank(id)) {
+                id = UnifiedChatSessionStore.stableMessageId(role, StringUtils.defaultString(msg.getString("content"))) + "-" + time;
+                msg.put("id", id);
+            }
+            if (!byId.containsKey(id)) {
+                byId.put(id, msg);
+            } else {
+                JSONObject prev = byId.get(id);
+                if (StringUtils.length(msg.getString("content")) > StringUtils.length(prev.getString("content"))) {
+                    byId.put(id, msg);
+                }
+            }
+        }
+    }
+
+    private String resolveDefaultAppId() {
+        try {
+            AiragApp general = generalAgentAppService == null ? null : generalAgentAppService.resolve();
+            if (general != null && StringUtils.isNotBlank(general.getId())) {
+                return general.getId();
+            }
+        } catch (Exception ignore) {
+        }
+        return AiAppConsts.DEFAULT_APP_ID;
     }
 }

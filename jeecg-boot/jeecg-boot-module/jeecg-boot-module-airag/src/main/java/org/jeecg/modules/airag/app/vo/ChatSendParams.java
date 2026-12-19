@@ -73,9 +73,14 @@ public class ChatSendParams {
     private Boolean enableSearch;
 
     /**
-     * 是否开启深度思考
+     * 是否开启深度思考（兼容旧客户端；true 等价 standard）
      */
     private Boolean enableThink;
+
+    /**
+     * 思考模式：off 关闭 / standard 标准 / deep 深度；未传时兼容 enableThink 或会话已保存的模式
+     */
+    private String thoughtLevel;
 
     /**
      * 会话类型: portal 应用门户

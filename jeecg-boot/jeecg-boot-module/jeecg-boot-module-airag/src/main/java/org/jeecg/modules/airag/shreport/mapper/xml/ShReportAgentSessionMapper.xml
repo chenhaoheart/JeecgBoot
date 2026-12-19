@@ -33,6 +33,12 @@
         ORDER BY update_time DESC
     </select>
 
+    <select id="listAll" resultType="org.jeecg.modules.airag.shreport.entity.ShReportAgentSession">
+        SELECT *
+        FROM sh_report_agent_session
+        ORDER BY user_id, update_time DESC
+    </select>
+
     <!--
       用户最近一次报告的会话：只取元数据，不取消息正文（通用智能体的“报告进度”工具）。
       不指定批次时只认“真正生成过章节”的会话：只绑定了流域、没生成过的空会话不算，
