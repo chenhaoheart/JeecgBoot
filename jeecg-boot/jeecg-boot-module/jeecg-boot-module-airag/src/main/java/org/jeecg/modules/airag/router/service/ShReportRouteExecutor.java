@@ -5,6 +5,8 @@ import com.alibaba.fastjson.JSONArray;
 import com.alibaba.fastjson.JSONObject;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.jeecg.modules.airag.app.entity.AiragApp;
+import org.jeecg.modules.airag.app.mapper.AiragAppMapper;
 import org.jeecg.modules.airag.app.service.UnifiedChatEventSender;
 import org.jeecg.modules.airag.app.service.UnifiedChatSessionStore;
 import org.jeecg.modules.airag.app.vo.ChatSendParams;
@@ -77,6 +79,12 @@ public class ShReportRouteExecutor {
 
     @Autowired(required = false)
     private ShReportUsageTracker usageTracker;
+
+    @Autowired(required = false)
+    private AiragAppMapper airagAppMapper;
+
+    @Value("${airag.chat.deep-think-prompt-id:2099990000000000109}")
+    private String deepThinkPromptAppId = "2099990000000000109";
 
     /** requestId -> 运行中的报告长任务，供 /airag/chat/stop 联动取消 */
     private final ConcurrentHashMap<String, RunHandle> runs = new ConcurrentHashMap<>();
@@ -251,7 +259,7 @@ public class ShReportRouteExecutor {
 
     private ActionOutcome executeGenerate(ReportEventSink sink, String conversationId, JSONObject ctx,
                                           Map<String, Object> args, boolean fromConfirm) {
-        String requirement = str(args.get("requirement"));
+        String requirement = augmentRequirement(ctx, str(args.get("requirement")));
         if (!ensureWatershedForAction(sink, conversationId, ctx, "generate", requirement, args)) {
             sink.done("ok");
             return ActionOutcome.SYNC_DONE;
@@ -281,7 +289,7 @@ public class ShReportRouteExecutor {
             sink.done("ok");
             return ActionOutcome.SYNC_DONE;
         }
-        String requirement = str(args.get("requirement"));
+        String requirement = augmentRequirement(ctx, str(args.get("requirement")));
         if (!ensureWatershedForAction(sink, conversationId, ctx, "modify", requirement, args)) {
             sink.done("ok");
             return ActionOutcome.SYNC_DONE;
@@ -570,6 +578,37 @@ public class ShReportRouteExecutor {
             return ActionOutcome.SYNC_DONE;
         }
         return ActionOutcome.ASYNC_RUNNING;
+    }
+
+    /** 深度思考模式：把 AI 应用管理中配置的深度思考提示词并入生成要求（章节流程输入 buochong） */
+    private String augmentRequirement(JSONObject ctx, String requirement) {
+        if (ctx == null || !"deep".equalsIgnoreCase(ctx.getString("thought"))) {
+            return requirement;
+        }
+        String deepPrompt = loadDeepThinkPrompt();
+        if (StringUtils.isBlank(deepPrompt)) {
+            return requirement;
+        }
+        if (StringUtils.isBlank(requirement)) {
+            return deepPrompt;
+        }
+        if (requirement.contains(deepPrompt)) {
+            return requirement;
+        }
+        return requirement + System.lineSeparator() + deepPrompt;
+    }
+
+    private String loadDeepThinkPrompt() {
+        if (StringUtils.isBlank(deepThinkPromptAppId) || airagAppMapper == null) {
+            return null;
+        }
+        try {
+            AiragApp app = airagAppMapper.getByIdIgnoreTenant(deepThinkPromptAppId);
+            return app == null ? null : StringUtils.trimToNull(app.getPrompt());
+        } catch (Exception e) {
+            log.warn("[ShReportRoute]读取深度思考提示词失败 id={}: {}", deepThinkPromptAppId, e.getMessage());
+            return null;
+        }
     }
 
     // ==================================================== 资料 Agent 动作
