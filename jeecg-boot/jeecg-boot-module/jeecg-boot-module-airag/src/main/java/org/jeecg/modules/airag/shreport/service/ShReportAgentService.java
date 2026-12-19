@@ -13,6 +13,8 @@ import dev.langchain4j.service.TokenStream;
 import lombok.extern.slf4j.Slf4j;
 import org.jeecg.common.system.util.JwtUtil;
 import org.jeecg.common.util.SpringContextUtils;
+import org.jeecg.modules.airag.app.entity.AiragApp;
+import org.jeecg.modules.airag.app.mapper.AiragAppMapper;
 import org.jeecg.modules.airag.common.handler.AIChatParams;
 import org.jeecg.modules.airag.llm.handler.AIChatHandler;
 import org.jeecg.modules.airag.shreport.component.ShReportConcurrencyLimiter;
@@ -41,90 +43,12 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * 山洪报告 AI 助手：规则优先解析意图，再必要时走模型；生成统一交给 {@link ShReportGenerateService}。
+ * 山洪报告 AI 助手：意图解析交给模型（意图解析与问答的提示词存放在 AI 应用管理中，可在界面修改，保存即生效），
+ * 生成统一交给 {@link ShReportGenerateService}。
  */
 @Slf4j
 @Service
 public class ShReportAgentService {
-
-    /** 用户让系统自行挑选流域的表达（用于自动绑定，替代「无法自行选择」式拒绝） */
-    private static final java.util.regex.Pattern PICKER_PATTERN =
-            java.util.regex.Pattern.compile("(自己选|你选|随便|任意|都可以|选一个|来一个|挑一个)");
-
-    // ---------- 意图规则：只让明确的指令直接执行，提问和咨询一律走普通问答 ----------
-
-    /** 知识类问法：问概念、原因、一般做法。句首没有祈使词时按普通问答处理，不进意图解析 */
-    private static final java.util.regex.Pattern KNOWLEDGE_QUESTION = java.util.regex.Pattern.compile(
-            "(是什么|什么是|为什么|为何|多久|是不是|会不会|有什么用|包括什么|包括哪些|有哪些要求|要注意什么|需要什么"
-                    + "|原理|含义|意思|定义|区别|指什么|怎么算|怎么计算|如何计算|计算方式|口径|一般|通常|应该)");
-
-    /** 问做法：怎么/如何。句中有进度、状态等明确短语时仍按查询进度处理（「第三章状态如何」） */
-    private static final java.util.regex.Pattern HOW_QUESTION = java.util.regex.Pattern.compile(
-            "(怎么(?!样)|如何|怎样(?!了))");
-
-    /** 问位置或人：在哪/哪里/谁，一律按提问处理 */
-    private static final java.util.regex.Pattern WHERE_WHO_QUESTION = java.util.regex.Pattern.compile(
-            "(在哪|哪里|哪儿|谁)");
-
-    /** 评价类问法：怎么样/怎样了；句中有进度、状态、导出等明确短语时不算（「进度怎么样了」） */
-    private static final java.util.regex.Pattern EVALUATION_QUESTION = java.util.regex.Pattern.compile(
-            "(怎么样|怎样了)");
-
-    /** 是非问句：以吗/呢/了没/不结尾；句中有进度、状态、导出等明确短语时不算（「报告能导出吗」） */
-    private static final java.util.regex.Pattern YES_NO_QUESTION = java.util.regex.Pattern.compile(
-            "(吗[？?]*$|呢[？?]*$|了没[？?]*$|不[？?]*$)");
-
-    /** 句首的祈使或请求表达：出现时不按咨询句处理 */
-    private static final java.util.regex.Pattern IMPERATIVE_PREFIX = java.util.regex.Pattern.compile(
-            "^\\s*(请|帮我|帮忙|麻烦|给我|替我|为我|现在|直接|马上|立刻|开始|继续|能不能|能否|可不可以|可以|能|要|想要|我想|我要"
-                    + "|把|将|给|重新|再|生成|编写|撰写|写|出|做|来|修改|调整|重写|改写|细化|补充|导出|下载|查看|查一下|查询|统计|列|整理|拟|发)");
-
-    /** 一期调查成果报告的检索说法：要有检索动词或文档短语，只出现“知识库”三个字不算 */
-    private static final java.util.regex.Pattern KB_RETRIEVAL = java.util.regex.Pattern.compile(
-            "((查|查看|查询|检索|搜索|翻|找|调出|摘要|总结|写了什么|写了啥|怎么写|怎么写的|原文|有哪些|说了什么|讲了什么)"
-                    + "[^。；;]{0,12}(成果报告|一期|调查成果|报告摘要|知识库))"
-                    + "|((成果报告|调查成果报告|报告摘要|一期报告|知识库)[^。；;]{0,12}"
-                    + "(写了什么|写了啥|怎么写|怎么写的|有哪些|说了什么|讲了什么|原文|摘要))"
-                    + "|(范文|原来怎么写|原来怎么写的)");
-
-    /** 请求解说的动词：带“请”字也是咨询（「请结合知识库说明技术路线」），不是报告操作 */
-    private static final java.util.regex.Pattern EXPLAIN_REQUEST = java.util.regex.Pattern.compile(
-            "(说明|介绍|解释|讲解|讲讲|说说|谈谈|阐述|描述一下|分析一下|比较一下|总结一下)");
-
-    /** 明确的进度/状态问法：带上报告对象，单独的“怎么样了”不算 */
-    private static final java.util.regex.Pattern STATUS_PHRASE = java.util.regex.Pattern.compile(
-            "((第[一二三四五六七0-9１-７]+章|章节|报告|生成|批次|当前)[^。；;]{0,6}(进度|状态))"
-                    + "|(进度|生成了吗|生成好了吗|生成完了吗|生成了没|写完了吗|写好了吗|写好了没|完成了吗|完成没有|生成到哪|到哪一步了)");
-
-    /** 明确的导出说法：导出/下载 + 对象，或对象 + 导出/下载（「这个报告能导出吗」） */
-    private static final java.util.regex.Pattern EXPORT_PHRASE = java.util.regex.Pattern.compile(
-            "(导出|下载).*(word|Word|WORD|报告|文档|文件)"
-                    + "|(报告|word|Word|WORD|文档|文件).*(导出|下载)"
-                    + "|^\\s*(导出|下载)\\s*$|导出Word|导出.*第\\s*[0-9０-９1-7１-７一二三四五六七]\\s*章");
-
-    /** 单章修改的明确动词：单独一个“写/改”不算 */
-    private static final java.util.regex.Pattern CHAPTER_EDIT_VERB = java.util.regex.Pattern.compile(
-            "(修改|调整|重写|改写|重做|细化|补充|补全|补一下|加上|加进|加入|增加|添上|重新生成|再生成|重新写|再写"
-                    + "|改一下|改一改|改改|改成|写一下|写详细|写清楚|写具体|写明|扩写|精简|润色|优化|完善|更新|换成|替换|删掉|删除|去掉|压缩|修正)");
-
-    /** 在问哪里/如何/需不需要修改，是在征求意见而不是下指令 */
-    private static final java.util.regex.Pattern EDIT_ADVICE = java.util.regex.Pattern.compile(
-            "(需要|应该|建议|哪里|如何|怎么)[^，。；;！!]{0,6}(修改|调整|重写|改写|完善|优化|更新|补充|重做)");
-
-    /** 生成报告的动词：后面跟“得/的”是在评价（写得怎么样），不算 */
-    private static final java.util.regex.Pattern GENERATE_VERB = java.util.regex.Pattern.compile(
-            "(重新生成|再生成|生成|编写|撰写|写(?!得|的)|出(?!来|错|现)|做(?!得|的|了)|来一份|出一版)");
-
-    /** 出大纲的明确说法：动词紧挨着大纲，单独提到“大纲”不算 */
-    private static final java.util.regex.Pattern OUTLINE_REQUEST = java.util.regex.Pattern.compile(
-            ".*(出|列|写|整理|拟|做|给|生成|来|看|发)(我)?(一下|一份|一个|个|份|出)?(的)?(初步的)?(大纲|提纲|章节框架|写作框架|写作结构|章节安排).*"
-                    + "|.*先(给我|给|出|列|写|做|整理|拟|发).*(大纲|提纲).*");
-
-    /** 普通问答的系统提示：业务助手口吻，不提意图解析 */
-    private static final String CHAT_SYSTEM_PROMPT =
-            "你是山洪灾害风险隐患调查与防治领域的智能助手，在山洪报告助手工作台里回答用户的问题。"
-                    + "用简洁的中文直接回答，不输出 JSON。章节正文在页面右侧的章节面板。"
-                    + "涉及具体调查数据（数量、分布）时不要臆造，可提示用户用「XX流域有多少个隐患点」这类问法查询。";
 
     /** 普通问答带入上下文的历史条数上限 */
     private static final int CHAT_HISTORY_WINDOW = 12;
@@ -134,43 +58,6 @@ public class ShReportAgentService {
 
     /** 会话上下文保留的最大条数（问答轮会同时占用“用户/助手”两条） */
     private static final int HISTORY_LIMIT = 40;
-
-    private static final String INTENT_SYSTEM_PROMPT =
-            "你是「山洪灾害风险隐患调查报告生成助手」的意图解析器。根据对话历史和用户最新消息，输出一个JSON对象（不要输出任何其他文字、不要使用代码块）：" +
-            "{\"action\":\"...\",\"chapterNo\":数字或null,\"wsmc\":\"流域名称或null\",\"requirement\":\"用户对内容的补充要求\",\"reply\":\"给用户的中文回复\"}\n" +
-            "action 取值：\n" +
-            "GENERATE_ALL：用户想生成整份报告（首次生成或重新生成全部章节）；\n" +
-            "GENERATE_CHAPTER：用户想生成或修改某一章节（chapterNo 1-7，根据章节标题判断：一流域概况=1，二前期准备=2，三外业调查成果=3，四影响分析=4，五历史山洪灾害情况=5，六防治区分析=6，七成果与建议=7）；\n" +
-            "QUERY_STATUS：用户查询报告/章节生成进度或状态；\n" +
-            "EXPORT：用户想导出 Word；\n" +
-            "PREPARE_OUTLINE：用户想先看大纲/提纲/章节框架，确认后再生成（如\"先出个大纲\"\"列一下提纲\"）；\n" +
-            "QUERY_DATA：用户想查询调查数据或统计信息（如\"当前有多少小流域\"\"防治对象按县区分布\"\"有哪些风险隐患\"\"桥涵坝阻水情况\"），不需要生成报告；\n" +
-            "QUERY_KB：用户想查阅已入库的一期调查成果报告（知识库），如\"大崖沟成果报告摘要\"\"塔子沟一期报告的建议\"\"南峪沟原来怎么写的\"，不生成新报告；只要用户提到\"一期/成果报告/摘要/原来怎么写/范文\"或询问某流域报告里已有的写法，优先判为 QUERY_KB，QUERY_DATA 只用于查询平台实测统计数据；\n" +
-            "CHAT：其他闲聊或咨询。\n" +
-            "当 action 为 QUERY_DATA 时，需额外给出字段：\n" +
-            "dataQuery（必填）取值：overview=总体概况（数量/人口汇总）；by_type=防治对象按类型统计；by_county=按县区统计；by_town=按乡镇统计；risk=风险隐患统计；culvert=桥涵坝阻水统计；gully=沟滩占地统计；list_objects=防治对象清单；list_watersheds=小流域清单；\n" +
-            "scope：bound=问的是当前绑定流域（用户说\"当前流域\"\"该流域\"等）；all=全域统计（默认，可省略）；\n" +
-            "county/town/ftp/keyword（均可选）：用户明确按县区、乡镇、对象类型过滤或给出名称关键词时填写。\n" +
-            "规则：\n" +
-            "1. 如果用户消息中包含具体的修改意见/要求（如\"第三章表格再细化\"\"语气更正式\"），把它放进 requirement；\n" +
-            "2. 如果对话中从未出现流域名称且本次要生成报告或出大纲，从用户消息里提取流域名称放入 wsmc；提取不到时禁止用 CHAT 拒绝或追问，仍返回对应动作（GENERATE_ALL/PREPARE_OUTLINE，wsmc 置 null，requirement 只放对报告内容的补充要求，\u300c帮我生成（XX流域的）整份报告\u300d这类触发语本身不算要求，没有实质补充要求时置 null），系统会把流域候选列表列出来供用户点选；当用户让系统自行挑选流域（如「你自己选」「随便来一个」「选哪个都行」）时，同样 wsmc 置 null 返回 GENERATE_ALL，reply 简短表示将自行选择；\n" +
-            "3. reply 用简洁中文说明你将执行的操作；\n" +
-            "4. 必须严格输出合法 JSON，chapterNo 只能是 1-7 的整数或 null。\n" +
-            "5. 用户在提问、咨询或讨论（如“是什么”“为什么”“有哪些类型”“评价一下”），或只是提到报告、章节而并没有要求执行时，必须返回 CHAT，"
-            + "不得返回 GENERATE_ALL/GENERATE_CHAPTER/EXPORT/PREPARE_OUTLINE；只有用户明确要求执行某个操作时才返回对应动作。\n" +
-            "示例：\n" +
-            "用户：帮我生成上九三公别河上游流域的整份报告\n" +
-            "{\"action\":\"GENERATE_ALL\",\"chapterNo\":null,\"wsmc\":\"上九三公别河上游流域\",\"requirement\":null,\"reply\":\"好的，我将生成该流域的全部7个章节\"}\n" +
-            "用户：第三章表格再细化一些，语气正式点\n" +
-            "{\"action\":\"GENERATE_CHAPTER\",\"chapterNo\":3,\"wsmc\":null,\"requirement\":\"表格再细化，语气正式\",\"reply\":\"好的，按你的要求重新生成第三章\"}\n" +
-            "用户：先给我列一份大纲看看\n" +
-            "{\"action\":\"PREPARE_OUTLINE\",\"chapterNo\":null,\"wsmc\":null,\"requirement\":null,\"reply\":\"好的，我先整理一份章节提纲供你确认\"}\n" +
-            "用户：当前有多少小流域\n" +
-            "{\"action\":\"QUERY_DATA\",\"dataQuery\":\"overview\",\"scope\":\"all\",\"chapterNo\":null,\"wsmc\":null,\"requirement\":null,\"reply\":\"好的，我来查询全域小流域统计\"}\n" +
-            "用户：当前流域的防治对象按类型分布如何\n" +
-            "{\"action\":\"QUERY_DATA\",\"dataQuery\":\"by_type\",\"scope\":\"bound\",\"chapterNo\":null,\"wsmc\":null,\"requirement\":null,\"reply\":\"好的，我来统计当前流域的防治对象类型分布\"}\n" +
-            "用户：大崖沟成果报告摘要写了什么\n" +
-            "{\"action\":\"QUERY_KB\",\"chapterNo\":null,\"wsmc\":\"大崖沟流域\",\"requirement\":null,\"reply\":\"好的，我来查一期调查成果知识库\"}";
 
     @Autowired
     private ShReportSessionStore sessionStore;
@@ -212,6 +99,17 @@ public class ShReportAgentService {
 
     @org.springframework.beans.factory.annotation.Value("${shreport.agent.model-id:}")
     private String intentModelId;
+
+    @Autowired
+    private AiragAppMapper airagAppMapper;
+
+    /** 意图解析提示词所在的 AI 应用 id（在「AI应用管理」里编辑，见 V3.9.6_4 迁移脚本） */
+    @org.springframework.beans.factory.annotation.Value("${shreport.agent.intent-prompt-id:2099990000000000104}")
+    private String intentPromptAppId;
+
+    /** 普通问答系统提示词所在的 AI 应用 id */
+    @org.springframework.beans.factory.annotation.Value("${shreport.agent.chat-prompt-id:2099990000000000105}")
+    private String chatPromptAppId;
 
     private final ExecutorService flowExecutor = Executors.newFixedThreadPool(3);
 
@@ -358,17 +256,16 @@ public class ShReportAgentService {
         JSONObject ctx = sessionStore.getOrCreate(conversationId, batchNoParam);
         sessionStore.save(conversationId, ctx);
         try {
-            JSONObject quickRule = ruleBasedIntent(userMessage);
-            // 咨询类提问直接进入问答，不出“先分析需求”的提示
-            if (!quickRule.getBooleanValue("consultative")) {
-                sendEvent(emitter, sseLock, "text", "收到，我先分析一下你的需求…");
-            }
             if (stopped(conversationId, live)) {
                 sendEvent(emitter, sseLock, "text", "已停止。");
                 sendEvent(emitter, sseLock, "done", "cancelled");
                 return false;
             }
-            JSONObject intent = parseIntent(conversationId, ctx, userMessage, quickRule);
+            // 流域点选回执是页面上确认按钮发出的固定格式，直接识别；其余自然语言一律交给模型解析意图
+            JSONObject intent = parseWatershedConfirm(userMessage);
+            if (intent == null) {
+                intent = parseIntent(conversationId, ctx, userMessage);
+            }
             if (stopped(conversationId, live)) {
                 sendEvent(emitter, sseLock, "text", "已停止。");
                 sendEvent(emitter, sseLock, "done", "cancelled");
@@ -418,19 +315,31 @@ public class ShReportAgentService {
                     startOutline(conversationId, ctx, requirement, emitter, sseLock);
                     break;
                 case "QUERY_DATA": {
-                    // 数据问答不要求绑定流域；scope=bound（问"当前流域"）或用户点名了流域（wsmc 已被自动绑定）时按流域过滤
-                    boolean bound = "bound".equals(intent.getString("scope"))
-                            || (!empty(intent.getString("wsmc")) && !empty(ctx.getString("lybm")));
-                    String lybm = ctx.getString("lybm");
-                    if (bound && empty(lybm)) {
-                        sendEvent(emitter, sseLock, "text", "你还没有确定要查哪个流域。请告诉我流域名称（例如「上九三公别河上游流域有多少防治对象」），我先帮你锁定流域再统计。");
-                        sendEvent(emitter, sseLock, "done", "ok");
-                        break;
+                    // 点名了流域就按点名的查（模型从用户话里抽取，支持全称/简称/别名）；说“当前流域”按已绑定流域；否则查全域
+                    String named = intent.getString("wsmc");
+                    String filterLybm = null;
+                    if (!empty(named)) {
+                        List<Map<String, Object>> hits = generateService.searchWatersheds(named);
+                        if (hits.size() == 1) {
+                            filterLybm = String.valueOf(hits.get(0).get("lybm"));
+                        } else {
+                            List<Map<String, Object>> candidates = hits.size() > 1 ? hits : generateService.suggestWatersheds(named);
+                            sendEvent(emitter, sseLock, "text", watershedCandidatesHint(named, candidates));
+                            sendEvent(emitter, sseLock, "done", "ok");
+                            break;
+                        }
+                    } else if ("bound".equals(intent.getString("scope"))) {
+                        filterLybm = ctx.getString("lybm");
+                        if (empty(filterLybm)) {
+                            sendEvent(emitter, sseLock, "text", "你还没有确定要查哪个流域。请告诉我流域名称（例如「上九三公别河上游流域有多少防治对象」），我先帮你锁定流域再统计。");
+                            sendEvent(emitter, sseLock, "done", "ok");
+                            break;
+                        }
                     }
                     try {
                         sendEvent(emitter, sseLock, "text", dataQueryService.query(intent.getString("dataQuery"),
                                 intent.getString("county"), intent.getString("town"), intent.getString("ftp"),
-                                intent.getString("keyword"), bound ? lybm : null));
+                                intent.getString("keyword"), filterLybm));
                     } catch (Exception e) {
                         log.error("山洪报告数据问答查询失败 conv={} query={}", conversationId, intent.getString("dataQuery"), e);
                         sendEvent(emitter, sseLock, "text", "数据查询失败：" + e.getMessage());
@@ -832,22 +741,6 @@ public class ShReportAgentService {
         }
         ctx.put("pendingAction", intent);
         sessionStore.save(conversationId, ctx);
-        // 用户让系统自行挑选（「你自己选」「随便来一个」）：自动绑定一个可用流域并继续，不再拒绝
-        boolean picker = hint != null && PICKER_PATTERN.matcher(hint).find();
-        if (picker) {
-            List<Map<String, Object>> pool = generateService.listWatersheds(1);
-            if (!pool.isEmpty()) {
-                Map<String, Object> one = pool.get(0);
-                ctx.put("lybm", String.valueOf(one.get("lybm")));
-                ctx.put("lymc", String.valueOf(one.get("lymc")));
-                ctx.put("wsmc", ctx.getString("lymc"));
-                ctx.remove("pendingAction");
-                sessionStore.save(conversationId, ctx);
-                sendWatershed(emitter, sseLock, ctx);
-                sendEvent(emitter, sseLock, "text", "好的，已为你选择流域「" + ctx.getString("lymc") + "」，继续处理。");
-                return true;
-            }
-        }
         // 没有精确命中：按相似度推荐候选流域供点选；未提供名称或相似度都不达标时，直接展示流域清单
         List<Map<String, Object>> fuzzy = hint == null
                 ? List.of()
@@ -889,12 +782,14 @@ public class ShReportAgentService {
         }
         if (!empty(intent.getString("wsmc"))) {
             ctx.put("wsmc", intent.getString("wsmc"));
-            if (empty(ctx.getString("lybm"))) {
-                List<Map<String, Object>> hits = generateService.searchWatersheds(intent.getString("wsmc"));
-                if (hits.size() == 1) {
-                    ctx.put("lybm", String.valueOf(hits.get(0).get("lybm")));
-                    ctx.put("lymc", String.valueOf(hits.get(0).get("lymc")));
-                }
+            List<Map<String, Object>> hits = generateService.searchWatersheds(intent.getString("wsmc"));
+            if (hits.size() == 1) {
+                ctx.put("lybm", String.valueOf(hits.get(0).get("lybm")));
+                ctx.put("lymc", String.valueOf(hits.get(0).get("lymc")));
+            } else {
+                // 点了没对上或对到多个：清掉旧绑定，让后续按本次点名的流域追问或点选，避免沿用上一个流域
+                ctx.remove("lybm");
+                ctx.remove("lymc");
             }
             sessionStore.save(conversationId, ctx);
         }
@@ -998,22 +893,13 @@ public class ShReportAgentService {
         return sb.toString();
     }
 
-    private JSONObject parseIntent(String conversationId, JSONObject ctx, String userMessage, JSONObject rule) {
-        String ruleAction = rule.getString("action");
-        // 咨询类提问由规则层直接判定为普通问答，不再交给意图模型（避免被判成生成、修改等动作）
-        if (rule.getBooleanValue("consultative")
-                || rule.getString("confirmLybm") != null
-                || "QUERY_STATUS".equals(ruleAction)
-                || "EXPORT".equals(ruleAction)
-                || "GENERATE_CHAPTER".equals(ruleAction)
-                || "GENERATE_ALL".equals(ruleAction)
-                || "PREPARE_OUTLINE".equals(ruleAction)
-                || "QUERY_DATA".equals(ruleAction)
-                || "QUERY_KB".equals(ruleAction)) {
-            return rule;
+    private JSONObject parseIntent(String conversationId, JSONObject ctx, String userMessage) {
+        String intentPrompt = loadPrompt(intentPromptAppId, "意图解析");
+        if (intentPrompt == null) {
+            throw new IllegalStateException("未配置意图解析提示词，请在「AI应用管理」中配置「山洪报告助手-意图解析」的提示词");
         }
         List<ChatMessage> messages = new ArrayList<>();
-        messages.add(SystemMessage.from(INTENT_SYSTEM_PROMPT));
+        messages.add(SystemMessage.from(intentPrompt));
         JSONArray history = ctx.getJSONArray("history");
         if (history != null) {
             for (int i = 0; i < history.size(); i++) {
@@ -1059,8 +945,29 @@ public class ShReportAgentService {
                 log.warn("意图解析第{}次输出非法：{}", attempt + 1, lastError);
             }
         }
-        log.warn("意图解析两次均失败，降级为规则解析");
-        return rule;
+        log.warn("意图解析两次均失败，按普通问答处理");
+        JSONObject fallback = new JSONObject();
+        fallback.put("action", ShReportIntentValidator.ACTION_CHAT);
+        return fallback;
+    }
+
+    /** 从 AI 应用管理中读取提示词（每次查库，界面改完下一次对话即生效）；未配置返回 null */
+    private String loadPrompt(String appId, String label) {
+        if (empty(appId) || airagAppMapper == null) {
+            log.warn("山洪报告助手{}提示词未配置应用 id", label);
+            return null;
+        }
+        try {
+            AiragApp app = airagAppMapper.getByIdIgnoreTenant(appId);
+            if (app == null || empty(app.getPrompt())) {
+                log.warn("山洪报告助手{}提示词为空：AI应用 id={}", label, appId);
+                return null;
+            }
+            return app.getPrompt();
+        } catch (Exception e) {
+            log.error("读取山洪报告助手{}提示词失败 id={}: {}", label, appId, e.getMessage());
+            return null;
+        }
     }
 
     /** 意图解析调用的用量入账（解析失败重试的调用同样计入） */
@@ -1083,176 +990,41 @@ public class ShReportAgentService {
         }
     }
 
-    public JSONObject ruleBasedIntent(String msg) {
-        JSONObject o = new JSONObject();
+    /**
+     * 流域点选回执：页面上点击候选流域后回发「确认使用流域：名称|编码」。
+     * 这是页面协议不是自然语言，直接解析；自然语言意图全部由模型解析。
+     */
+    static JSONObject parseWatershedConfirm(String msg) {
         String m = msg == null ? "" : msg.trim();
         Matcher confirm = Pattern.compile("确认(?:使用)?流域[：:]\\s*(.+?)\\|(.+)").matcher(m);
-        if (confirm.find()) {
-            o.put("action", "CHAT");
-            o.put("confirmLymc", confirm.group(1).trim());
-            o.put("confirmLybm", confirm.group(2).trim());
-            o.put("wsmc", confirm.group(1).trim());
-            o.put("reply", "已选择流域：" + confirm.group(1).trim());
-            return o;
+        if (!confirm.find()) {
+            return null;
         }
-        // 规则优先且模型没有纠正机会，所以只让明确的指令在这里直接执行：
-        // 知识类提问先拦下，统计类问句保证数字有出处，其余提问和咨询一律走普通问答
-        boolean imperative = IMPERATIVE_PREFIX.matcher(m).find();
-        int chapterNo = extractChapterNo(m);
-        // 祈使句里点名章节并带修改动词 = 明确的单章修改指令；要求里出现“分析一下/说明”这类词也不当成咨询
-        boolean editCommand = imperative && chapterNo > 0 && !EDIT_ADVICE.matcher(m).find()
-                && CHAPTER_EDIT_VERB.matcher(m).find();
-        if (KB_RETRIEVAL.matcher(m).find()) {
-            o.put("action", "QUERY_KB");
-        } else if (isKnowledgeQuestion(m, imperative, editCommand)) {
-            o.put("action", "CHAT");
-            o.put("consultative", true);
-        } else if (isStatsQuestion(m)) {
-            // 统计类提问兜底：模型意图解析不可用时仍能回答数据问题
-            o.put("action", "QUERY_DATA");
-            o.put("dataQuery", guessDataQuery(m));
-            o.put("scope", m.matches(".*(当前|该|此)流域.*") ? "bound" : "all");
-        } else if (isAskingQuestion(m, imperative)) {
-            o.put("action", "CHAT");
-            o.put("consultative", true);
-        } else if (EXPORT_PHRASE.matcher(m).find() || "导出Word".equalsIgnoreCase(m.replace(" ", ""))) {
-            o.put("action", "EXPORT");
-            if (chapterNo > 0) {
-                o.put("chapterNo", chapterNo);
-            }
-        } else if (chapterNo > 0 && !EDIT_ADVICE.matcher(m).find() && CHAPTER_EDIT_VERB.matcher(m).find()) {
-            o.put("action", "GENERATE_CHAPTER");
-            o.put("chapterNo", chapterNo);
-            o.put("requirement", m);
-        } else if (isWholeReportRequest(m, imperative, chapterNo)) {
-            o.put("action", "GENERATE_ALL");
-        } else if (STATUS_PHRASE.matcher(m).find()) {
-            o.put("action", "QUERY_STATUS");
-        } else if (OUTLINE_REQUEST.matcher(m).matches()) {
-            // 两阶段生成：先出提纲确认，再放行暂存的生成动作
-            o.put("action", "PREPARE_OUTLINE");
-        } else {
-            o.put("action", "CHAT");
-        }
-        Matcher wsmc = Pattern.compile("([\\u4e00-\\u9fa5A-Za-z0-9]{2,20}流域)").matcher(m);
-        if (wsmc.find()) {
-            o.put("wsmc", wsmc.group(1));
-        }
-        // requirement 默认值按动作区分：单章生成/修改才把整句当修改要求；
-        // GENERATE_ALL 用 sanitize 滤掉纯触发语（「帮我生成整份报告」不是内容要求，注入会诱导模型写全篇）；
-        // 其余动作不需要 requirement，置 null 避免污染意图历史
-        if ("GENERATE_CHAPTER".equals(o.getString("action"))) {
-            o.put("requirement", o.get("requirement") == null ? m : o.get("requirement"));
-        } else if ("GENERATE_ALL".equals(o.getString("action"))) {
-            o.put("requirement", ShReportGenerateService.sanitizeRequirement(
-                    o.get("requirement") == null ? m : o.getString("requirement")));
-        } else {
-            o.put("requirement", null);
-        }
-        // 普通问答不带回执：规则层的 CHAT 说明只会被当成“意图摘要”塞给问答模型，起干扰作用
-        o.put("reply", "CHAT".equals(o.getString("action"))
-                ? null : "（规则解析）明白了，我将按你的要求执行。");
+        JSONObject o = new JSONObject();
+        o.put("action", "CHAT");
+        o.put("confirmLymc", confirm.group(1).trim());
+        o.put("confirmLybm", confirm.group(2).trim());
+        o.put("wsmc", confirm.group(1).trim());
+        o.put("reply", "已选择流域：" + confirm.group(1).trim());
         return o;
     }
 
-    /** 知识类提问：问概念、原因、一般做法，或请求解说。句首有祈使词时只有“请说明/请介绍”这类才算，且不能是明确的单章修改指令 */
-    static boolean isKnowledgeQuestion(String m, boolean imperative, boolean editCommand) {
-        if (EXPLAIN_REQUEST.matcher(m).find()
-                && !STATUS_PHRASE.matcher(m).find() && !EXPORT_PHRASE.matcher(m).find() && !editCommand) {
-            return true;
+    /** 统计查询点名的流域没有精确唯一命中时，列出相近候选让用户补充名称 */
+    private static String watershedCandidatesHint(String named, List<Map<String, Object>> candidates) {
+        if (candidates == null || candidates.isEmpty()) {
+            return "没有找到叫「" + named + "」的小流域，请确认流域名称后再试。";
         }
-        return !imperative && KNOWLEDGE_QUESTION.matcher(m).find();
-    }
-
-    /**
-     * 问做法、评价、是非问句：句首没有祈使词时按提问处理。
-     * 「进度怎么样了」「报告能导出吗」虽然带问法，但句中有进度/导出的明确说法，仍按指令处理。
-     */
-    static boolean isAskingQuestion(String m, boolean imperative) {
-        if (imperative) {
-            return false;
-        }
-        if (WHERE_WHO_QUESTION.matcher(m).find()) {
-            return true;
-        }
-        if (HOW_QUESTION.matcher(m).find()) {
-            return !STATUS_PHRASE.matcher(m).find();
-        }
-        boolean explicit = STATUS_PHRASE.matcher(m).find() || EXPORT_PHRASE.matcher(m).find();
-        return !explicit && (EVALUATION_QUESTION.matcher(m).find() || YES_NO_QUESTION.matcher(m).find());
-    }
-
-    /** 是否明确要求生成整份报告：整份/全部 + 报告，或祈使句里带生成动词和“报告” */
-    static boolean isWholeReportRequest(String m, boolean imperative, int chapterNo) {
-        boolean wholeObject = m.matches(".*(整份|全部|完整|整个|全套).*(报告|章节).*");
-        boolean imperativeReport = imperative && m.contains("报告") && GENERATE_VERB.matcher(m).find();
-        return wholeObject || m.contains("生成报告") || imperativeReport || (chapterNo == 0 && m.contains("重新生成"));
-    }
-
-    /** 统计类提问兜底识别：问数量/分布/清单，且不含章节号（避免误伤「第三章多统计一些数据」） */
-    static boolean isStatsQuestion(String m) {
-        boolean asking = m.matches(".*(多少|几个|几条|几处|统计|分布|占比|汇总|清单|列表|有哪些|哪些|情况).*");
-        boolean topic = m.matches(".*(小流域|流域|防治对象|对象|县区|区县|乡镇|人口|风险|隐患|桥涵坝|阻水|占地|占压|类型).*");
-        return asking && topic;
-    }
-
-    /** 从问题措辞猜统计类别（规则兜底和通用智能体的统计查询工具共用，主链路由模型给 dataQuery） */
-    public static String guessDataQuery(String m) {
-        if (m.matches(".*(哪些|清单|列表).*(小流域|流域).*")) {
-            return ShReportConstants.Q_LIST_WATERSHEDS;
-        }
-        if (m.matches(".*(桥涵坝|阻水|R1|涉水工程).*")) {
-            return ShReportConstants.Q_CULVERT;
-        }
-        if (m.matches(".*(占地|占压|沟滩).*")) {
-            return ShReportConstants.Q_GULLY;
-        }
-        if (m.matches(".*(风险|隐患|壅水|漫流|泥石流|滑坡).*")) {
-            return ShReportConstants.Q_RISK;
-        }
-        if (m.matches(".*(乡镇).*")) {
-            return ShReportConstants.Q_BY_TOWN;
-        }
-        if (m.matches(".*(县区|区县|县|区).*")) {
-            return ShReportConstants.Q_BY_COUNTY;
-        }
-        if (m.matches(".*(类型|居民|学校|医院).*")) {
-            return ShReportConstants.Q_BY_TYPE;
-        }
-        if (m.matches(".*(哪些|清单|列表|名单).*")) {
-            return ShReportConstants.Q_LIST_OBJECTS;
-        }
-        return ShReportConstants.Q_OVERVIEW;
-    }
-
-    private static int extractChapterNo(String m) {
-        Matcher num = Pattern.compile("第\\s*([0-9０-９1-7１-７一二三四五六七])\\s*章").matcher(m);
-        if (num.find()) {
-            return parseChapterToken(num.group(1));
-        }
-        String[] names = {"流域概况", "前期准备", "外业调查", "影响分析", "历史灾害", "防治区", "成果与建议"};
-        for (int i = 0; i < names.length; i++) {
-            if (m.contains(names[i])) {
-                return i + 1;
+        List<String> names = new ArrayList<>();
+        for (Map<String, Object> row : candidates) {
+            Object lymc = row == null ? null : row.get("lymc");
+            if (lymc != null && !String.valueOf(lymc).isBlank()) {
+                names.add(String.valueOf(lymc));
             }
         }
-        return 0;
-    }
-
-    private static int parseChapterToken(String t) {
-        int cn = "一二三四五六七".indexOf(t);
-        if (cn >= 0) {
-            return cn + 1;
+        if (names.isEmpty()) {
+            return "没有精确匹配到「" + named + "」的流域，请补充完整名称后再试。";
         }
-        int fw = "１２３４５６７".indexOf(t);
-        if (fw >= 0) {
-            return fw + 1;
-        }
-        try {
-            return Integer.parseInt(t);
-        } catch (NumberFormatException e) {
-            return 0;
-        }
+        return "没有精确匹配到「" + named + "」的流域，相近的有：" + String.join("、", names) + "。请补充完整名称后再问。";
     }
 
     private String buildStatusReply(String batchNo, String lybm, String modelReply) {
@@ -1316,7 +1088,10 @@ public class ShReportAgentService {
                                  SseEmitter emitter, Object sseLock) {
         appendChatUserTurn(ctx, conversationId, userMessage);
         List<ChatMessage> messages = new ArrayList<>();
-        messages.add(SystemMessage.from(CHAT_SYSTEM_PROMPT));
+        String chatPrompt = loadPrompt(chatPromptAppId, "问答");
+        if (chatPrompt != null) {
+            messages.add(SystemMessage.from(chatPrompt));
+        }
         JSONArray history = ctx.getJSONArray("history");
         int from = Math.max(0, history.size() - 1 - (CHAT_HISTORY_WINDOW - 1));
         for (int i = from; i < history.size() - 1; i++) {

@@ -11,7 +11,6 @@ import org.jeecg.modules.airag.shreport.agent.GeneralAgentToolSupport;
 import org.jeecg.modules.airag.shreport.constants.ShReportConstants;
 import org.jeecg.modules.airag.shreport.entity.ShReportAgentSession;
 import org.jeecg.modules.airag.shreport.mapper.ShReportAgentSessionMapper;
-import org.jeecg.modules.airag.shreport.service.ShReportAgentService;
 import org.jeecg.modules.airag.shreport.service.ShReportDataQueryService;
 import org.jeecg.modules.airag.shreport.service.ShReportGenerateService;
 import org.jeecg.modules.system.entity.SysPermission;
@@ -181,18 +180,19 @@ public class GeneralAgentTools {
                 .name(GeneralAgentToolSupport.TOOL_QUERY_SURVEY_STATS)
                 .description("查询山洪灾害风险隐患调查的统计数据：小流域数量、防治对象、隐患点、风险隐患类型、县区/乡镇分布、清单等，返回带出处的统计表。"
                         + "\n\n - 用户问到数量、多少个、分布、清单、统计时必须调用本工具，禁止凭记忆给出数字。"
-                        + "\n\n - question 传用户的原话；用户提到某个小流域时用 watershed 传流域名称，没提到就不传（表示全域）。"
+                        + "\n\n - question 传用户的原话；用户提到某个小流域时用 watershed 传流域名称（全称、简称或别名都可以），没提到就不传（表示全域）。"
+                        + "\n\n - dataQuery 必填，根据用户问法选择最贴切的一类。"
                         + "\n\n - 回答以 answer 字段的内容为准，可以整理成表格，但数字不要改动，并说明数据来自调查成果库。")
                 .parameters(JsonObjectSchema.builder()
                         .addStringProperty("question", "用户的原话，必填")
-                        .addStringProperty("watershed", "小流域名称，可选，例如：大崖沟流域")
-                        .addStringProperty("dataQuery", "查询类别，可选，不确定就不传（系统按问题自动判断）：overview 总体概况、by_type 按类型、by_county 按县区、"
+                        .addStringProperty("watershed", "小流域名称，可选，例如：大崖沟流域、吕家河")
+                        .addStringProperty("dataQuery", "查询类别，必填：overview 总体概况（数量/人口汇总）、by_type 防治对象按类型、by_county 按县区、"
                                 + "by_town 按乡镇、risk 风险隐患、culvert 桥涵坝阻水、gully 沟滩占地、list_objects 防治对象清单、list_watersheds 小流域清单")
                         .addStringProperty("county", "县区过滤，可选")
                         .addStringProperty("town", "乡镇过滤，可选")
                         .addStringProperty("ftp", "防治对象类型过滤，可选，例如：居民户、学校、医院")
                         .addStringProperty("keyword", "名称关键词过滤，可选")
-                        .required("question")
+                        .required("question", "dataQuery")
                         .build())
                 .build();
     }
@@ -216,7 +216,7 @@ public class GeneralAgentTools {
                 }
                 String dataQuery = args.getString("dataQuery");
                 if (!ShReportConstants.SUPPORTED_DATA_QUERIES.contains(dataQuery)) {
-                    dataQuery = ShReportAgentService.guessDataQuery(args.getString("question"));
+                    dataQuery = ShReportConstants.Q_OVERVIEW;
                 }
                 String answer = shReportDataQueryService.query(dataQuery,
                         StringUtils.trimToNull(args.getString("county")), StringUtils.trimToNull(args.getString("town")),

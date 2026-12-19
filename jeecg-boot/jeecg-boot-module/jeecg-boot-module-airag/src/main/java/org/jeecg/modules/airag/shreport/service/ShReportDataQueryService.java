@@ -37,7 +37,7 @@ public class ShReportDataQueryService {
      * @param boundLybm 非空表示仅统计该流域（wscd）；空表示全域
      */
     public String query(String dataQuery, String county, String town, String ftp, String keyword, String boundLybm) {
-        String q = ShReportConstants.SUPPORTED_DATA_QUERIES.contains(dataQuery) ? dataQuery : ShReportConstants.Q_OVERVIEW;
+        String q = dataQuery != null && ShReportConstants.SUPPORTED_DATA_QUERIES.contains(dataQuery) ? dataQuery : ShReportConstants.Q_OVERVIEW;
         switch (q) {
             case ShReportConstants.Q_BY_TYPE:
                 return table("防治对象类型统计", objectRows(
@@ -144,8 +144,21 @@ public class ShReportDataQueryService {
             args.add("%" + keyword.trim() + "%");
             args.add("%" + keyword.trim() + "%");
         }
-        String cond = where.length() == 0 ? "" : " WHERE" + where.substring(0, where.length() - 4);
-        return pgQueryService.queryForList("SELECT " + select + " FROM sh_survey_object" + cond + tail, args.toArray());
+        String cond;
+        String restTail = tail;
+        if (where.length() > 0) {
+            cond = " WHERE" + where.substring(0, where.length() - 4);
+        } else if (tail != null && tail.startsWith(" AND ")) {
+            // 这类尾巴条件原本接在过滤条件之后，没有过滤条件时要自己作为 WHERE 开头，否则会拼出「FROM 表 AND ...」
+            cond = " WHERE " + tail.substring(5);
+            restTail = "";
+        } else {
+            cond = "";
+        }
+        if (restTail == null) {
+            restTail = "";
+        }
+        return pgQueryService.queryForList("SELECT " + select + " FROM sh_survey_object" + cond + restTail, args.toArray());
     }
 
     /**

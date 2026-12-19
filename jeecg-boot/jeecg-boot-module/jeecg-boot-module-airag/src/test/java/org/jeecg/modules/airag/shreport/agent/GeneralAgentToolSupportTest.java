@@ -2,7 +2,6 @@ package org.jeecg.modules.airag.shreport.agent;
 
 import com.alibaba.fastjson.JSONObject;
 import org.jeecg.modules.airag.shreport.constants.ShReportConstants;
-import org.jeecg.modules.airag.shreport.service.ShReportAgentService;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashMap;
@@ -62,23 +61,11 @@ class GeneralAgentToolSupportTest {
     }
 
     @Test
-    void handoffMessagesAreRecognizedByReportAssistantRules() {
-        ShReportAgentService assistant = new ShReportAgentService();
-
-        JSONObject whole = assistant.ruleBasedIntent(GeneralAgentToolSupport.buildGenerateMessage(0, null));
-        assertEquals("GENERATE_ALL", whole.getString("action"));
-
-        JSONObject chapter = assistant.ruleBasedIntent(GeneralAgentToolSupport.buildGenerateMessage(3, "把表格再细化一下"));
-        assertEquals("GENERATE_CHAPTER", chapter.getString("action"));
-        assertEquals(3, chapter.getIntValue("chapterNo"));
-        assertEquals(GeneralAgentToolSupport.buildGenerateMessage(3, "把表格再细化一下"), chapter.getString("requirement"));
-
-        // 修改要求里带“分析一下”这类词，仍然是修改指令而不是咨询
-        JSONObject withAnalysis = assistant.ruleBasedIntent(GeneralAgentToolSupport.buildGenerateMessage(4, "重新分析一下壅水计算"));
-        assertEquals("GENERATE_CHAPTER", withAnalysis.getString("action"));
-
-        JSONObject noRequirement = assistant.ruleBasedIntent(GeneralAgentToolSupport.buildGenerateMessage(1, " "));
-        assertEquals("修改第1章", noRequirement.getString("requirement"));
+    void handoffMessagesAreStable() {
+        assertEquals("生成整份报告", GeneralAgentToolSupport.buildGenerateMessage(0, null));
+        assertEquals("修改第3章：把表格再细化一下", GeneralAgentToolSupport.buildGenerateMessage(3, "把表格再细化一下"));
+        assertEquals("修改第4章：重新分析一下壅水计算", GeneralAgentToolSupport.buildGenerateMessage(4, "重新分析一下壅水计算"));
+        assertEquals("修改第1章", GeneralAgentToolSupport.buildGenerateMessage(1, " "));
     }
 
     @Test
