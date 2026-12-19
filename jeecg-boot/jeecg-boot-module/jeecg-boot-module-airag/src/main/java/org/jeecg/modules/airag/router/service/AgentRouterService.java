@@ -8,6 +8,7 @@ import org.jeecg.modules.airag.router.entity.AgentRoute;
 import org.jeecg.modules.airag.router.model.ClarifyOption;
 import org.jeecg.modules.airag.router.model.PendingRoute;
 import org.jeecg.modules.airag.router.model.RouteCandidate;
+import org.jeecg.modules.airag.router.model.RouteClarify;
 import org.jeecg.modules.airag.router.model.RouteContext;
 import org.jeecg.modules.airag.router.model.RouteDecision;
 import org.jeecg.modules.airag.router.model.RouteSettings;
@@ -63,7 +64,10 @@ public class AgentRouterService {
     @Autowired(required = false)
     private DecisionRouteLayer decisionRouteLayer;
 
-    //update-begin---author:zcode---date:20261219---for:【通用智能体】路由阶段2/3 语义层与决策层接入-----------
+    @Autowired(required = false)
+    private LlmRouteLayer llmRouteLayer;
+
+    //update-begin---author:zcode---date:20261219---for:【通用智能体】路由阶段2/3/4 语义层、决策层与LLM路由层接入-----------
     public RouteDecision route(RouteContext ctx) {
         long start = System.currentTimeMillis();
         if (ctx == null) {
@@ -188,11 +192,107 @@ public class AgentRouterService {
     }
 
     /**
-     * 决策层之后的扩展点：阶段 4 接入 LLM 路由层。
+     * 决策层之后进入 LLM 路由层：模糊/多意图/需要推理参数的请求由配置的路由提示词输出结构化 JSON；
+     * 低置信/缺必填参数进入澄清，模型调用异常/不可用时返回 null 由 route() 兜底现有 LLM+工具循环。
      */
     protected RouteDecision routeAfterDecision(RouteContext ctx, RouteSnapshot snapshot, Set<String> allowedCodes,
                                                RouteTrace trace, List<RouteCandidate> suggestedCandidates) {
+        if (llmRouteLayer == null) {
+            return null;
+        }
+        try {
+            LlmRouteLayer.LlmOutcome outcome = llmRouteLayer.route(ctx, snapshot, allowedCodes, trace, suggestedCandidates);
+            if (outcome == null || outcome.isFailed()) {
+                return null;
+            }
+            RouteSettings settings = snapshot.getSettings();
+            if (outcome.getClarify() != null || outcome.isClarifyFallback()) {
+                RouteClarify clarify = outcome.getClarify();
+                List<ClarifyOption> rawOptions = clarify == null || clarify.getOptions() == null
+                        ? new ArrayList<>() : clarify.getOptions();
+                List<ClarifyOption> filtered = filterClarifyOptions(rawOptions, snapshot, allowedCodes);
+                if (filtered.isEmpty()) {
+                    List<AgentRoute> optionRoutes = new ArrayList<>();
+                    if (suggestedCandidates != null) {
+                        for (RouteCandidate candidate : suggestedCandidates) {
+                            AgentRoute route = candidate == null ? null : snapshot.route(candidate.getRouteCode());
+                            if (route != null && RouteConstants.STATUS_ENABLE.equalsIgnoreCase(route.getStatus())
+                                    && allowedCodes.contains(route.getCode()) && !optionRoutes.contains(route)) {
+                                optionRoutes.add(route);
+                            }
+                        }
+                    }
+                    if (optionRoutes.isEmpty()) {
+                        for (AgentRoute route : snapshot.getRoutes()) {
+                            if (route != null && RouteConstants.STATUS_ENABLE.equalsIgnoreCase(route.getStatus())
+                                    && allowedCodes.contains(route.getCode())) {
+                                optionRoutes.add(route);
+                            }
+                        }
+                    }
+                    filtered = clarifyService.optionsFromRoutes(optionRoutes, settings);
+                }
+                List<ClarifyOption> normalized = clarifyService.normalizeOptions(filtered, settings);
+                String question = clarify != null && StringUtils.isNotBlank(clarify.getQuestion())
+                        ? clarify.getQuestion() : settings.getString(RouteConstants.CFG_DEFAULT_QUESTION);
+                RouteDecision decision = new RouteDecision();
+                decision.setTargetType(RouteConstants.TARGET_CLARIFY);
+                decision.setLayer(RouteConstants.LAYER_CLARIFY);
+                decision.setConfidence(outcome.getConfidence());
+                decision.setReason(StringUtils.defaultIfBlank(outcome.getReason(), "llm clarify"));
+                decision.setClarify(new RouteClarify(StringUtils.defaultString(question), normalized));
+                trace.putCandidate(RouteConstants.LAYER_CLARIFY, "options=" + normalized.size());
+                return decision;
+            }
+            if (StringUtils.isNotBlank(outcome.getRouteCode())) {
+                AgentRoute route = snapshot.route(outcome.getRouteCode());
+                if (route == null || !allowedCodes.contains(route.getCode())) {
+                    return null;
+                }
+                RouteParamValidator.Result validated = paramValidator.validate(route, ctx, outcome.getArgs(), snapshot);
+                if (!validated.isValid()) {
+                    RouteDecision decision = missingArgDecision(route, validated, snapshot, RouteConstants.LAYER_LLM, trace);
+                    decision.setArgs(validated.getArgs());
+                    return decision;
+                }
+                return routedDecision(route, validated.getArgs(), RouteConstants.LAYER_LLM,
+                        outcome.getConfidence(), outcome.getReason(), snapshot, trace);
+            }
+        } catch (Exception e) {
+            log.warn("[AgentRouter]LLM 路由层异常已降级: {}", e.getMessage());
+            trace.putCandidate(RouteConstants.LAYER_LLM + "_ERROR", e.getMessage());
+        }
         return null;
+    }
+
+    private List<ClarifyOption> filterClarifyOptions(List<ClarifyOption> rawOptions, RouteSnapshot snapshot, Set<String> allowedCodes) {
+        List<ClarifyOption> out = new ArrayList<>();
+        if (rawOptions == null) {
+            return out;
+        }
+        for (ClarifyOption option : rawOptions) {
+            if (option == null) {
+                continue;
+            }
+            String routeCode = StringUtils.trimToNull(option.getRouteCode());
+            if (routeCode == null && snapshot.route(option.getCode()) != null) {
+                routeCode = option.getCode();
+            }
+            if (routeCode == null) {
+                continue;
+            }
+            AgentRoute route = snapshot.route(routeCode);
+            if (route == null || !RouteConstants.STATUS_ENABLE.equalsIgnoreCase(route.getStatus())
+                    || !allowedCodes.contains(routeCode)) {
+                continue;
+            }
+            option.setRouteCode(routeCode);
+            if (option.getArgs() == null) {
+                option.setArgs(new LinkedHashMap<>());
+            }
+            out.add(option);
+        }
+        return out;
     }
 
     protected Set<String> resolvePermissions(RouteContext ctx) {

@@ -67,4 +67,5 @@ public final class RouteConstants {
     public static final String CFG_DECISION_MAX_OPTIONS = "decision_max_options";
     public static final String CFG_LLM_THRESHOLD = "llm_threshold";
     public static final String CFG_LLM_MAX_RETRIES = "llm_max_retries";
+    public static final String CFG_ROUTE_ARGS_TEMPLATE = "route_args_system_template";
 }

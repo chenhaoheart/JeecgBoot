@@ -1516,6 +1516,11 @@ public class AiragChatServiceImpl implements IAiragChatService {
         if (routeDecision != null && !routeDecision.isFallback() && StringUtils.isNotBlank(routeDecision.getExecutionPrompt())) {
             appendMessage(messages, new SystemMessage(routeDecision.getExecutionPrompt()), chatConversation, topicId);
         }
+        if (routeDecision != null && !routeDecision.isFallback() && !routeDecision.isClarify()
+                && !shouldExecuteDirect(routeDecision)
+                && routeDecision.getArgs() != null && !routeDecision.getArgs().isEmpty()) {
+            appendRouteArgsContext(messages, chatConversation, topicId, routeDecision);
+        }
 
         AIChatParams aiChatParams = new AIChatParams();
         if (surveyKbHandled) {
@@ -2586,6 +2591,21 @@ public class AiragChatServiceImpl implements IAiragChatService {
         aiChatParams.setPluginIds(filtered.isEmpty() ? null : filtered);
     }
 
+    private void appendRouteArgsContext(List<ChatMessage> messages, ChatConversation chatConversation, String topicId, RouteDecision decision) {
+        try {
+            String template = agentRouterService.loadSnapshot().getSettings()
+                    .getString(RouteConstants.CFG_ROUTE_ARGS_TEMPLATE);
+            if (StringUtils.isBlank(template)) {
+                return;
+            }
+            String prompt = template.replace("{routeCode}", StringUtils.defaultString(decision.getRouteCode()))
+                    .replace("{args}", JSON.toJSONString(decision.getArgs()));
+            appendMessage(messages, new SystemMessage(prompt), chatConversation, topicId);
+        } catch (Exception e) {
+            log.warn("[通用智能体]追加路由参数上下文失败: {}", e.getMessage());
+        }
+    }
+
     private Map<ToolSpecification, ToolExecutor> filterToolsByName(Map<ToolSpecification, ToolExecutor> all, List<String> allowedNames) {
         Map<ToolSpecification, ToolExecutor> filtered = new LinkedHashMap<>();
         if (all == null || all.isEmpty() || allowedNames == null || allowedNames.isEmpty()) {
@@ -2676,14 +2696,12 @@ public class AiragChatServiceImpl implements IAiragChatService {
             sendDirectAssistantText(requestId, chatConversation, topicId, messages, sendParams, errorText);
             return false;
         }
-        ToolExecutionRequest request = ToolExecutionRequest.builder()
-                .id(toolCallId)
-                .name(toolName)
-                .arguments(argsJson)
-                .build();
-        appendMessage(messages, AiMessage.from("", Collections.singletonList(request)), chatConversation, topicId);
-        appendMessage(messages, ToolExecutionResultMessage.from(request, StringUtils.defaultString(outcome.getResultText())),
-                chatConversation, topicId);
+        // 将工具结果作为最后一条用户消息交给对话模型组织最终回复（工具结果消息不能作为初始输入的最后一条消息，且不写入会话历史）
+        JSONObject toolPayload = new JSONObject(true);
+        toolPayload.put("tool", outcome.getToolName());
+        toolPayload.put("input", args);
+        toolPayload.put("result", StringUtils.defaultString(outcome.getResultText()));
+        messages.add(UserMessage.from(toolPayload.toJSONString()));
         return true;
     }
 
