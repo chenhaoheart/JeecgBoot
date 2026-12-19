@@ -60,7 +60,10 @@ public class AgentRouterService {
     @Autowired(required = false)
     private SemanticRouteLayer semanticRouteLayer;
 
-    //update-begin---author:zcode---date:20261219---for:【通用智能体】路由阶段2 语义层接入-----------
+    @Autowired(required = false)
+    private DecisionRouteLayer decisionRouteLayer;
+
+    //update-begin---author:zcode---date:20261219---for:【通用智能体】路由阶段2/3 语义层与决策层接入-----------
     public RouteDecision route(RouteContext ctx) {
         long start = System.currentTimeMillis();
         if (ctx == null) {
@@ -155,10 +158,40 @@ public class AgentRouterService {
     }
 
     /**
-     * 语义层之后的扩展点：阶段 3/4 接入决策层与 LLM 路由层。
+     * 语义层之后进入决策层（固定选项单选）；决策层不可用或低置信时继续后续层。
      */
     protected RouteDecision routeAfterSemantic(RouteContext ctx, RouteSnapshot snapshot, Set<String> allowedCodes,
                                                RouteTrace trace, List<RouteCandidate> semanticCandidates) {
+        List<RouteCandidate> nextCandidates = semanticCandidates == null ? new ArrayList<>() : new ArrayList<>(semanticCandidates);
+        if (decisionRouteLayer != null && !nextCandidates.isEmpty()) {
+            try {
+                DecisionRouteLayer.DecisionOutcome outcome = decisionRouteLayer.decide(ctx, snapshot, allowedCodes, nextCandidates, trace);
+                if (outcome != null && outcome.getRouteCode() != null) {
+                    AgentRoute route = snapshot.route(outcome.getRouteCode());
+                    if (route != null && allowedCodes.contains(route.getCode())) {
+                        if (outcome.isValid()) {
+                            return routedDecision(route, outcome.getArgs(), RouteConstants.LAYER_DECISION,
+                                    outcome.getConfidence(), outcome.getReason(), snapshot, trace);
+                        }
+                        // 决策已选定路由但缺必填参数：把该路由作为建议路由交给后续 LLM 路由层补参
+                        nextCandidates = new ArrayList<>();
+                        nextCandidates.add(new RouteCandidate(route.getCode(), route.getName(), outcome.getConfidence(), null));
+                        trace.putCandidate(RouteConstants.LAYER_DECISION + "_SUGGESTED", route.getCode());
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("[AgentRouter]决策层异常已跳过: {}", e.getMessage());
+                trace.putCandidate(RouteConstants.LAYER_DECISION + "_ERROR", e.getMessage());
+            }
+        }
+        return routeAfterDecision(ctx, snapshot, allowedCodes, trace, nextCandidates);
+    }
+
+    /**
+     * 决策层之后的扩展点：阶段 4 接入 LLM 路由层。
+     */
+    protected RouteDecision routeAfterDecision(RouteContext ctx, RouteSnapshot snapshot, Set<String> allowedCodes,
+                                               RouteTrace trace, List<RouteCandidate> suggestedCandidates) {
         return null;
     }
 
