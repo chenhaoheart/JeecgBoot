@@ -39,12 +39,12 @@
       </div>
     </a-tooltip>
 
-    <!-- 视图入口：对话悬浮窗 / 生成流水线 -->
-    <a-tooltip :title="chatOpen ? '收起 AI 对话悬浮窗' : '打开 AI 对话悬浮窗'">
-      <button type="button" class="hd-action" :class="{ active: chatOpen }" @click="emit('update:chatOpen', !chatOpen)">
+    <!-- 视图入口：打开全局通用 AI 对话框（同一对话窗口/同一会话） / 生成流水线 -->
+    <a-tooltip :title="aiVisible ? '查看 AI 对话（全局悬浮窗）' : '打开 AI 对话（全局悬浮窗）'">
+      <button type="button" class="hd-action" :class="{ active: aiVisible }" @click="openGlobalChat">
         <RobotOutlined />
         <span>AI 对话</span>
-        <span class="action-led" :class="{ on: chatOpen }"></span>
+        <span class="action-led" :class="{ on: aiVisible }"></span>
       </button>
     </a-tooltip>
 
@@ -67,15 +67,22 @@
   import { DownloadOutlined, EnvironmentOutlined, FileDoneOutlined, LoadingOutlined, PartitionOutlined, RobotOutlined } from '@ant-design/icons-vue';
   import { statusMeta } from './reportStatus';
   import { useReportSession } from '../useReportSession';
+  import { useAiAssistant } from '/@/views/dashboard/ai/components/float/useAiAssistant';
+  import { requestFocusConversation, unifiedChatState } from '../unifiedChatBridge';
 
   defineOptions({ name: 'ShReportToolbar' });
 
-  defineProps<{ chatOpen: boolean; graphOpen: boolean }>();
+  defineProps<{ graphOpen: boolean }>();
   const emit = defineEmits<{
-    (e: 'update:chatOpen', v: boolean): void;
     (e: 'update:graphOpen', v: boolean): void;
     (e: 'go-chapter'): void;
   }>();
+
+  const { visible: aiVisible, openAiAssistant } = useAiAssistant();
+  function openGlobalChat() {
+    requestFocusConversation(unifiedChatState.conversationId);
+    openAiAssistant();
+  }
 
   const {
     chapters,

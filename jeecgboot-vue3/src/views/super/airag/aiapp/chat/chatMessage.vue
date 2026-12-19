@@ -1,5 +1,5 @@
 <template>
-  <div class="chat" :class="[inversion === 'user' ? 'self' : 'chatgpt']" v-if="getText || hasFlowOutputSegments || (images && images.length > 0) || props.error || (props.presetQuestion && props.presetQuestion.length>0) || (props.clarifyOptions && props.clarifyOptions.length > 0)">
+  <div class="chat" :class="[inversion === 'user' ? 'self' : 'chatgpt']" v-if="getText || hasFlowOutputSegments || (images && images.length > 0) || props.error || (props.presetQuestion && props.presetQuestion.length>0) || (props.clarifyOptions && props.clarifyOptions.length > 0) || hasReportProgress || hasReportOutline || (reportSources && reportSources.length > 0)">
     <div class="avatar" v-if="showAvatar !== 'no'">
       <img v-if="inversion === 'user'" :src="avatar()" />
       <img v-else :src="getAiImg()" />
@@ -93,6 +93,45 @@
       <div class="msgArea" v-else-if="!hasFlowOutputSegments && !isCard && !isCardConfig" :class="showAvatar == 'no' ? 'hidden-avatar' : ''">
         <chatText :text="text" :inversion="inversion" :error="error" :errorMsg="errorMsg" :currentToolTag="currentToolTag" :loading="loading" :referenceKnowledge="referenceKnowledge" :isLast="isLast"></chatText>
       </div>
+      <!--update-begin---author:zcode---date:20261219---for:【对话融合】报告进度/大纲/参考来源渲染---------->
+      <div v-if="inversion === 'ai' && progressItems.length" class="report-progress-card">
+        <div class="rp-head" @click="progressOpen = !progressOpen">
+          <span class="rp-title">执行过程</span>
+          <span class="rp-sub">{{ progressDone }}/{{ progressItems.length }} 项完成</span>
+          <span class="rp-caret">{{ progressOpen ? '▾' : '▸' }}</span>
+        </div>
+        <div v-show="progressOpen" class="rp-body">
+          <div v-for="p in progressItems" :key="p.chapterNo" class="rp-row" :class="'is-' + progressState(p)">
+            <span class="rp-icon">{{ progressIcon(p) }}</span>
+            <span class="rp-text">{{ p.text }}</span>
+          </div>
+        </div>
+      </div>
+      <div
+        v-if="inversion === 'ai' && reportOutline && reportOutline.outline && reportOutline.outline.length"
+        class="report-outline-card"
+      >
+        <div class="roc-title">
+          报告大纲确认<span v-if="reportOutline.lymc">（{{ reportOutline.lymc }}）</span>
+        </div>
+        <div class="roc-body">
+          <div v-for="ch in reportOutline.outline" :key="ch.chapterNo" class="roc-chapter">
+            <div class="roc-ch-name">{{ ch.chapterName || '第' + ch.chapterNo + '章' }}</div>
+            <div class="roc-secs">{{ (ch.sections || []).join('、') }}</div>
+          </div>
+        </div>
+        <div class="roc-actions">
+          <a-button size="small" type="primary" :disabled="loading" @click="confirmReportOutline">确认大纲并生成</a-button>
+        </div>
+      </div>
+      <div v-if="inversion === 'ai' && reportSources && reportSources.length" class="report-sources">
+        <div class="rs-title">一期调查成果参考来源</div>
+        <div v-for="(s, si) in reportSources" :key="si" class="rs-item">
+          <span class="rs-name">《{{ s.docName }}》</span>
+          <span v-if="s.score != null" class="rs-score">相似度 {{ s.score }}</span>
+        </div>
+      </div>
+      <!--update-end---author:zcode---date:20261219---for:【对话融合】报告进度/大纲/参考来源渲染---------->
       <div v-if="presetQuestion" v-for="item in presetQuestion" class="question" @click="presetQuestionClick(item.descr)">
         <span>{{item.descr}}</span>
       </div>
@@ -126,7 +165,7 @@
 
   const { domainUrl, viewUrl } = useGlobSetting();
   //update-begin---author:wangshuai---date:20260827---for：【LHZP-1614】【AI】思考过程不显示工具调用---
-  const props = defineProps(['dateTime', 'text', 'inversion', 'error', 'loading','errorMsg', 'currentToolTag', 'thinkingToolTags', 'appData','presetQuestion','images','retrievalText', 'referenceKnowledge', 'eventType', 'showAvatar',"files", 'isLast', 'flowOutputSegments', 'clarifyOptions']);
+  const props = defineProps(['dateTime', 'text', 'inversion', 'error', 'loading','errorMsg', 'currentToolTag', 'thinkingToolTags', 'appData','presetQuestion','images','retrievalText', 'referenceKnowledge', 'eventType', 'showAvatar',"files", 'isLast', 'flowOutputSegments', 'clarifyOptions', 'reportProgress', 'reportOutline', 'reportSources']);
   //update-end---author:wangshuai---date:20260827---for：【LHZP-1614】【AI】思考过程不显示工具调用---
 
   const uuid = ref<any>(buildUUID());
@@ -209,7 +248,7 @@
   const avatar = () => {
     return getFileAccessHttpUrl(userInfo?.avatar) || defaultAvatar;
   };
-  const emit = defineEmits(['send']);
+  const emit = defineEmits(['send', 'confirm-outline']);
   const getAiImg = () => {
     return getFileAccessHttpUrl(props.appData?.icon) || defaultImg;
   };
@@ -224,9 +263,52 @@
 
   //update-begin---author:zcode---date:20261219---for:【通用智能体】澄清选项点击向上发送-----------
   function clarifyOptionClick(opt) {
-    emit("send", { __clarify: true, code: opt?.code, label: opt?.label, routeCode: opt?.routeCode });
+    emit("send", { __clarify: true, code: opt?.code, label: opt?.label, routeCode: opt?.routeCode, args: opt?.args });
   }
   //update-end---author:zcode---date:20261219---for:【通用智能体】澄清选项点击向上发送-----------
+
+  //update-begin---author:zcode---date:20261219---for:【对话融合】报告进度/大纲卡片逻辑----------
+  const progressOpen = ref(true);
+  const progressItems = computed(() => {
+    const map = props.reportProgress || {};
+    return Object.keys(map)
+      .map((k) => map[k])
+      .filter(Boolean)
+      .sort((a: any, b: any) => Number(a.chapterNo) - Number(b.chapterNo));
+  });
+  const hasReportProgress = computed(() => progressItems.value.length > 0);
+  const hasReportOutline = computed(
+    () => !!(props.reportOutline && Array.isArray(props.reportOutline.outline) && props.reportOutline.outline.length)
+  );
+  const progressDone = computed(() => progressItems.value.filter((p: any) => progressState(p) === 'done').length);
+  function progressState(p: any): 'run' | 'fail' | 'done' {
+    const status = String(p?.status || '');
+    if (status.includes('失败') || status.includes('错误')) {
+      return 'fail';
+    }
+    if (status.includes('生成中') || status.includes('排队') || status.includes('重试')) {
+      return 'run';
+    }
+    return 'done';
+  }
+  function progressIcon(p: any) {
+    const st = progressState(p);
+    if (st === 'run') {
+      return '⏳';
+    }
+    if (st === 'fail') {
+      return '❌';
+    }
+    return '✅';
+  }
+  function confirmReportOutline() {
+    const outline = props.reportOutline?.outline;
+    if (!outline || !outline.length) {
+      return;
+    }
+    emit('confirm-outline', props.reportOutline);
+  }
+  //update-end---author:zcode---date:20261219---for:【对话融合】报告进度/大纲卡片逻辑----------
 
   /**
    * 获取图片
@@ -654,4 +736,97 @@
       width: 100%;
     }
   }
+  /*update-begin---author:zcode---date:20261219---for:【对话融合】报告进度/大纲/来源样式----------*/
+  .report-progress-card,
+  .report-outline-card,
+  .report-sources {
+    margin-top: 8px;
+    padding: 8px 12px;
+    font-size: 12px;
+    background: #f7f9fc;
+    border: 1px solid #e8eef7;
+    border-radius: 8px;
+  }
+  .report-progress-card {
+    .rp-head {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      cursor: pointer;
+      user-select: none;
+    }
+    .rp-title {
+      font-weight: 600;
+      color: #344054;
+    }
+    .rp-sub {
+      color: #98a2b3;
+    }
+    .rp-caret {
+      margin-left: auto;
+      color: #98a2b3;
+    }
+    .rp-body {
+      margin-top: 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .rp-row {
+      display: flex;
+      gap: 6px;
+      align-items: flex-start;
+      color: #475467;
+      &.is-run {
+        color: #1677ff;
+      }
+      &.is-fail {
+        color: #d4380d;
+      }
+    }
+  }
+  .report-outline-card {
+    .roc-title {
+      margin-bottom: 6px;
+      font-weight: 600;
+      color: #344054;
+    }
+    .roc-body {
+      max-height: 260px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .roc-ch-name {
+      font-weight: 500;
+      color: #1d2939;
+    }
+    .roc-secs {
+      color: #667085;
+      line-height: 1.5;
+    }
+    .roc-actions {
+      display: flex;
+      justify-content: flex-end;
+      margin-top: 8px;
+    }
+  }
+  .report-sources {
+    .rs-title {
+      margin-bottom: 4px;
+      font-weight: 600;
+      color: #344054;
+    }
+    .rs-item {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      color: #475467;
+    }
+    .rs-score {
+      color: #98a2b3;
+    }
+  }
+  /*update-end---author:zcode---date:20261219---for:【对话融合】报告进度/大纲/来源样式----------*/
 </style>

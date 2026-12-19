@@ -6,6 +6,7 @@ import com.alibaba.fastjson.JSONObject;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.jeecg.common.util.RedisUtil;
+import org.jeecg.modules.airag.app.consts.AiAppConsts;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.RedisTemplate;
@@ -189,7 +190,7 @@ public class UnifiedChatSessionStore {
         JSONObject session = new JSONObject(true);
         session.put("conversationId", conversationId);
         session.put("userId", userId);
-        session.put("appId", "");
+        session.put("appId", AiAppConsts.DEFAULT_APP_ID);
         session.put("sessionType", "");
         session.put("title", "");
         session.put("createTime", now);

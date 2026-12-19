@@ -1,28 +1,12 @@
 <template>
   <PageWrapper dense content-full-height fixed-height>
     <div class="report-workbench">
-      <ReportToolbar
-        :chat-open="chatOpen"
-        :graph-open="graphOpen"
-        @update:chat-open="chatOpen = $event"
-        @update:graph-open="onToggleGraph"
-        @go-chapter="chapterTab = 'chapters'"
-      />
+      <ReportToolbar :graph-open="graphOpen" @update:graph-open="onToggleGraph" @go-chapter="chapterTab = 'chapters'" />
       <div class="wb-body">
         <!-- 主体全宽：章节审核 / 流域资料 -->
         <ChapterPanel v-model:tab="chapterTab" class="wb-main" />
       </div>
     </div>
-
-    <!-- 对话改为悬浮窗：可拖拽、缩放、最大化，历史会话收进窗内抽屉 -->
-    <ShChatFloat
-      ref="chatRef"
-      v-model:open="chatOpen"
-      @refresh="onRefresh"
-      @progress="onProgress"
-      @outline="onOutline"
-      @graph="onGraph"
-    />
 
     <GraphFloat
       :open="graphOpen"
@@ -48,10 +32,10 @@
   import GraphFloat from './components/GraphFloat.vue';
   import OutlineConfirm from './components/OutlineConfirm.vue';
   import ReportToolbar from './components/ReportToolbar.vue';
-  import ShChatFloat from './components/ShChatFloat.vue';
-  import { IOutlineChapter, bindWatershed } from './ShReportAssistant.api';
-  import { type ReportHandoff, consumeReportHandoff, onReportHandoff } from './reportHandoff';
+  import { IOutlineChapter } from './ShReportAssistant.api';
   import { useReportSession } from './useReportSession';
+  import { onReportEvent } from './reportEventBus';
+  import { sendUnifiedRouteAction, unifiedChatState } from './unifiedChatBridge';
 
   // 组件名必须与路由名一致，供 keep-alive 缓存（切换页签后返回不丢失会话）
   defineOptions({ name: 'super-airag-shreport-ShReportAssistant' });
@@ -63,20 +47,14 @@
     setProgress,
     conversationId,
     consumePendingGenerate,
-    loading,
-    activeSession,
-    createNewConversation,
-    applyWatershed,
+    init,
   } = useReportSession();
   const route = useRoute();
   const router = useRouter();
 
   /** 主体页签：章节审核 / 流域资料 */
   const chapterTab = ref<'chapters' | 'materials'>('chapters');
-  /** 悬浮对话框：进入页面默认打开在右下角 */
-  const chatOpen = ref(true);
 
-  const chatRef = ref<InstanceType<typeof ShChatFloat>>();
   const graphEvent = ref<Record<string, any> | null>(null);
   const graphOpen = ref(false);
   const graphMinimized = ref(false);
@@ -123,34 +101,44 @@
     { deep: true }
   );
 
-  // 大纲两阶段
+  // 大纲两阶段（兼容工作台弹窗：通用对话框内也会渲染 REPORT_OUTLINE 确认卡片）
   const outlineOpen = ref(false);
   const outlineData = ref<IOutlineChapter[]>([]);
-
-  /**
-   * 流程完成后的刷新：对齐会话上下文（批次/流域）再拉章节。
-   * 不依赖事件批次号必须和当前一致，避免漏掉刚写完的内容。
-   */
-  function onRefresh(_evtBatchNo: string) {
-    refreshChapters({ silent: true });
-  }
-
-  /** SSE 章节级进度：乐观更新卡片状态 */
-  function onProgress(p: { chapterNo: number; status: string; batchNo: string }) {
-    if (!p.batchNo || p.batchNo === batchNo.value) {
-      setProgress(p.chapterNo, p.status);
-    }
-  }
 
   function onOutline(outline: IOutlineChapter[]) {
     outlineData.value = outline || [];
     outlineOpen.value = true;
   }
 
+  /** SSE 章节级进度（事件总线在主对话框收到事件后广播） */
+  function onProgress(p: { chapterNo: number; status: string; batchNo: string }) {
+    if (!p?.batchNo || p.batchNo === batchNo.value) {
+      setProgress(p.chapterNo, p.status);
+    }
+  }
+
   async function onOutlineConfirm(outline: IOutlineChapter[]) {
     outlineOpen.value = false;
-    // 复用悬浮对话里的 SSE 读取链路，进度/刷新/下载等事件与普通对话一致
-    await (chatRef.value as any)?.submitOutline(outline);
+    if (!conversationId.value) {
+      message.warning('当前没有可用会话，请先在 AI 对话中发起');
+      return;
+    }
+    try {
+      await sendUnifiedRouteAction(
+        conversationId.value,
+        'flood_report_agent',
+        {
+          action: 'confirm_outline',
+          outline,
+          watershed: unifiedChatState.lymc || undefined,
+          watershedCode: unifiedChatState.lybm || undefined,
+          batchNo: unifiedChatState.batchNo || undefined,
+        },
+        '确认大纲'
+      );
+    } catch (e: any) {
+      message.error(e?.message || '确认大纲失败，请在 AI 对话中重试');
+    }
   }
 
   /** 一张图独立页确认后：?lybm=&lymc=&action=generate */
@@ -159,15 +147,27 @@
     if (q.action !== 'generate' || !q.lybm) {
       return;
     }
-    if (!conversationId.value) {
-      return;
-    }
     const lybm = String(q.lybm);
     const lymc = String(q.lymc || q.lybm);
     await router.replace({ path: route.path, query: {} });
+    await init();
     await consumePendingGenerate(lybm, lymc);
     await nextTick();
-    await (chatRef.value as any)?.sendText(`帮我生成${lymc}的整份报告`);
+    try {
+      await sendUnifiedRouteAction(
+        conversationId.value,
+        'flood_report_agent',
+        {
+          action: 'generate',
+          watershed: lymc,
+          watershedCode: lybm,
+          batchNo: unifiedChatState.batchNo || undefined,
+        },
+        `帮我生成${lymc}的整份报告`
+      );
+    } catch (e: any) {
+      message.error(e?.message || '报告任务没能启动，请在 AI 对话框里重试');
+    }
   }
 
   watch(
@@ -177,63 +177,38 @@
     }
   );
 
-  // update-begin---author:zcode---date:20261219---for:【通用智能体】通用智能体的“生成报告”交办到本工作台
-  /**
-   * 通用智能体交办：新建会话 → 等流域在服务端绑定成功 → 在对话里发出指令。
-   * 生成、大纲确认、章节审核都沿用本页原有流程；待办是一次性的，缓存的多个页面实例不会重复执行。
-   */
-  let handoffRunning = false;
-
-  async function runReportHandoff(p: ReportHandoff) {
-    if (handoffRunning) {
+  const stopBus = onReportEvent((evt) => {
+    if (!evt) {
       return;
     }
-    handoffRunning = true;
-    try {
-      chatOpen.value = true;
-      // 等页面就绪：会话列表同步完、进入页面时的断线重连也结束（连续两次空闲才算稳）
-      let idle = 0;
-      for (let i = 0; i < 100 && idle < 2; i++) {
-        idle = loading.value || !conversationId.value ? 0 : idle + 1;
-        if (idle < 2) {
-          await new Promise((resolve) => setTimeout(resolve, 150));
-        }
-      }
-      if (idle < 2) {
-        throw new Error('会话尚未就绪');
-      }
-      // 刚进页面时系统已建好一个空会话，直接复用，避免留下一个空的新会话
-      const current = activeSession();
-      const reusable = !!current && !current.lybm && (current.messages || []).length <= 1;
-      if (!reusable) {
-        await createNewConversation();
-      }
-      // 绑定成功后再发指令：指令到达服务端时流域必须已经绑定好
-      await bindWatershed(conversationId.value, p.lybm, p.lymc);
-      applyWatershed({ lybm: p.lybm, lymc: p.lymc }, false);
-      await nextTick();
-      await (chatRef.value as any)?.sendText(p.message);
-    } catch (e) {
-      message.error(`报告任务没能启动，请在对话框里手动发送「${p.message}」`);
-      console.error('[报告工作台] 通用智能体交办失败', e);
-    } finally {
-      handoffRunning = false;
+    if (evt.type === 'graph' && evt.payload) {
+      onGraph(evt.payload);
+    } else if (evt.type === 'outline' && evt.payload) {
+      onOutline(evt.payload.outline || []);
+    } else if (evt.type === 'progress' && evt.payload) {
+      onProgress(evt.payload);
+    } else if (evt.type === 'refresh') {
+      refreshChapters({ silent: true });
+    } else if (evt.type === 'error' && evt.payload?.message) {
+      message.error(evt.payload.message);
     }
-  }
+  });
 
-  function takeReportHandoff() {
-    const pending = consumeReportHandoff();
-    if (pending) {
-      runReportHandoff(pending);
+  onMounted(async () => {
+    await init();
+    await applyMapQuery();
+  });
+
+  onActivated(async () => {
+    await init();
+    if (conversationId.value) {
+      await refreshChapters({ silent: true });
     }
-  }
+  });
 
-  // 页面已打开（含缓存的实例）时由监听接手；首次进入页面由挂载/激活接手
-  const stopHandoffWatch = onReportHandoff(runReportHandoff);
-  onMounted(takeReportHandoff);
-  onActivated(takeReportHandoff);
-  onBeforeUnmount(stopHandoffWatch);
-  // update-end---author:zcode---date:20261219---for:【通用智能体】通用智能体的“生成报告”交办到本工作台
+  onBeforeUnmount(() => {
+    stopBus();
+  });
 </script>
 
 <style lang="less" scoped>

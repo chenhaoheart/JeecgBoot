@@ -1,15 +1,18 @@
 import type { Router } from 'vue-router';
-import { requestReportHandoff } from '/@/views/super/airag/shreport/reportHandoff';
+import { applyReportContext, unifiedChatState } from '/@/views/super/airag/shreport/unifiedChatBridge';
 
 /** 通用智能体的“动作类工具”执行成功后，聊天组件向上发出的页面动作 */
 export interface AgentAction {
-  /** navigate：打开某个系统页面；report：把任务交给山洪报告工作台 */
+  /** navigate：打开某个系统页面；report：跳转山洪报告工作台查看同一会话 */
   type: 'navigate' | 'report';
   /** 站内路由路径 */
   path?: string;
   title?: string;
   lybm?: string;
   lymc?: string;
+  batchNo?: string;
+  conversationId?: string;
+  action?: string;
   message?: string;
 }
 
@@ -29,14 +32,27 @@ export function isRegisteredRoute(router: Router, path?: string) {
   return router.resolve(path).matched.some((route) => route.path === path);
 }
 
-/** 执行页面动作，返回是否发生了跳转 */
+/**
+ * 执行页面动作，返回是否发生了跳转。
+ * 报告动作沿用当前统一会话跳转工作台，不再新建报告会话、不再 handoff 重发指令。
+ */
 export function runAgentAction(router: Router, action?: AgentAction | null) {
   if (!action) {
     return false;
   }
-  if (action.type === 'report' && action.lybm && action.message) {
-    requestReportHandoff({ lybm: action.lybm, lymc: action.lymc || action.lybm, message: action.message });
-    router.push(REPORT_ASSISTANT_PATH);
+  if (action.type === 'report') {
+    const path = action.path && isRegisteredRoute(router, action.path) ? action.path : REPORT_ASSISTANT_PATH;
+    if (action.conversationId) {
+      unifiedChatState.conversationId = action.conversationId;
+    }
+    applyReportContext({
+      batchNo: action.batchNo,
+      lybm: action.lybm,
+      lymc: action.lymc,
+    });
+    if (router.currentRoute.value.path !== path) {
+      router.push(path);
+    }
     return true;
   }
   if (action.type === 'navigate' && isRegisteredRoute(router, action.path)) {

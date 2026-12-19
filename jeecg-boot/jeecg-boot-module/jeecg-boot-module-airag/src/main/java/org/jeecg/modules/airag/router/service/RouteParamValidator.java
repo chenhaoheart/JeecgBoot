@@ -1,5 +1,6 @@
 package org.jeecg.modules.airag.router.service;
 
+import com.alibaba.fastjson.JSON;
 import lombok.Data;
 import org.apache.commons.lang3.StringUtils;
 import org.jeecg.modules.airag.router.entity.AgentRoute;
@@ -150,7 +151,11 @@ public class RouteParamValidator {
                 break;
             }
             default: {
-                converted = value.toString();
+                if (value instanceof java.util.Collection<?> || value instanceof java.util.Map<?, ?>) {
+                    converted = JSON.toJSONString(value);
+                } else {
+                    converted = value.toString();
+                }
                 if (converted instanceof String s && s.isEmpty()) {
                     return null;
                 }

@@ -253,6 +253,15 @@ public class AiragChatServiceImpl implements IAiragChatService {
         //update-begin---author:zcode---date:20261219---for:【对话融合】思考模式/模型选择写入统一会话-----------
         JSONObject sessionJson = chatConversation.getSessionJson();
         if (sessionJson != null) {
+            // 新一轮对话：runId+1 并清除上一轮停止标记（报告长任务取消后重新发起不被误判为已取消）
+            long nextRunId = sessionJson.getLongValue("runId") + 1;
+            sessionJson.put("runId", nextRunId);
+            sessionJson.put("cancelled", false);
+            JSONObject rc = sessionJson.getJSONObject("reportContext");
+            if (rc != null) {
+                rc.put("runId", nextRunId);
+                rc.put("cancelled", false);
+            }
             String thought = resolveThoughtLevel(chatSendParams, sessionJson);
             chatConversation.setThoughtLevel(thought);
             sessionJson.put("thoughtLevel", thought);
@@ -411,8 +420,9 @@ public class AiragChatServiceImpl implements IAiragChatService {
             String conversationAppId = session.getString("appId");
             if (filterAppId.equals(conversationAppId)
                     || (includeLegacyDefault && AiAppConsts.DEFAULT_APP_ID.equals(conversationAppId))
-                    || (oConvertUtils.isEmpty(conversationAppId) && AiAppConsts.DEFAULT_APP_ID.equals(filterAppId))
-                    || (generalAgentRequested && AiAppConsts.DEFAULT_APP_ID.equals(conversationAppId))) {
+                    || (generalAgentRequested && AiAppConsts.DEFAULT_APP_ID.equals(conversationAppId))
+                    || (oConvertUtils.isEmpty(conversationAppId)
+                        && (AiAppConsts.DEFAULT_APP_ID.equals(filterAppId) || generalAgentRequested))) {
                 ChatConversation conversation = UnifiedChatSessionCodec.toConversation(session, false);
                 if (conversation != null) {
                     conversation.setApp(null);

@@ -48,9 +48,11 @@
           :conversationSettings="getCurrentSettings"
           :usingContext="usingContext"
           :showContextButton="!isMultiSession"
+          :sessionMeta="sessionMeta"
           @toggle-using-context="toggleUsingContext"
           @edit-settings="handleEditSettings"
           @agent-action="emit('agent-action', $event)"
+          @conversation-change="handleConversationChange"
           ref="chatRef"
         ></chat>
       </div>
@@ -84,6 +86,12 @@
   import Loading from '@/components/Loading/src/Loading.vue';
   import { getChatErrorMessage } from './chatError';
   import { getGeneralAgentInfo } from './generalAgent.api';
+  import {
+    applyReportContext,
+    applySessionMeta,
+    focusConversationSignal,
+    unifiedChatState,
+  } from '/@/views/super/airag/shreport/unifiedChatBridge';
 
   const props = defineProps({
     /** 开启后不再从路由读取应用id和参数，固定为系统默认助手（悬浮窗挂在布局层，当前路由是任意业务页面） */
@@ -284,6 +292,7 @@
           if (value == '1002') {
             uuid.value = '1002';
             chatData.value = [];
+            sessionMeta.value = {};
             chatTitle.value = "新建聊天";
             chatVisible.value = false;
             nextTick(() => {
@@ -311,6 +320,8 @@
               // 处理新的返回格式（包含messages和flowInputs）
               if (res.result && res.result.messages) {
                 chatData.value = res.result.messages;
+                sessionMeta.value = res.result;
+                applySessionMeta(res.result, value);
                 // 加载已保存的设置
                 if (res.result.flowInputs) {
                   conversationSettings.value[value] = res.result.flowInputs;
@@ -318,8 +329,10 @@
               } else if (Array.isArray(res.result)) {
                 // 兼容旧格式
                 chatData.value = res.result;
+                sessionMeta.value = {};
               } else {
                 chatData.value = [];
+                sessionMeta.value = {};
               }
             } else {
               chatData.value = [];
@@ -338,6 +351,7 @@
           });
         }else{
           chatData.value = [];
+          sessionMeta.value = {};
           chatTitle.value = "";
         }
       },
@@ -503,6 +517,62 @@
     chatTitle.value = title;
     chatActiveKey.value = index;
   }
+
+  /** 子聊天组件确认统一会话 ID（新会话/事件回传），同步全局上下文 */
+  function handleConversationChange(id: string) {
+    if (!id) {
+      return;
+    }
+    unifiedChatState.conversationId = id;
+    // 注意：流式期间不改 dataSource.active，避免触发会话重载打断 SSE；
+    // 历史列表在下次进入/刷新时从统一会话接口获取真实 id。
+  }
+
+  /** 刷新统一会话列表并选中指定会话（工作台顶部「AI 对话」按钮 / 校验后聚焦） */
+  async function focusConversationById(id: string) {
+    if (!id) {
+      return;
+    }
+    // 当前统一会话正在流式输出且就是该会话：不重载组件，避免打断 SSE
+    if (unifiedChatState.generating && unifiedChatState.conversationId === id) {
+      return;
+    }
+    const exists = (dataSource.value.history || []).some((h: any) => h.id === id);
+    if (exists) {
+      if (dataSource.value.active !== id) {
+        dataSource.value.active = id;
+      }
+      return;
+    }
+    try {
+      const res = await defHttp.get(
+        { url: '/airag/chat/conversations', params: { appId: appId.value || undefined } },
+        { isTransformResponse: false }
+      );
+      if (res?.success && Array.isArray(res.result) && res.result.length) {
+        dataSource.value.history = res.result;
+        const hit = res.result.find((h: any) => h.id === id);
+        if (hit) {
+          dataSource.value.active = id;
+          chatTitle.value = hit.title;
+          chatActiveKey.value = res.result.indexOf(hit);
+          return;
+        }
+      }
+    } catch (e) {
+      console.warn('[AiChat]刷新会话列表失败', e);
+    }
+  }
+
+  watch(
+    focusConversationSignal,
+    (sig) => {
+      if (sig?.id) {
+        focusConversationById(sig.id);
+      }
+    },
+    { deep: true, immediate: true }
+  );
 
   /**
    * 重新加载标题消息

@@ -49,8 +49,12 @@
                 :flowOutputSegments="item.flowOutputSegments"
                 :showAvatar="item.showAvatar"
                 :clarifyOptions="item.clarifyOptions"
+                :reportProgress="item.reportProgress"
+                :reportOutline="item.reportOutline"
+                :reportSources="item.reportSources"
                 :isLast="index === chatData.length -1"
                 @send="handleOutQuestion"
+                @confirm-outline="handleConfirmOutline"
               ></chatMessage>
             </div>
           </template>
@@ -201,17 +205,7 @@
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><path d="M17.3977 3.9588C15.8361 2.39727 13.3037 2.39727 11.7422 3.9588L5.03365 10.6673C2.60612 13.0952 2.60612 17.0314 5.03365 19.4592C7.46144 21.887 11.3983 21.8875 13.8262 19.4599L20.5348 12.7514C20.8472 12.439 21.3534 12.439 21.6658 12.7514C21.9781 13.0638 21.9782 13.5701 21.6658 13.8825L14.9573 20.591C11.9046 23.6435 6.95518 23.6429 3.90255 20.5903C0.850191 17.5377 0.850191 12.5889 3.90255 9.53624L10.6111 2.82771C12.7975 0.641334 16.3424 0.641334 18.5288 2.82771C20.7149 5.01409 20.7151 8.55906 18.5288 10.7454L11.8699 17.4042C10.5369 18.7372 8.37542 18.7365 7.04241 17.4035C5.70963 16.0705 5.7095 13.9096 7.04241 12.5767L13.7012 5.91785C14.0136 5.60547 14.5199 5.60557 14.8323 5.91785C15.1447 6.23027 15.1447 6.73652 14.8323 7.04894L8.1735 13.7078C7.46543 14.4159 7.46556 15.5642 8.1735 16.2724C8.88167 16.9806 10.03 16.9806 10.7381 16.2724L17.397 9.61358C18.9584 8.05211 18.959 5.52035 17.3977 3.9588Z" fill="currentColor"></path></svg>
                   </a-button>
                 </a-dropdown>
-                  <a-divider type="vertical" v-if="showThink || showWebSearch || showDraw "/>
-                  <a-tooltip v-if="showThink" :title="enableThink ? '关闭深度思考' : '开启深度思考'">
-                    <a-button
-                        class="sendBtn webSearchBtn"
-                        type="text"
-                        :class="{ 'enabled': enableThink }"
-                        @click="toggleThink">
-                      <svg style="margin-right: 6px" :style="enableThink ? { color: '#06f' } : { color: '#3d4353' }" width="16" height="16" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M7.06428 5.93342C7.6876 5.93342 8.19304 6.43904 8.19319 7.06233C8.19319 7.68573 7.68769 8.19123 7.06428 8.19123C6.44096 8.19113 5.93537 7.68567 5.93537 7.06233C5.93552 6.43911 6.44105 5.93353 7.06428 5.93342Z" fill="currentColor"></path><path fill-rule="evenodd" clip-rule="evenodd" d="M8.68147 0.963693C10.1168 0.447019 11.6266 0.374829 12.5633 1.31135C13.5 2.24805 13.4276 3.75776 12.911 5.19319C12.7126 5.74431 12.4385 6.31796 12.0965 6.89729C12.4969 7.54638 12.8141 8.19018 13.036 8.80647C13.5527 10.2419 13.625 11.7516 12.6883 12.6883C11.7516 13.625 10.2419 13.5527 8.80647 13.036C8.19019 12.8141 7.54638 12.4969 6.89729 12.0965C6.31794 12.4386 5.74432 12.7125 5.19319 12.911C3.75774 13.4276 2.24807 13.5 1.31135 12.5633C0.374829 11.6266 0.447019 10.1168 0.963693 8.68147C1.17182 8.10338 1.46318 7.50063 1.82893 6.8924C1.52179 6.35711 1.27232 5.82825 1.08869 5.31819C0.572038 3.88278 0.499683 2.37306 1.43635 1.43635C2.37304 0.499655 3.88277 0.572044 5.31819 1.08869C5.82825 1.27232 6.35712 1.5218 6.8924 1.82893C7.50063 1.46318 8.10338 1.17181 8.68147 0.963693ZM11.3572 8.01154C10.9083 8.62253 10.3901 9.22873 9.8094 9.8094C9.22874 10.3901 8.62252 10.9083 8.01154 11.3572C8.42567 11.5841 8.82867 11.7688 9.21272 11.9071C10.5455 12.3868 11.4246 12.2547 11.8397 11.8397C12.2547 11.4246 12.3869 10.5456 11.9071 9.21272C11.7688 8.82866 11.5841 8.42568 11.3572 8.01154ZM2.56526 8.02912C2.3734 8.39322 2.21492 8.74796 2.0926 9.08772C1.61288 10.4204 1.74509 11.2995 2.15998 11.7147C2.57502 12.1297 3.45412 12.2618 4.78694 11.7821C5.11053 11.6656 5.44783 11.5164 5.79377 11.3367C5.24897 10.9223 4.70919 10.4533 4.19026 9.9344C3.57575 9.31987 3.03166 8.67633 2.56526 8.02912ZM6.90705 3.2469C6.24062 3.70479 5.56457 4.26321 4.91389 4.91389C4.26322 5.56456 3.70479 6.24063 3.2469 6.90705C3.72671 7.63325 4.32774 8.37685 4.91389 8.96299C5.50003 9.54914 6.24362 10.1502 6.96983 10.6299C7.69601 10.1502 8.43961 9.54914 9.02575 8.96299C9.6119 8.37685 10.2129 7.63325 10.6927 6.90705C10.2129 6.18086 9.6119 5.43725 9.02575 4.8511C8.43961 4.26496 7.69601 3.66391 6.96983 3.18419C6.94896 3.205 6.92803 3.22593 6.90705 3.2469Z" fill="currentColor"></path></svg>
-                      深度思考
-                    </a-button>
-                  </a-tooltip>
+                  <a-divider type="vertical" v-if="showWebSearch || showDraw "/>
                   <a-tooltip v-if="showWebSearch" :title="enableSearch ? '关闭联网搜索' : '开启联网搜索'">
                     <a-button
                         class="sendBtn webSearchBtn"
@@ -267,6 +261,18 @@
                     {{ formatTokens(usageData.totalTokens) }} tokens
                   </a-button>
                 </a-popover>
+                <!-- 思考模式（关闭/标准/深度）：通用问答与报告生成共用，按会话保存 -->
+                <a-select
+                  v-if="showThoughtSwitch"
+                  v-model:value="thoughtLevel"
+                  size="small"
+                  class="model-switch-select thought-switch-select"
+                  @change="handleThoughtChange"
+                >
+                  <a-select-option value="off" label="关闭思考">关闭思考</a-select-option>
+                  <a-select-option value="standard" label="标准思考">标准思考</a-select-option>
+                  <a-select-option value="deep" label="深度思考">深度思考</a-select-option>
+                </a-select>
                 <!-- 助手页、已发布问答页切换模型；编排弹窗左侧已有 AI 模型，预览区不再重复 -->
                 <a-select
                   v-if="showModelSwitch"
@@ -361,13 +367,16 @@
   import { Icon } from '/@/components/Icon';
   import { getChatErrorMessage } from './chatError';
   import { buildFlowOutputSegments } from '@jeecg/aiflow';
+  import { downloadReport } from '/@/views/super/airag/shreport/ShReportAssistant.api';
+  import { emitReportEvent } from '/@/views/super/airag/shreport/reportEventBus';
+  import { applyReportContext, unifiedChatState } from '/@/views/super/airag/shreport/unifiedChatBridge';
 
   message.config({
     prefixCls: 'ai-chat-message',
   });
 
-  const props = defineProps(['uuid', 'prologue', 'formState', 'url', 'type','historyData','chatTitle','presetQuestion','quickCommandData','showAdvertising','hasExtraFlowInputs','conversationSettings','sessionType','usingContext','showContextButton']);
-  const emit = defineEmits(['save','reload-message-title','edit-settings','toggle-using-context','agent-action']);
+  const props = defineProps(['uuid', 'prologue', 'formState', 'url', 'type','historyData','chatTitle','presetQuestion','quickCommandData','showAdvertising','hasExtraFlowInputs','conversationSettings','sessionType','usingContext','showContextButton','sessionMeta']);
+  const emit = defineEmits(['save','reload-message-title','edit-settings','toggle-using-context','agent-action','conversation-change']);
   //【LHZP-1351】AI生成过程中用户向上滚动时不再强制滚动到底部
   const { scrollRef, scrollToBottom, scrollToBottomIfAuto } = useScroll();
   const prompt = ref<string>('');
@@ -484,8 +493,11 @@
   const modelProvider = ref<string>('');
   //是否显示深度思考( 只有deepsee-reason支持 )
   const showThink = ref<boolean>(false);
-  //是否开启深度思考
-  const enableThink = ref<boolean>(false);
+  //是否开启深度思考（兼容旧字段）
+  const enableThink = computed(() => thoughtLevel.value !== 'off');
+  //思考模式：off 关闭 / standard 标准 / deep 深度（会话级保存）
+  const thoughtLevel = ref<string>('off');
+  const showThoughtSwitch = computed(() => props.type === 'view' && (isDefaultAssistant.value || isChatSimpleApp.value || showModelSwitch.value));
   //模型名称
   const modelName = ref<string>('');
   //是否开启绘画
@@ -514,6 +526,104 @@
     prompt.value = '';
     onConversation(userMessage);
   }
+  //update-begin---author:zcode---date:20261219---for:【对话融合】报告事件状态与跳转----------
+  const REPORT_CHAPTER_NAMES = ['流域概况', '前期准备', '外业调查成果', '影响分析', '历史灾害', '防治区分析', '成果与建议'];
+  function reportChapterName(no: number) {
+    return `第${no}章 ${REPORT_CHAPTER_NAMES[no - 1] || ''}`.trim();
+  }
+  function resetReportProgressState() {
+    // 新一轮发送时不需要清理历史消息上的进度卡片，后端事件会更新最后一条 AI 消息
+  }
+  function currentAssistantMessage() {
+    for (let i = chatData.value.length - 1; i >= 0; i--) {
+      const m = chatData.value[i];
+      if (m && m.inversion !== 'user') {
+        return { index: i, msg: m };
+      }
+      break;
+    }
+    return { index: -1, msg: null };
+  }
+  function updateLastAssistant(partial: Record<string, any>) {
+    const idx = chatData.value.length - 1;
+    if (idx < 0) {
+      return;
+    }
+    const cur = chatData.value[idx] || {};
+    updateChatSome(uuid.value, idx, { ...cur, ...partial });
+  }
+  function applyReportProgressEvent(data: any) {
+    const p = data || {};
+    emitReportEvent({ type: 'progress', payload: p });
+    const no = Number(p.chapterNo);
+    if (!no) {
+      return;
+    }
+    updateLastAssistant({});
+    const cur = chatData.value[chatData.value.length - 1];
+    if (!cur || cur.inversion === 'user') {
+      return;
+    }
+    const map = { ...(cur.reportProgress || {}) };
+    map[no] = {
+      chapterNo: no,
+      status: p.status || '',
+      message: p.message || '',
+      text: `${reportChapterName(no)}：${p.status || ''}${p.message ? '（' + p.message + '）' : ''}`,
+    };
+    updateLastAssistant({ reportProgress: map });
+    scrollToBottomIfAuto();
+  }
+  async function triggerReportDownload(data: any) {
+    emitReportEvent({ type: 'download', payload: data });
+    const batchNo = data?.batchNo;
+    const lybm = data?.lybm;
+    if (!batchNo || !lybm) {
+      return;
+    }
+    const chapterNos = data?.chapterNos
+      ? String(data.chapterNos)
+          .split(',')
+          .map((n: string) => Number(n.trim()))
+          .filter((n: number) => n >= 1 && n <= 7)
+      : undefined;
+    try {
+      const blob = await downloadReport(batchNo, lybm, chapterNos);
+      const url = window.URL.createObjectURL(new Blob([blob as any]));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `山洪报告_${batchNo}.docx`;
+      link.click();
+      window.URL.revokeObjectURL(url);
+    } catch (e) {
+      console.error('下载 Word 失败', e);
+      message.error('下载 Word 失败');
+    }
+  }
+  async function persistConversationSettings(partial: Record<string, any>) {
+    const convId = uuid.value;
+    if (!convId || convId === '1002') {
+      return;
+    }
+    try {
+      await defHttp.post(
+        {
+          url: '/airag/chat/conversation/settings',
+          params: { conversationId: convId, ...partial },
+        },
+        { isTransformResponse: false, errorMessageMode: 'none', successMessageMode: 'none' }
+      );
+    } catch (e) {
+      // 设置保存失败不影响当前会话使用
+    }
+  }
+  function handleThoughtChange(val: string) {
+    thoughtLevel.value = String(val || 'off');
+    unifiedChatState.thoughtLevel = thoughtLevel.value;
+    persistConversationSettings({ thoughtLevel: thoughtLevel.value });
+  }
+  //update-end---author:zcode---date:20261219---for:【对话融合】报告事件状态与跳转----------
+
   //update-begin---author:zcode---date:20261219---for:【通用智能体】路由上下文 pagePath/pageContext-----------
   function buildPageContext() {
     const query: any = route?.query || {};
@@ -528,19 +638,46 @@
   }
   //update-end---author:zcode---date:20261219---for:【通用智能体】路由上下文 pagePath/pageContext-----------
   const handleOutQuestion = (userMessage) => {
-    //update-begin---author:zcode---date:20261219---for:【通用智能体】澄清选项点击回执：气泡展示选项文案，实际发送确认路由协议-----------
+    //update-begin---author:zcode---date:20261219---for:【对话融合】澄清选项点击回执：优先结构化路由参数，兼容旧协议-----------
     if (userMessage && typeof userMessage === 'object' && userMessage.__clarify) {
       const label = userMessage.label || userMessage.routeCode || userMessage.code || '';
-      const receiptCode = userMessage.routeCode || userMessage.code || '';
-      if (label && receiptCode) {
-        onConversation(label, `确认路由：${receiptCode}`);
+      const routeCode = userMessage.routeCode || userMessage.code || '';
+      const args = userMessage.args && typeof userMessage.args === 'object' ? userMessage.args : null;
+      if (label && routeCode) {
+        if (args && Object.keys(args).length > 0) {
+          onConversation(label, label, { routeCode, routeArgs: args });
+        } else {
+          onConversation(label, `确认路由：${routeCode}`);
+        }
       }
       return;
     }
-    //update-end---author:zcode---date:20261219---for:【通用智能体】澄清选项点击回执：气泡展示选项文案，实际发送确认路由协议-----------
+    //update-end---author:zcode---date:20261219---for:【对话融合】澄清选项点击回执：优先结构化路由参数，兼容旧协议-----------
     onConversation(userMessage);
   };
-  async function onConversation(userMessage, wireContent) {
+
+  function handleConfirmOutline(outlinePayload: any) {
+    const outline = outlinePayload?.outline || [];
+    if (!outline.length) {
+      return;
+    }
+    const args: Record<string, any> = {
+      action: 'confirm_outline',
+      outline,
+    };
+    if (unifiedChatState.lymc) {
+      args.watershed = unifiedChatState.lymc;
+    }
+    if (unifiedChatState.lybm) {
+      args.watershedCode = unifiedChatState.lybm;
+    }
+    if (unifiedChatState.batchNo) {
+      args.batchNo = unifiedChatState.batchNo;
+    }
+    onConversation('确认大纲', '确认大纲', { routeCode: 'flood_report_agent', routeArgs: args });
+  }
+
+  async function onConversation(userMessage, wireContent, routeExtras?: { routeCode?: string; routeArgs?: Record<string, any> }) {
     if(!props.type && props.type != 'view'){
       if(appData.value.type && appData.value.type == 'chatSimple' && !appData.value.modelId && !selectedModelId.value) {
         messageTip("请选择AI模型");
@@ -569,6 +706,8 @@
     
     if (loading.value) return;
     loading.value = true;
+    unifiedChatState.generating = true;
+    resetReportProgressState();
 
     addChat(uuid.value, {
       dateTime: new Date().toLocaleString(),
@@ -604,7 +743,7 @@
     scrollToBottom();
 
     //发送消息
-    sendMessage(wireContent || userMessage, options);
+    sendMessage(wireContent || userMessage, options, routeExtras);
   }
 
   onUnmounted(() => {
@@ -676,7 +815,10 @@
     if (loading.value) {
       loading.value = false;
     }
-    updateChatSome(uuid, chatData.value.length - 1, { loading: false });
+    unifiedChatState.generating = false;
+    if (chatData.value.length > 0) {
+      updateChatSome(uuid, chatData.value.length - 1, { loading: false });
+    }
   };
 
   handleStop();
@@ -710,7 +852,7 @@
    * @param message
    * @param options
    */
-  async function sendMessage(message, options) {
+  async function sendMessage(message, options, routeExtras?: { routeCode?: string; routeArgs?: Record<string, any> }) {
     currentToolTag.value = '';
     thinkingToolDisplayNames.clear();
     activeThinkingIndex.value = -1;
@@ -727,8 +869,9 @@
         flowInputs: props.conversationSettings || {},
         // 添加网络搜索参数
         enableSearch: enableSearch.value,
-        // 添加深度思考参数
-        enableThink: enableThink.value,
+        // 思考模式（off/standard/deep），与报告助手共用
+        thoughtLevel: thoughtLevel.value,
+        enableThink: thoughtLevel.value !== 'off',
         // 添加绘画参数
         enableDraw: enableDraw.value,
         drawModelId: enableDraw.value ? drawModelId.value : '',
@@ -737,6 +880,9 @@
         // 通用智能体路由上下文：当前页面路径与页面业务上下文（可选，旧后端忽略）
         pagePath: route?.path || '',
         pageContext: buildPageContext(),
+        // 结构化路由动作（澄清选项/大纲确认）
+        routeCode: routeExtras?.routeCode || undefined,
+        routeArgs: routeExtras?.routeArgs || undefined,
         // 添加消息类型 portal 门户
         sessionType: props.sessionType || ''
       };
@@ -754,8 +900,9 @@
         flowInputs: props.conversationSettings || {},
         // 添加网络搜索参数
         enableSearch: enableSearch.value,
-        // 添加深度思考参数
-        enableThink: enableThink.value,
+        // 思考模式（off/standard/deep），与报告助手共用
+        thoughtLevel: thoughtLevel.value,
+        enableThink: thoughtLevel.value !== 'off',
         // 添加绘画参数
         enableDraw: enableDraw.value,
         drawModelId: enableDraw.value ? drawModelId.value : '',
@@ -764,6 +911,9 @@
         // 通用智能体路由上下文：当前页面路径与页面业务上下文（可选，旧后端忽略）
         pagePath: route?.path || '',
         pageContext: buildPageContext(),
+        // 结构化路由动作（澄清选项/大纲确认）
+        routeCode: routeExtras?.routeCode || undefined,
+        routeArgs: routeExtras?.routeArgs || undefined,
         // 添加消息类型 portal 门户
         sessionType: props.sessionType || ''
       };
@@ -926,6 +1076,9 @@
         currentToolTag: currentChat?.currentToolTag,
         thinkingToolTags: currentChat?.thinkingToolTags,
         //update-end---author:wangshuai---date:20260827---for：【LHZP-1614】【AI】思考过程不显示工具调用---
+        reportProgress: currentChat?.reportProgress,
+        reportOutline: currentChat?.reportOutline,
+        reportSources: currentChat?.reportSources,
       });
       if (item.event == 'THINKING') {
         activeThinkingIndex.value = chatIndex;
@@ -934,15 +1087,28 @@
     if(item.event == 'INIT_REQUEST_ID'){
       if (item.requestId && props.url != "/airag/app/debug") {
         requestId.value = item.requestId;
+        if (item.conversationId && item.conversationId !== uuid.value) {
+          uuid.value = item.conversationId;
+          unifiedChatState.conversationId = item.conversationId;
+          emit('conversation-change', item.conversationId);
+        }
         localStorage.setItem('chat_requestId_' + uuid.value, JSON.stringify({ requestId: item.requestId, message: options.message }));
       }
     }
     if (item.event == 'MESSAGE_END') {
       topicId.value = item.topicId;
-      conversationId = item.conversationId;
-      uuid.value = item.conversationId;
-      //记录本轮 token 用量（后端在 MESSAGE_END 携带）
-      recordUsage(item.data);
+      if (item.conversationId) {
+        conversationId = item.conversationId;
+        uuid.value = item.conversationId;
+        unifiedChatState.conversationId = item.conversationId;
+        emit('conversation-change', item.conversationId);
+      }
+      //记录本轮 token 用量（后端在 MESSAGE_END 携带；报告长任务可能携带累计快照）
+      if (item.data && item.data.calls !== undefined) {
+        applyUsageSnapshot(item.data);
+      } else {
+        recordUsage(item.data);
+      }
       localStorage.removeItem('chat_requestId_' + uuid.value);
       handleStop();
     }
@@ -987,11 +1153,68 @@
       handleStop();
     }
     if (item.event == 'ERROR') {
-      updateChatFail(uuid, item.data.message?item.data.message:'请求出错，请稍后重试！');
+      emitReportEvent({ type: 'error', payload: item.data || {} });
+      updateChatFail(uuid, item.data?.message?item.data.message:'请求出错，请稍后重试！');
       localStorage.removeItem('chat_requestId_' + uuid.value);
       handleStop();
       return "";
     }
+
+    //update-begin---author:zcode---date:20261219---for:【对话融合】统一报告 SSE 事件渲染与联动-----------
+    if (item.event == 'REPORT_PROGRESS') {
+      applyReportProgressEvent(item.data);
+      return { returnText: text, conversationId };
+    }
+    if (item.event == 'REPORT_GRAPH') {
+      emitReportEvent({ type: 'graph', payload: item.data || {} });
+      return { returnText: text, conversationId };
+    }
+    if (item.event == 'REPORT_OUTLINE') {
+      const data = item.data || {};
+      emitReportEvent({ type: 'outline', payload: data });
+      updateLastAssistant({ reportOutline: data });
+      scrollToBottomIfAuto();
+      return { returnText: text, conversationId };
+    }
+    if (item.event == 'REPORT_WATERSHED') {
+      const data = item.data || {};
+      applyReportContext({ lybm: data.lybm, lymc: data.lymc, batchNo: data.batchNo });
+      emitReportEvent({ type: 'watershed', payload: data });
+      return { returnText: text, conversationId };
+    }
+    if (item.event == 'REPORT_REFRESH') {
+      const data = item.data || {};
+      if (data.batchNo) {
+        unifiedChatState.batchNo = data.batchNo;
+      }
+      emitReportEvent({ type: 'refresh', payload: data });
+      return { returnText: text, conversationId };
+    }
+    if (item.event == 'REPORT_DOWNLOAD') {
+      triggerReportDownload(item.data || {});
+      return { returnText: text, conversationId };
+    }
+    if (item.event == 'REPORT_KB_SOURCES') {
+      const data = item.data || {};
+      if (Array.isArray(data.sources) && data.sources.length) {
+        updateLastAssistant({ reportSources: data.sources });
+      }
+      return { returnText: text, conversationId };
+    }
+    if (item.event == 'USAGE') {
+      applyUsageSnapshot(item.data);
+      return { returnText: text, conversationId };
+    }
+    if (item.event == 'AGENT_ACTION') {
+      const data = item.data || {};
+      if (data.conversationId) {
+        unifiedChatState.conversationId = data.conversationId;
+      }
+      applyReportContext({ batchNo: data.batchNo, lybm: data.lybm, lymc: data.lymc });
+      emit('agent-action', data);
+      return { returnText: text, conversationId };
+    }
+    //update-end---author:zcode---date:20261219---for:【对话融合】统一报告 SSE 事件渲染与联动-----------
 
     //update-begin---author:zcode---date:20261219---for:【通用智能体】渲染澄清事件与可点选项-----------
     if (item.event == 'CLARIFY') {
@@ -1491,6 +1714,10 @@
     } else {
       localStorage.removeItem(key);
     }
+    const label = modelOptions.value.find((m) => m.id === val)?.name || '';
+    unifiedChatState.modelId = val || '';
+    unifiedChatState.modelLabel = label;
+    persistConversationSettings({ modelId: val || '', modelLabel: label, thoughtLevel: thoughtLevel.value });
   }
 
   // 切换网络搜索
@@ -1507,12 +1734,8 @@
    * 切换网络思考
    */
   function toggleThink() {
-    enableThink.value = !enableThink.value;
-    if (enableThink.value) {
-      message.success("已开启深度思考");
-    } else {
-      message.info("已关闭深度思考");
-    }
+    thoughtLevel.value = thoughtLevel.value === 'off' ? 'standard' : 'off';
+    handleThoughtChange(thoughtLevel.value);
   }
 
   // 检查模型是否支持网络搜索（从appData.metadata.modelInfo中获取）
@@ -1770,6 +1993,64 @@
     },
     { deep: true, immediate: true }
   );
+
+  //update-begin---author:zcode---date:20261219---for:【对话融合】会话级思考模式/模型/用量恢复----------
+  function applySessionMetaToView(meta: any) {
+    if (!meta || typeof meta !== 'object') {
+      return;
+    }
+    if (meta.thoughtLevel) {
+      thoughtLevel.value = String(meta.thoughtLevel);
+      unifiedChatState.thoughtLevel = thoughtLevel.value;
+    }
+    if (meta.modelId !== undefined) {
+      selectedModelId.value = meta.modelId || undefined;
+    }
+    if (meta.modelLabel !== undefined) {
+      unifiedChatState.modelLabel = meta.modelLabel || '';
+    }
+    if (meta.usage && typeof meta.usage === 'object') {
+      applyUsageSnapshot(meta.usage);
+    }
+    if (meta.reportContext) {
+      applyReportContext(meta.reportContext);
+    } else {
+      applyReportContext({ batchNo: '', lybm: '', lymc: '' });
+      unifiedChatState.batchNo = '';
+      unifiedChatState.lybm = '';
+      unifiedChatState.lymc = '';
+    }
+  }
+
+  function applyUsageSnapshot(u: any) {
+    if (!u || typeof u !== 'object') {
+      return;
+    }
+    usageConvId.value = uuid.value || '';
+    usageData.calls = Number(u.calls || 0);
+    usageData.inputTokens = Number(u.inputTokens || 0);
+    usageData.outputTokens = Number(u.outputTokens || 0);
+    usageData.totalTokens = Number(u.totalTokens || 0);
+    usageEstimated.value = !!u.estimated;
+  }
+
+  watch(
+    () => props.sessionMeta,
+    (val) => {
+      applySessionMetaToView(val);
+    },
+    { deep: true, immediate: true }
+  );
+
+  watch(
+    () => props.uuid,
+    (val) => {
+      if (val && val !== uuid.value) {
+        uuid.value = val;
+      }
+    }
+  );
+  //update-end---author:zcode---date:20261219---for:【对话融合】会话级思考模式/模型/用量恢复----------
 
   onMounted(() => {
     // 首屏/切换会话直接定位到底部，不播放长距离滚动动画
