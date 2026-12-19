@@ -28,6 +28,19 @@ public class ShReportPgQueryService {
         return jdbcTemplate.queryForList(sql, args);
     }
 
+    /**
+     * 限行、限时的查询（供模型生成的只读数据查询使用）：超时自动取消，最多取 maxRows 行
+     */
+    @DS("shreport")
+    public List<Map<String, Object>> queryForListLimited(String sql, int maxRows, int timeoutSeconds) {
+        return jdbcTemplate.query(sql, ps -> {
+            ps.setQueryTimeout(timeoutSeconds);
+            if (maxRows > 0) {
+                ps.setMaxRows(maxRows);
+            }
+        }, new org.springframework.jdbc.core.ColumnMapRowMapper());
+    }
+
     /** 单列查询（如 String.class），供章节/指标迁移使用。 */
     @DS("shreport")
     public <T> List<T> queryForList(String sql, Class<T> elementType, Object... args) {

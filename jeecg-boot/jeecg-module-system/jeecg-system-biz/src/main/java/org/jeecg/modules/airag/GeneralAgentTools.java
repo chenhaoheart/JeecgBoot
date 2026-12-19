@@ -8,10 +8,8 @@ import dev.langchain4j.service.tool.ToolExecutor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.jeecg.modules.airag.shreport.agent.GeneralAgentToolSupport;
-import org.jeecg.modules.airag.shreport.constants.ShReportConstants;
 import org.jeecg.modules.airag.shreport.entity.ShReportAgentSession;
 import org.jeecg.modules.airag.shreport.mapper.ShReportAgentSessionMapper;
-import org.jeecg.modules.airag.shreport.service.ShReportDataQueryService;
 import org.jeecg.modules.airag.shreport.service.ShReportGenerateService;
 import org.jeecg.modules.system.entity.SysPermission;
 import org.jeecg.modules.system.entity.SysUser;
@@ -29,10 +27,11 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * @Description: 通用智能体工具——打开页面、查询调查统计、生成山洪报告、查询报告进度
+ * @Description: 通用智能体工具——打开页面、生成山洪报告、查询报告进度
+ *  数据查询由模型调用 MCP 工具（shreport_describe_tables / shreport_query_data）完成，不再在这里写死统计 SQL。
  *  放在 system-biz：既要菜单/权限服务（本模块），又要山洪领域服务（airag 模块）。
  *  当前用户名在请求线程上解析后传入；工具在异步线程里执行，取不到请求上下文，也不能再调用 Shiro。
- *  返回值统一为 JSON：ok/action 等字段由前端识别并跳转，answer/message/candidates 给模型组织回复。
+ *  返回值统一为 JSON：ok/action 等字段由前端识别并跳转，message/candidates 给模型组织回复。
  * @Author: zcode
  * @Date: 2026/12/19
  */
@@ -50,9 +49,6 @@ public class GeneralAgentTools {
 
     @Autowired
     private ShReportGenerateService shReportGenerateService;
-
-    @Autowired
-    private ShReportDataQueryService shReportDataQueryService;
 
     @Autowired
     private ShReportAgentSessionMapper shReportAgentSessionMapper;
@@ -88,10 +84,6 @@ public class GeneralAgentTools {
             tools.put(openPageSpec(), openPageExecutor(pages));
         }
         boolean reportAllowed = menuUrls.contains(GeneralAgentToolSupport.URL_REPORT_ASSISTANT);
-        boolean mapAllowed = menuUrls.contains(GeneralAgentToolSupport.URL_ONE_MAP);
-        if (reportAllowed || mapAllowed) {
-            tools.put(queryStatsSpec(), queryStatsExecutor());
-        }
         if (reportAllowed) {
             tools.put(generateReportSpec(), generateReportExecutor());
             tools.put(reportStatusSpec(), reportStatusExecutor(username));
@@ -171,73 +163,6 @@ public class GeneralAgentTools {
             pages.add(new GeneralAgentToolSupport.Page(menu.getName(), url));
         }
         return pages;
-    }
-
-    // ============================================================ 查询调查统计 ============================================================
-
-    private ToolSpecification queryStatsSpec() {
-        return ToolSpecification.builder()
-                .name(GeneralAgentToolSupport.TOOL_QUERY_SURVEY_STATS)
-                .description("查询山洪灾害风险隐患调查的统计数据：小流域数量、防治对象、隐患点、风险隐患类型、县区/乡镇分布、清单等，返回带出处的统计表。"
-                        + "\n\n - 用户问到数量、多少个、分布、清单、统计时必须调用本工具，禁止凭记忆给出数字。"
-                        + "\n\n - question 传用户的原话；用户提到某个小流域时用 watershed 传流域名称（全称、简称或别名都可以），没提到就不传（表示全域）。"
-                        + "\n\n - dataQuery 必填，根据用户问法选择最贴切的一类。"
-                        + "\n\n - 回答以 answer 字段的内容为准，可以整理成表格，但数字不要改动，并说明数据来自调查成果库。")
-                .parameters(JsonObjectSchema.builder()
-                        .addStringProperty("question", "用户的原话，必填")
-                        .addStringProperty("watershed", "小流域名称，可选，例如：大崖沟流域、吕家河")
-                        .addStringProperty("dataQuery", "查询类别，必填：overview 总体概况（数量/人口汇总）、by_type 防治对象按类型、by_county 按县区、"
-                                + "by_town 按乡镇、risk 风险隐患、culvert 桥涵坝阻水、gully 沟滩占地、list_objects 防治对象清单、list_watersheds 小流域清单")
-                        .addStringProperty("county", "县区过滤，可选")
-                        .addStringProperty("town", "乡镇过滤，可选")
-                        .addStringProperty("ftp", "防治对象类型过滤，可选，例如：居民户、学校、医院")
-                        .addStringProperty("keyword", "名称关键词过滤，可选")
-                        .required("question", "dataQuery")
-                        .build())
-                .build();
-    }
-
-    private ToolExecutor queryStatsExecutor() {
-        return (toolExecutionRequest, memoryId) -> {
-            JSONObject args = args(toolExecutionRequest.arguments());
-            JSONObject out = new JSONObject();
-            try {
-                String lybm = null;
-                String lymc = null;
-                String watershed = StringUtils.trimToNull(args.getString("watershed"));
-                if (watershed != null) {
-                    Map<String, Object> picked = GeneralAgentToolSupport.pickWatershed(watershed,
-                            shReportGenerateService.searchWatersheds(watershed));
-                    if (picked == null) {
-                        return watershedNotFound(watershed);
-                    }
-                    lybm = String.valueOf(picked.get("lybm"));
-                    lymc = String.valueOf(picked.get("lymc"));
-                }
-                String dataQuery = args.getString("dataQuery");
-                if (!ShReportConstants.SUPPORTED_DATA_QUERIES.contains(dataQuery)) {
-                    dataQuery = ShReportConstants.Q_OVERVIEW;
-                }
-                String answer = shReportDataQueryService.query(dataQuery,
-                        StringUtils.trimToNull(args.getString("county")), StringUtils.trimToNull(args.getString("town")),
-                        StringUtils.trimToNull(args.getString("ftp")), StringUtils.trimToNull(args.getString("keyword")), lybm);
-                out.put("ok", true);
-                out.put("answer", answer);
-                out.put("dataQuery", dataQuery);
-                if (lybm != null) {
-                    out.put("scope", "bound");
-                    out.put("lybm", lybm);
-                    out.put("lymc", lymc);
-                } else {
-                    out.put("scope", "all");
-                }
-            } catch (Exception e) {
-                log.warn("【通用智能体】调查统计查询失败: {}", e.getMessage());
-                out.put("ok", false);
-                out.put("message", "调查统计查询失败：" + e.getMessage());
-            }
-            return out.toJSONString();
-        };
     }
 
     // ============================================================ 生成山洪报告 ============================================================

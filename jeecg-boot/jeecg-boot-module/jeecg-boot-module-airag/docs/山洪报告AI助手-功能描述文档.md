@@ -16,7 +16,7 @@
 6. 两阶段大纲生成
 7. 流域资料（素材）管理
 8. 知识库检索（RAG）
-9. 数据问答（白名单 SQL）
+9. 数据问答（MCP 工具）
 10. 质量保障体系
 11. Word 公文导出
 12. GIS 一张图
@@ -73,7 +73,7 @@
 
 - **前端层**：对话工作台（三栏 + 悬浮流水线窗）、GIS 一张图、知识图谱、地图数据管理、AI 隐患台账。
 - **接口层**：5 个业务 Controller（agent / chapter / dashboard / graph / material）+ 一张图 map 系列接口，对话走 SSE 流式协议。
-- **智能层**：意图解析（规则 + LLM 双路）、LangGraph 状态图（7 节点 + 条件路由）、LiteFlow 单章流程（SQL 数据节点 + LLM 节点 + Java 增强落库节点）、规则质检与跨章一致性、RAG 三级检索。
+- **智能层**：模型意图解析（提示词可配置，无硬编码规则）、LangGraph 状态图（7 节点 + 条件路由）、LiteFlow 单章流程（SQL 数据节点 + LLM 节点 + Java 增强落库节点）、规则质检与跨章一致性、RAG 三级检索。
 - **数据层**：MySQL 主库、PG 空间业务库（流域/防治对象/隐患/断面/报告章节/质检/指标/素材/会话）、Redis、pgvector、磁盘/对象存储资料。
 
 ---
@@ -131,12 +131,11 @@ start → prepare(锁定关键指标/章节置"生成中")
 
 ### 3.5 意图识别与会话调度
 
-用户消息进入 `/chat/send` 后"规则优先、模型兜底"：
+用户消息进入 `/chat/send` 后，意图识别全部交给模型，代码里不写死关键词规则：
 
-1. **规则意图**（正则）：确认流域、查进度、导出、章节生成、大纲、统计等；
-2. 未命中时调 LLM 意图解析（temperature=0，JSON 输出），经 `ShReportIntentValidator` 校验（action 必须属 8 枚举、章号 1-7、dataQuery 白名单、scope 仅 bound/all、过滤槽位仅透传合法字段），失败重试 1 次后降级规则；
-3. **意图枚举**：GENERATE_ALL（整份生成）/ GENERATE_CHAPTER（单章）/ QUERY_STATUS（查进度）/ EXPORT（导出）/ PREPARE_OUTLINE（出大纲）/ QUERY_DATA（数据统计）/ QUERY_KB（知识库问答）/ CHAT（闲聊）；
-4. **流域绑定 `ensureWatershed`**：0 候选→推 choose 事件请用户点选；1 候选自动绑定；多候选推 choose 列表；"你自己选/随便"类表达（PICKER_PATTERN）自动选一个；LCS 相似度推荐兜底。流域检索四级降级：精确→模糊→去口语前后缀→反向包含。
+1. **自然语言意图解析**：LLM 按「AI应用管理」里的 `山洪报告助手-意图解析` 提示词（id `2099990000000000104`，界面修改即生效）输出 JSON，经 `ShReportIntentValidator` 校验（action 枚举、章号 1-7），失败带原因重试 1 次，仍失败按普通问答 `CHAT` 处理；代码只直接解析页面点选流域的回执「确认使用流域：名称|编码」。
+2. **意图枚举**：GENERATE_ALL（整份生成）/ GENERATE_CHAPTER（单章）/ QUERY_STATUS（查进度）/ EXPORT（导出）/ PREPARE_OUTLINE（出大纲）/ QUERY_KB（知识库问答）/ CHAT（闲聊、咨询、数据统计问题——数据查询在问答阶段由模型调用 MCP 工具完成）。
+3. **流域绑定 `ensureWatershed`**：点名了流域（支持全称/简称/别名，如「吕家河」「大崖沟」）则按库检索唯一命中自动绑定并清掉旧绑定；0 候选→推 choose 事件请用户点选；多候选推 choose 列表；LCS 相似度推荐兜底。流域检索四级降级：精确→模糊→去口语前后缀→反向包含。
 
 ### 3.6 SSE 事件协议（13 类）
 
@@ -246,19 +245,16 @@ start → prepare(锁定关键指标/章节置"生成中")
 
 ---
 
-## 9. 数据问答（白名单 SQL）
+## 9. 数据问答（MCP 工具）
 
-统计类问题（QUERY_DATA）只允许执行预定义固定 SQL（防注入、防模型编数字），9 类：
+统计类问题不再写死固定 SQL：模型在普通问答阶段调用「MCP管理」里的内置 MCP「山洪调查数据库」（id `2099990000000000106`，Streamable HTTP，指向本系统 `/sh/report/data-mcp`）提供的两个只读工具：
 
-| 类别 | 内容 |
+| 工具 | 说明 |
 |---|---|
-| overview | 全域总览统计 |
-| by_type / by_county / by_town | 按类型 / 县 / 乡镇分组统计 |
-| risk | 风险隐患统计 |
-| culvert / gully | 桥涵 / 沟滩专题 |
-| list_objects / list_watersheds | 防治对象 / 流域清单 |
+| `shreport_describe_tables` | 返回可查询的表和字段（列从 `information_schema` 动态读取，附业务说明：`sh_map_watershed` 小流域、`sh_survey_object` 防治对象、`sh_map_hazard_point` 隐患点、`sh_map_danger_zone` 危险区、`sh_map_prevention_area` 防治区、`sh_survey_gully` 沟滩占地、`sh_survey_road` 跨沟桥涵坝、`sh_report_chapter` 报告章节等） |
+| `shreport_query_data` | 执行模型按用户问题编写的只读 SELECT，返回 `{columns, rows, rowCount, truncated}` JSON；支持 WHERE / GROUP BY / ORDER BY / 聚合 / JOIN / 子查询 |
 
-过滤器（县区/乡镇/类型/关键词/绑定流域）全部参数化；结果转 GFM Markdown 表格（单元格转义竖线换行）；空结果明确"暂无匹配数据"。
+安全保护（`ShReportDataMcpService.validateReadOnlySql`）：只允许单条 SELECT/WITH，禁止分号、注释、写操作关键字、系统表（`pg_*`、`information_schema`）与危险函数；FROM/JOIN 只允许 `sh_survey_*`、`sh_map_*`、`sh_report_chapter`；查询自动套外层 `LIMIT 200` 并设置 15 秒超时；单元格超长截断。通用智能体同样绑定了该 MCP（`airag_app.plugins`），其旧的 `query_survey_stats` 固定白名单工具已移除。
 
 ---
 
@@ -473,7 +469,7 @@ start → prepare(锁定关键指标/章节置"生成中")
 2. **启动自愈**：残留"生成中"章节置失败、清理批次锁、LiteFlow 编排体检修复（降级分支还原 CATCH 兜底）、PACKET_LINE 措辞补丁、清理旧 #M 流程变体；
 3. **异常兜底**：生成异常章节置"失败"并记 fail_reason，绝不永远"生成中"；占位文案统一口径（`ShReportTextChecker` 前后端共用判定）；意图解析失败重试后降级规则；
 4. **断线容灾**：SSE 15s 心跳、requestId 重连补发、前端 8s 看门狗 + 章节轮询双保险；
-5. **数据安全**：资料上传白名单 + 路径穿越/SSRF 校验、数据问答 SQL 白名单参数化、归属校验防跨流域操作、模型列表不返回密钥、动态数据源 `@DS("shreport")` 类级标注保证先切库再开事务；
+5. **数据安全**：资料上传白名单 + 路径穿越/SSRF 校验、数据问答 MCP 工具只读 SQL 校验与表白名单、归属校验防跨流域操作、模型列表不返回密钥、动态数据源 `@DS("shreport")` 类级标注保证先切库再开事务；
 6. **版本保护**：章节重写时旧内容挡入 content_prev，persist 强制 preservePrevVersion 保护已审核版本，`trimToChapter` 按 Markdown 章节标题裁剪越界输出，行级 diff 可对比。
 
 ---

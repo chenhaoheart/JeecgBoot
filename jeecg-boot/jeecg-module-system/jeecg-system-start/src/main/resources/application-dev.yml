@@ -380,6 +380,10 @@ shreport:
     # 意图解析 / 普通问答的提示词存放在「AI应用管理」的应用记录里，界面修改保存后下一次对话即生效
     intent-prompt-id: '2099990000000000104'   # 山洪报告助手-意图解析
     chat-prompt-id: '2099990000000000105'     # 山洪报告助手-问答
+    # 普通问答阶段模型可调用的 MCP/插件 id（逗号分隔），默认是「MCP管理」里的 山洪调查数据库
+    mcp-plugin-ids: '2099990000000000106'
+    # 内置调查数据 MCP 服务的内部调用凭证（需与 airag_mcp.headers 里的 X-Shreport-Mcp-Key 一致）
+    data-mcp-key: shreport-data-mcp-local
   knowledge:
     enabled: false
     id: '2099990000000000101'   # 山洪调查成果（import_sh_survey_kb.py）

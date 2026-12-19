@@ -80,9 +80,6 @@ public class ShReportAgentService {
     @Autowired
     private ShReportUsageTracker usageTracker;
 
-    @Autowired
-    private ShReportDataQueryService dataQueryService;
-
     @Autowired(required = false)
     private ShReportKnowledgeService knowledgeService;
 
@@ -110,6 +107,10 @@ public class ShReportAgentService {
     /** 普通问答系统提示词所在的 AI 应用 id */
     @org.springframework.beans.factory.annotation.Value("${shreport.agent.chat-prompt-id:2099990000000000105}")
     private String chatPromptAppId;
+
+    /** 普通问答可调用的 MCP/插件 id（逗号分隔），默认是「MCP管理」里的 山洪调查数据库 */
+    @org.springframework.beans.factory.annotation.Value("${shreport.agent.mcp-plugin-ids:2099990000000000106}")
+    private String mcpPluginIds;
 
     private final ExecutorService flowExecutor = Executors.newFixedThreadPool(3);
 
@@ -314,39 +315,6 @@ public class ShReportAgentService {
                 case "PREPARE_OUTLINE":
                     startOutline(conversationId, ctx, requirement, emitter, sseLock);
                     break;
-                case "QUERY_DATA": {
-                    // 点名了流域就按点名的查（模型从用户话里抽取，支持全称/简称/别名）；说“当前流域”按已绑定流域；否则查全域
-                    String named = intent.getString("wsmc");
-                    String filterLybm = null;
-                    if (!empty(named)) {
-                        List<Map<String, Object>> hits = generateService.searchWatersheds(named);
-                        if (hits.size() == 1) {
-                            filterLybm = String.valueOf(hits.get(0).get("lybm"));
-                        } else {
-                            List<Map<String, Object>> candidates = hits.size() > 1 ? hits : generateService.suggestWatersheds(named);
-                            sendEvent(emitter, sseLock, "text", watershedCandidatesHint(named, candidates));
-                            sendEvent(emitter, sseLock, "done", "ok");
-                            break;
-                        }
-                    } else if ("bound".equals(intent.getString("scope"))) {
-                        filterLybm = ctx.getString("lybm");
-                        if (empty(filterLybm)) {
-                            sendEvent(emitter, sseLock, "text", "你还没有确定要查哪个流域。请告诉我流域名称（例如「上九三公别河上游流域有多少防治对象」），我先帮你锁定流域再统计。");
-                            sendEvent(emitter, sseLock, "done", "ok");
-                            break;
-                        }
-                    }
-                    try {
-                        sendEvent(emitter, sseLock, "text", dataQueryService.query(intent.getString("dataQuery"),
-                                intent.getString("county"), intent.getString("town"), intent.getString("ftp"),
-                                intent.getString("keyword"), filterLybm));
-                    } catch (Exception e) {
-                        log.error("山洪报告数据问答查询失败 conv={} query={}", conversationId, intent.getString("dataQuery"), e);
-                        sendEvent(emitter, sseLock, "text", "数据查询失败：" + e.getMessage());
-                    }
-                    sendEvent(emitter, sseLock, "done", "ok");
-                    break;
-                }
                 case "QUERY_KB": {
                     handleQueryKb(conversationId, ctx, intent, userMessage, emitter, sseLock);
                     break;
@@ -1009,24 +977,6 @@ public class ShReportAgentService {
         return o;
     }
 
-    /** 统计查询点名的流域没有精确唯一命中时，列出相近候选让用户补充名称 */
-    private static String watershedCandidatesHint(String named, List<Map<String, Object>> candidates) {
-        if (candidates == null || candidates.isEmpty()) {
-            return "没有找到叫「" + named + "」的小流域，请确认流域名称后再试。";
-        }
-        List<String> names = new ArrayList<>();
-        for (Map<String, Object> row : candidates) {
-            Object lymc = row == null ? null : row.get("lymc");
-            if (lymc != null && !String.valueOf(lymc).isBlank()) {
-                names.add(String.valueOf(lymc));
-            }
-        }
-        if (names.isEmpty()) {
-            return "没有精确匹配到「" + named + "」的流域，请补充完整名称后再试。";
-        }
-        return "没有精确匹配到「" + named + "」的流域，相近的有：" + String.join("、", names) + "。请补充完整名称后再问。";
-    }
-
     private String buildStatusReply(String batchNo, String lybm, String modelReply) {
         if (batchNo == null || batchNo.isBlank()) {
             // 新会话还没绑批次就问进度（快捷指令「查看当前进度」任何时候都可点），给引导而不是空括号
@@ -1113,6 +1063,18 @@ public class ShReportAgentService {
         messages.add(UserMessage.from(user.toString()));
         AIChatParams params = new AIChatParams();
         params.setTemperature(0.5);
+        // 数据问答由模型调用 MCP 工具（shreport_describe_tables / shreport_query_data）完成，不再走后端固定白名单 SQL
+        List<String> pluginIds = new ArrayList<>();
+        if (!empty(mcpPluginIds)) {
+            for (String id : mcpPluginIds.split(",")) {
+                if (id != null && !id.trim().isEmpty()) {
+                    pluginIds.add(id.trim());
+                }
+            }
+        }
+        if (!pluginIds.isEmpty()) {
+            params.setPluginIds(pluginIds);
+        }
         streamLlmTokens(conversationId, ctx, messages, params, "chat", emitter, sseLock,
                 reply -> appendChatAssistantTurn(ctx, conversationId, reply));
     }
@@ -1189,6 +1151,7 @@ public class ShReportAgentService {
                     : aiChatHandler.chat(modelId, messages, params);
         } catch (Exception e) {
             log.warn("开启流式对话失败 scene={}：{}", scene, e.getMessage());
+            closeMcpQuietly(params);
             sendEvent(emitter, sseLock, "text", "模型调用失败：" + e.getMessage());
             return;
         }
@@ -1200,6 +1163,7 @@ public class ShReportAgentService {
             live.streamLatch = done;
         }
         if (stopped(conversationId, live)) {
+            closeMcpQuietly(params);
             sendEvent(emitter, sseLock, "text", "已停止。");
             return;
         }
@@ -1239,6 +1203,11 @@ public class ShReportAgentService {
                         done.countDown();
                     }
                 })
+                .onToolExecuted(toolExecution -> {
+                    log.info("山洪报告助手工具调用完成 scene={} tool={} resultLen={}", scene,
+                            toolExecution.request() == null ? "" : toolExecution.request().name(),
+                            toolExecution.result() == null ? 0 : toolExecution.result().length());
+                })
                 .onError(err -> {
                     log.warn("流式对话失败 scene={}：{}", scene, err.getMessage());
                     if (!anyDelta.get()) {
@@ -1253,6 +1222,18 @@ public class ShReportAgentService {
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+        } finally {
+            closeMcpQuietly(params);
+        }
+    }
+
+    /** MCP 客户端连接在每轮流式对话结束后关闭，避免连接泄漏 */
+    private static void closeMcpQuietly(AIChatParams params) {
+        try {
+            if (params != null) {
+                params.closeMcpConnections();
+            }
+        } catch (Exception ignore) {
         }
     }
 

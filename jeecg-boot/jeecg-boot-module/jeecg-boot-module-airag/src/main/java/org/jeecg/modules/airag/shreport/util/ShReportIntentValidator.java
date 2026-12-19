@@ -7,7 +7,7 @@ import java.util.Set;
 
 /**
  * 山洪报告助手意图 JSON 校验与规范化（纯静态逻辑，便于单测）。
- * 模型输出结构非法时抛出 {@link IllegalArgumentException}，由调用方重试或降级规则解析。
+ * 模型输出结构非法时抛出 {@link IllegalArgumentException}，由调用方重试，仍失败按普通问答处理。
  */
 public final class ShReportIntentValidator {
 
@@ -17,7 +17,6 @@ public final class ShReportIntentValidator {
     public static final String ACTION_EXPORT = "EXPORT";
     public static final String ACTION_CHAT = "CHAT";
     public static final String ACTION_PREPARE_OUTLINE = "PREPARE_OUTLINE";
-    public static final String ACTION_QUERY_DATA = "QUERY_DATA";
     public static final String ACTION_QUERY_KB = "QUERY_KB";
 
     private static final Set<String> ACTIONS = Set.of(
@@ -27,11 +26,7 @@ public final class ShReportIntentValidator {
             ACTION_EXPORT,
             ACTION_CHAT,
             ACTION_PREPARE_OUTLINE,
-            ACTION_QUERY_DATA,
             ACTION_QUERY_KB);
-
-    private static final Set<String> DATA_QUERIES = ShReportConstants.SUPPORTED_DATA_QUERIES;
-    private static final Set<String> DATA_FILTERS = Set.of("county", "town", "ftp", "keyword");
 
     private ShReportIntentValidator() {
     }
@@ -77,39 +72,11 @@ public final class ShReportIntentValidator {
         out.put("requirement", trimToNull(raw.getString("requirement")));
         out.put("reply", trimToNull(raw.getString("reply")));
 
-        // 流域快捷确认（与规则解析对齐）
+        // 流域快捷确认（与页面点选回执对齐）
         String confirmLybm = trimToNull(raw.getString("confirmLybm"));
         if (confirmLybm != null) {
             out.put("confirmLybm", confirmLybm);
             out.put("confirmLymc", trimToNull(raw.getString("confirmLymc")));
-        }
-
-        // 数据问答：查询类别必须来自白名单；模型漏给时按总体概况兜底，给错则报错触发重试
-        String dataQuery = trimToNull(raw.getString("dataQuery"));
-        if (ACTION_QUERY_DATA.equals(action)) {
-            if (dataQuery == null) {
-                dataQuery = ShReportConstants.Q_OVERVIEW;
-            } else if (!DATA_QUERIES.contains(dataQuery)) {
-                throw new IllegalArgumentException("未知 dataQuery：" + dataQuery);
-            }
-            out.put("dataQuery", dataQuery);
-            String scope = trimToNull(raw.getString("scope"));
-            if (scope != null) {
-                scope = scope.toLowerCase();
-                if (!"bound".equals(scope) && !"all".equals(scope)) {
-                    throw new IllegalArgumentException("未知 scope：" + scope);
-                }
-                out.put("scope", scope);
-            }
-        } else if (dataQuery != null && DATA_QUERIES.contains(dataQuery)) {
-            out.put("dataQuery", dataQuery);
-        }
-        // 统计过滤槽位：仅透传合法字段，非法名忽略
-        for (String f : DATA_FILTERS) {
-            String v = trimToNull(raw.getString(f));
-            if (v != null) {
-                out.put(f, v);
-            }
         }
         return out;
     }

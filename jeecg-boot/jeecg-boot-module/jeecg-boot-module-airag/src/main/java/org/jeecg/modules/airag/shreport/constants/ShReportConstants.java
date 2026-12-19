@@ -9,7 +9,6 @@ import org.springframework.stereotype.Component;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.Supplier;
 
 /**
@@ -35,20 +34,6 @@ public final class ShReportConstants {
     public static final String STATUS_FAILED = "失败";
 
     public static final int CHAPTER_COUNT = 7;
-
-    /** 数据问答白名单类别（固定 SQL 执行见 ShReportDataQueryService） */
-    public static final String Q_OVERVIEW = "overview";
-    public static final String Q_BY_TYPE = "by_type";
-    public static final String Q_BY_COUNTY = "by_county";
-    public static final String Q_BY_TOWN = "by_town";
-    public static final String Q_RISK = "risk";
-    public static final String Q_CULVERT = "culvert";
-    public static final String Q_GULLY = "gully";
-    public static final String Q_LIST_OBJECTS = "list_objects";
-    public static final String Q_LIST_WATERSHEDS = "list_watersheds";
-
-    public static final Set<String> SUPPORTED_DATA_QUERIES = Set.of(
-            Q_OVERVIEW, Q_BY_TYPE, Q_BY_COUNTY, Q_BY_TOWN, Q_RISK, Q_CULVERT, Q_GULLY, Q_LIST_OBJECTS, Q_LIST_WATERSHEDS);
 
     /** 关键指标键（sh_report_metric.metric_key，抽取与跨章校验见 ShReportMetricService） */
     public static final String KEY_OBJECT_COUNT = "OBJECT_COUNT";

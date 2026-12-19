@@ -23,26 +23,30 @@ public final class GeneralAgentToolSupport {
     }
 
     public static final String TOOL_OPEN_PAGE = "open_page";
-    public static final String TOOL_QUERY_SURVEY_STATS = "query_survey_stats";
     public static final String TOOL_GENERATE_FLOOD_REPORT = "generate_flood_report";
     public static final String TOOL_FLOOD_REPORT_STATUS = "get_flood_report_status";
+
+    /** 山洪调查数据库 MCP 工具名（见 ShReportDataMcpController） */
+    public static final String TOOL_DESCRIBE_TABLES = "shreport_describe_tables";
+    public static final String TOOL_QUERY_DATA = "shreport_query_data";
 
     /** 山洪两个菜单的路径（菜单没有权限码，按菜单授权判断能不能用对应工具） */
     public static final String URL_ONE_MAP = "/super/airag/shreport/ShReportOneMap";
     public static final String URL_REPORT_ASSISTANT = "/super/airag/shreport/ShReportAssistant";
 
     /** 工具卡片、思考过程里显示的中文名；顺带补上系统原有 Java 工具的中文名 */
-    public static final Map<String, String> TOOL_DISPLAY_NAMES = Map.of(
-            TOOL_OPEN_PAGE, "打开页面",
-            TOOL_QUERY_SURVEY_STATS, "查询调查统计",
-            TOOL_GENERATE_FLOOD_REPORT, "生成山洪报告",
-            TOOL_FLOOD_REPORT_STATUS, "查询报告进度",
-            "query_user_by_name", "查询用户",
-            "add_user", "添加用户",
-            "query_all_roles", "查询角色",
-            "grant_user_roles", "授予角色",
-            "list_knowledge", "列出知识库",
-            "query_knowledge", "检索知识库");
+    public static final Map<String, String> TOOL_DISPLAY_NAMES = Map.ofEntries(
+            Map.entry(TOOL_OPEN_PAGE, "打开页面"),
+            Map.entry(TOOL_GENERATE_FLOOD_REPORT, "生成山洪报告"),
+            Map.entry(TOOL_FLOOD_REPORT_STATUS, "查询报告进度"),
+            Map.entry(TOOL_DESCRIBE_TABLES, "查看调查数据表结构"),
+            Map.entry(TOOL_QUERY_DATA, "查询调查数据"),
+            Map.entry("query_user_by_name", "查询用户"),
+            Map.entry("add_user", "添加用户"),
+            Map.entry("query_all_roles", "查询角色"),
+            Map.entry("grant_user_roles", "授予角色"),
+            Map.entry("list_knowledge", "列出知识库"),
+            Map.entry("query_knowledge", "检索知识库"));
 
     /** 可供打开的页面（来自当前用户有权限的菜单） */
     public record Page(String title, String path) {
