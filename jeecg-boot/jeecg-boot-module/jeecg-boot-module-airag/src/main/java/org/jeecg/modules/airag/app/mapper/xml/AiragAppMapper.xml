@@ -11,7 +11,7 @@
         SELECT * FROM airag_app
         WHERE type = 'chatSimple'
           AND status IN ('enable', 'release')
-          AND metadata LIKE '%"generalAgent":"1"%'
+          AND metadata LIKE '%"generalAgent"%'
         <if test="excludeId != null and excludeId != ''">
             AND id != #{excludeId}
         </if>

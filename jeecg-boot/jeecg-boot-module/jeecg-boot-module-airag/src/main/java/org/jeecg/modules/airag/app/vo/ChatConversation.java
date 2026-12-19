@@ -1,6 +1,7 @@
 package org.jeecg.modules.airag.app.vo;
 
 import com.alibaba.fastjson.JSONObject;
+import com.alibaba.fastjson.annotation.JSONField;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Data;
 import org.jeecg.modules.airag.app.entity.AiragApp;
@@ -79,6 +80,7 @@ public class ChatConversation {
 
     /** 统一会话原始 JSON（内部保存时保留 reportContext/reportFlags/usage 等扩展字段，不参与接口序列化） */
     @JsonIgnore
+    @JSONField(serialize = false)
     private JSONObject sessionJson;
     //update-end---author:zcode---date:20261219---for:【对话融合】统一会话扩展字段-----------
 }

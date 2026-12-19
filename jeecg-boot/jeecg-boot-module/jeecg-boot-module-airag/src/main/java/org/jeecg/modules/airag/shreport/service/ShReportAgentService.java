@@ -524,6 +524,12 @@ public class ShReportAgentService {
                     return;
                 }
                 usageTracker.record(conversationId, new JSONObject(usage));
+                if (out.wantsUsageEvents()) {
+                    JSONObject snapshot = usageTracker.snapshot(conversationId);
+                    if (snapshot != null) {
+                        out.usage(snapshot);
+                    }
+                }
             }
         };
         AtomicBoolean heartbeatStop = new AtomicBoolean(false);

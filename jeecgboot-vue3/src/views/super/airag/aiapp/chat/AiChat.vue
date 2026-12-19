@@ -545,8 +545,13 @@
       return;
     }
     try {
+      let filterAppId = appId.value;
+      if (!filterAppId) {
+        const agent = await getGeneralAgentInfo().catch(() => null);
+        filterAppId = (agent as any)?.id || '';
+      }
       const res = await defHttp.get(
-        { url: '/airag/chat/conversations', params: { appId: appId.value || undefined } },
+        { url: '/airag/chat/conversations', params: { appId: filterAppId || undefined } },
         { isTransformResponse: false }
       );
       if (res?.success && Array.isArray(res.result) && res.result.length) {

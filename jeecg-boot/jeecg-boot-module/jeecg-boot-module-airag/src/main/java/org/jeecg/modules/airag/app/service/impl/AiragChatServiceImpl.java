@@ -186,6 +186,9 @@ public class AiragChatServiceImpl implements IAiragChatService {
     private UnifiedChatSessionStore unifiedChatSessionStore;
 
     @Autowired(required = false)
+    private org.jeecg.modules.airag.app.service.UnifiedChatSessionMigrationService chatSessionMigrationService;
+
+    @Autowired(required = false)
     private org.jeecg.modules.airag.router.service.ShReportRouteExecutor shReportRouteExecutor;
 
     @Value("${airag.chat.deep-think-prompt-id:2099990000000000109}")
@@ -410,6 +413,9 @@ public class AiragChatServiceImpl implements IAiragChatService {
         final String filterAppId = appId;
         //update-end---author:zcode---date:20261219---for:【通用智能体】通用智能体沿用原默认助手的历史会话-----------
         String user = currentChatUserKey();
+        if (chatSessionMigrationService != null && oConvertUtils.isNotEmpty(user)) {
+            chatSessionMigrationService.migrateLegacyRedisForUser(user);
+        }
         List<JSONObject> sessions = unifiedChatSessionStore.listByUser(user);
         log.info("[AI-CONV] getConversations appId={}, userId={}, sessions={}", filterAppId, user, sessions.size());
         List<ChatConversation> conversations = new ArrayList<>();
@@ -3146,6 +3152,9 @@ public class AiragChatServiceImpl implements IAiragChatService {
     @Override
     public Result<?> getConversationsByType(String sessionType) {
         String user = currentChatUserKey();
+        if (chatSessionMigrationService != null && oConvertUtils.isNotEmpty(user)) {
+            chatSessionMigrationService.migrateLegacyRedisForUser(user);
+        }
         List<JSONObject> sessions = unifiedChatSessionStore.listByUser(user);
         List<ChatConversation> conversations = new ArrayList<>();
         for (JSONObject session : sessions) {

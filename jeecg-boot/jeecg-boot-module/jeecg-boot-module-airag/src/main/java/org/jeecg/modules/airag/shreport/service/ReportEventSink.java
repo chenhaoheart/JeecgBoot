@@ -60,4 +60,9 @@ public interface ReportEventSink {
     /** 长任务心跳 */
     default void ping() {
     }
+
+    /** 是否需要主动推送 USAGE 快照事件（统一 SSE 需要，旧命名链路由 usageTracker 通道推送） */
+    default boolean wantsUsageEvents() {
+        return false;
+    }
 }

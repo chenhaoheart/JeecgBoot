@@ -498,12 +498,18 @@ public class ShReportRouteExecutor {
                 sink.watershed(ctx.getString("lybm"), ctx.getString("lymc"), ctx.getString("batchNo"));
                 return true;
             }
-            JSONObject pending = new JSONObject(true);
-            pending.putAll(args);
-            if (StringUtils.isBlank(pending.getString("action"))) {
-                pending.put("action", ctx.getString("lastAction"));
+            String pendingAction = normalizeAction(ROUTE_FLOOD_REPORT, args.get("action"));
+            if (StringUtils.isBlank(pendingAction)) {
+                pendingAction = normalizeAction(ROUTE_FLOOD_REPORT, ctx.getString("lastAction"));
             }
-            ctx.put("pendingAction", pending);
+            if (!"bind_watershed".equals(pendingAction) && StringUtils.isNotBlank(pendingAction)) {
+                JSONObject pending = new JSONObject(true);
+                pending.putAll(args);
+                pending.put("action", pendingAction);
+                ctx.put("pendingAction", pending);
+            } else if ("bind_watershed".equals(pendingAction)) {
+                ctx.remove("pendingAction");
+            }
             reportSessionStore.save(conversationId, ctx);
             if (hits.size() > 1) {
                 sink.text("找到多个同名/相近流域，请点选一个：");
@@ -991,6 +997,11 @@ public class ShReportRouteExecutor {
         @Override
         public void ping() {
             UnifiedChatEventSender.ping(requestId);
+        }
+
+        @Override
+        public boolean wantsUsageEvents() {
+            return true;
         }
 
         /** 结束本轮：写入助手消息、更新报告标记、发送 MESSAGE_END 并关闭 SSE（幂等） */

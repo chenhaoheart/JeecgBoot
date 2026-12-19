@@ -57,6 +57,9 @@ public class UnifiedChatSessionMigrationService {
     @Value("${airag.chat.migrate-legacy-on-startup:true}")
     private boolean migrateOnStartup;
 
+    /** 已按用户懒迁移旧通用会话的标记（避免列表为空时重复扫描） */
+    private final java.util.Set<String> migratedUsers = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
     @EventListener(ApplicationReadyEvent.class)
     public void migrateOnReady() {
         if (!migrateOnStartup) {
@@ -154,6 +157,63 @@ public class UnifiedChatSessionMigrationService {
             }
         } catch (Exception e) {
             log.warn("[UnifiedChat]迁移旧通用 Redis 会话失败: {}", e.getMessage());
+        }
+        return count;
+    }
+
+    /** 按用户懒迁移旧通用会话（/airag/chat/conversations 首读时保证旧历史可见；每用户只扫一次） */
+    public int migrateLegacyRedisForUser(String userId) {
+        if (StringUtils.isBlank(userId) || redisUtil == null || redisTemplate == null) {
+            return 0;
+        }
+        if (!migratedUsers.add(userId)) {
+            return 0;
+        }
+        int count = 0;
+        try {
+            List<String> keys = redisUtil.scan(LEGACY_CHAT_PREFIX + userId + ":*");
+            if (keys == null || keys.isEmpty()) {
+                return 0;
+            }
+            for (String key : keys) {
+                if (key == null || !key.startsWith(LEGACY_CHAT_PREFIX)) {
+                    continue;
+                }
+                String rest = key.substring(LEGACY_CHAT_PREFIX.length());
+                String[] parts = rest.split(":");
+                if (parts.length < 2 || !userId.equals(parts[0]) || isReserved(parts[0])) {
+                    continue;
+                }
+                String sessionType = parts.length > 2 ? parts[1] : "";
+                String conversationId = parts[parts.length - 1];
+                if (StringUtils.isBlank(conversationId) || unifiedStore.get(userId, conversationId) != null) {
+                    continue;
+                }
+                ChatConversation legacy = readLegacyConversation(key);
+                if (legacy == null) {
+                    continue;
+                }
+                if (StringUtils.isBlank(legacy.getId())) {
+                    legacy.setId(conversationId);
+                }
+                if (StringUtils.isBlank(legacy.getSessionType()) && StringUtils.isNotBlank(sessionType)) {
+                    legacy.setSessionType(sessionType);
+                }
+                JSONObject session = UnifiedChatSessionCodec.toUnifiedFromLegacyConversation(legacy, defaultAppId());
+                if (session == null) {
+                    continue;
+                }
+                session.put("conversationId", conversationId);
+                session.put("userId", userId);
+                JSONObject reportCtx = loadLegacyReportContext(conversationId);
+                if (reportCtx != null && !reportCtx.isEmpty()) {
+                    session.put("reportContext", reportCtx);
+                }
+                unifiedStore.save(userId, session, false);
+                count++;
+            }
+        } catch (Exception e) {
+            log.warn("[UnifiedChat]按用户迁移旧通用会话失败 userId={}: {}", userId, e.getMessage());
         }
         return count;
     }

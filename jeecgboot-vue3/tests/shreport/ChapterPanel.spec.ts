@@ -24,7 +24,32 @@ jest.mock('/@/views/super/airag/shreport/ShReportAssistant.api', () => ({
 }));
 
 jest.mock('/@/store/modules/user', () => ({
-  useUserStore: () => ({ getUserInfo: { id: 'u1' } }),
+  useUserStore: () => ({ getUserInfo: { id: 'u1', username: 'admin' } }),
+}));
+
+jest.mock('/@/views/super/airag/shreport/unifiedChatBridge', () => ({
+  unifiedChatState: require('vue').reactive({
+    conversationId: 'c-1',
+    title: '博拉河',
+    batchNo: 'B-1',
+    lybm: '',
+    lymc: '',
+    thoughtLevel: 'off',
+    modelId: '',
+    modelLabel: '',
+    generating: false,
+  }),
+  focusConversationSignal: { value: null },
+  applyReportContext: jest.fn((ctx: any) => {
+    const state = require('/@/views/super/airag/shreport/unifiedChatBridge').unifiedChatState;
+    if (ctx?.batchNo != null) state.batchNo = String(ctx.batchNo || '');
+    if (ctx?.lybm != null) state.lybm = String(ctx.lybm || '');
+    if (ctx?.lymc != null) state.lymc = String(ctx.lymc || '');
+  }),
+  applySessionMeta: jest.fn(),
+  ensureUnifiedConversation: jest.fn().mockResolvedValue('c-1'),
+  requestFocusConversation: jest.fn(),
+  sendUnifiedRouteAction: jest.fn().mockResolvedValue(undefined),
 }));
 
 jest.mock('/@/components/Markdown', () => ({
@@ -52,6 +77,8 @@ jest.mock('@ant-design/icons-vue', () => ({
   RedoOutlined: { name: 'RedoOutlined', template: '<i />' },
   ReloadOutlined: { name: 'ReloadOutlined', template: '<i />' },
   WarningFilled: { name: 'WarningFilled', template: '<i />' },
+  FileDoneOutlined: { name: 'FileDoneOutlined', template: '<i />' },
+  FolderOpenOutlined: { name: 'FolderOpenOutlined', template: '<i />' },
 }));
 
 import { mount } from '@vue/test-utils';
@@ -60,9 +87,8 @@ import { nextTick } from 'vue';
 const ChapterPanel = require('/@/views/super/airag/shreport/components/ChapterPanel.vue').default;
 const apiMock = require('/@/views/super/airag/shreport/ShReportAssistant.api');
 const { useReportSession } = require('/@/views/super/airag/shreport/useReportSession');
+const { unifiedChatState } = require('/@/views/super/airag/shreport/unifiedChatBridge');
 const { message } = require('ant-design-vue');
-
-const STORE_KEY = 'shreport_agent_sessions__u1';
 
 async function flush() {
   await new Promise((resolve) => setTimeout(resolve, 20));
@@ -114,13 +140,11 @@ async function mountPanel() {
 
 describe('山洪报告助手 - 章节面板刷新与查询', () => {
   beforeEach(async () => {
-    localStorage.clear();
-    localStorage.setItem(
-      STORE_KEY,
-      JSON.stringify({
-        sessions: [{ conversationId: 'c-1', batchNo: 'B-1', title: '博拉河', messages: [], updateTime: Date.now() }],
-      })
-    );
+    unifiedChatState.conversationId = 'c-1';
+    unifiedChatState.batchNo = 'B-1';
+    unifiedChatState.lybm = '';
+    unifiedChatState.lymc = '';
+    unifiedChatState.generating = false;
     apiMock.getChapterList.mockReset().mockResolvedValue([]);
     apiMock.getContext.mockResolvedValue({ batchNo: 'B-1', lybm: 'W1', lymc: '甲流域' });
     await useReportSession().init();

@@ -957,9 +957,17 @@
       //update-end---author:wangshuai---date:2025-04-28---for:【QQYUN-12297】【AI】聊天，超时以后提示---
     });
     if (!readableStream) {
+      handleStop();
       return;
     }
-    await renderChatByResult(readableStream,options);
+    try {
+      await renderChatByResult(readableStream, options);
+    } finally {
+      // 流结束但未收到 MESSAGE_END 时也释放 loading / 生成中状态
+      if (loading.value) {
+        handleStop();
+      }
+    }
   }
   // 是否使用上下文：按钮可能在历史面板中，这里只向上抛事件，由父组件切换并提示
   const handleUsingContext = () => {
@@ -1672,6 +1680,11 @@
 
   /** 优先读本应用缓存，否则回落到应用配置模型 */
   function initSelectedModel() {
+    // 统一会话里已保存模型选择时以会话为准（含空串=默认模型），不被本机缓存覆盖
+    if (props.sessionMeta && Object.prototype.hasOwnProperty.call(props.sessionMeta, 'modelId')) {
+      selectedModelId.value = props.sessionMeta.modelId || undefined;
+      return;
+    }
     const cached = localStorage.getItem(resolveModelCacheKey());
     if (cached) {
       selectedModelId.value = cached;

@@ -42,9 +42,14 @@ public class GeneralAgentAppService {
             if (apps == null || apps.isEmpty()) {
                 return null;
             }
-            AiragApp copy = new AiragApp();
-            BeanUtils.copyProperties(apps.get(0), copy);
-            return copy;
+            for (AiragApp candidate : apps) {
+                if (isGeneralAgent(candidate)) {
+                    AiragApp copy = new AiragApp();
+                    BeanUtils.copyProperties(candidate, copy);
+                    return copy;
+                }
+            }
+            return null;
         } catch (Exception e) {
             log.error("[通用智能体]查询通用智能体应用失败: {}", e.getMessage());
             return null;

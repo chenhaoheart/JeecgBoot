@@ -1,5 +1,6 @@
 import { computed, ref, watch } from 'vue';
 import { message } from 'ant-design-vue';
+import { useUserStore } from '/@/store/modules/user';
 import {
   bindModel,
   bindWatershed,
@@ -470,6 +471,28 @@ function createReportSession() {
     watersheds.value = [];
     usage.value = null;
   }
+
+  // 账号切换自愈：清空上一个用户残留的统一会话/报告上下文
+  watch(
+    () => {
+      const info = useUserStore().getUserInfo;
+      return `${info?.username || ''}|${info?.id || ''}`;
+    },
+    (now, prev) => {
+      if (!prev || now === prev) {
+        return;
+      }
+      reset();
+      unifiedChatState.conversationId = '';
+      unifiedChatState.title = '';
+      unifiedChatState.batchNo = '';
+      unifiedChatState.lybm = '';
+      unifiedChatState.lymc = '';
+      unifiedChatState.thoughtLevel = 'off';
+      unifiedChatState.modelId = '';
+      unifiedChatState.modelLabel = '';
+    }
+  );
 
   watch(
     () => unifiedChatState.conversationId,
