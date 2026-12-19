@@ -373,6 +373,24 @@ liteflow:
     password: 123456
     driverClassName: com.mysql.cj.jdbc.Driver
 
+# 通用智能体分层意图路由（Agent 分诊器）：路由目录/规则/示例/阈值存数据库，提示词存 AI应用管理（airag_app）
+airag:
+  router:
+    # 路由总开关；通用智能体应用还要 metadata.agentRouter="1" 才会启用
+    enabled: true
+    # 决策层 / LLM 路由层提示词所在 AI应用 id（在「AI应用管理」修改保存后下一次路由生效）
+    decision-prompt-id: '2099990000000000107'
+    llm-prompt-id: '2099990000000000108'
+    # 路由模型配置；留空时使用平台默认 LLM / EMBED 模型
+    decision-model-id: ''
+    llm-model-id: ''
+    embedding-model-id: '2099990000000000103'
+    decision-timeout-ms: 4000
+    llm-timeout-ms: 15000
+    decision-temperature: 0.0
+    llm-temperature: 0.0
+    embedding-cache-ttl-seconds: 60
+
 # 山洪报告助手：默认使用已激活的火山方舟-agent；前端另选模型时仍可覆盖。
 shreport:
   agent:

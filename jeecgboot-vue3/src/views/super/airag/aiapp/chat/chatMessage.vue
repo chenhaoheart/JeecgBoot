@@ -1,5 +1,5 @@
 <template>
-  <div class="chat" :class="[inversion === 'user' ? 'self' : 'chatgpt']" v-if="getText || hasFlowOutputSegments || (images && images.length > 0) || props.error || (props.presetQuestion && props.presetQuestion.length>0)">
+  <div class="chat" :class="[inversion === 'user' ? 'self' : 'chatgpt']" v-if="getText || hasFlowOutputSegments || (images && images.length > 0) || props.error || (props.presetQuestion && props.presetQuestion.length>0) || (props.clarifyOptions && props.clarifyOptions.length > 0)">
     <div class="avatar" v-if="showAvatar !== 'no'">
       <img v-if="inversion === 'user'" :src="avatar()" />
       <img v-else :src="getAiImg()" />
@@ -96,6 +96,13 @@
       <div v-if="presetQuestion" v-for="item in presetQuestion" class="question" @click="presetQuestionClick(item.descr)">
         <span>{{item.descr}}</span>
       </div>
+      <!--update-begin---author:zcode---date:20261219---for:【通用智能体】澄清选项按钮---------->
+      <div v-if="inversion === 'ai' && clarifyOptions && clarifyOptions.length > 0" class="clarify-options">
+        <div v-for="(opt, index) in clarifyOptions" :key="index" class="question clarify-option" @click="clarifyOptionClick(opt)">
+          <span>{{ opt.label || opt.code }}</span>
+        </div>
+      </div>
+      <!--update-end---author:zcode---date:20261219---for:【通用智能体】澄清选项按钮---------->
     </div>
   </div>
 </template>
@@ -119,7 +126,7 @@
 
   const { domainUrl, viewUrl } = useGlobSetting();
   //update-begin---author:wangshuai---date:20260827---for：【LHZP-1614】【AI】思考过程不显示工具调用---
-  const props = defineProps(['dateTime', 'text', 'inversion', 'error', 'loading','errorMsg', 'currentToolTag', 'thinkingToolTags', 'appData','presetQuestion','images','retrievalText', 'referenceKnowledge', 'eventType', 'showAvatar',"files", 'isLast', 'flowOutputSegments']);
+  const props = defineProps(['dateTime', 'text', 'inversion', 'error', 'loading','errorMsg', 'currentToolTag', 'thinkingToolTags', 'appData','presetQuestion','images','retrievalText', 'referenceKnowledge', 'eventType', 'showAvatar',"files", 'isLast', 'flowOutputSegments', 'clarifyOptions']);
   //update-end---author:wangshuai---date:20260827---for：【LHZP-1614】【AI】思考过程不显示工具调用---
 
   const uuid = ref<any>(buildUUID());
@@ -214,6 +221,12 @@
   function presetQuestionClick(descr) {
     emit("send",descr)
   }
+
+  //update-begin---author:zcode---date:20261219---for:【通用智能体】澄清选项点击向上发送-----------
+  function clarifyOptionClick(opt) {
+    emit("send", { __clarify: true, code: opt?.code, label: opt?.label, routeCode: opt?.routeCode });
+  }
+  //update-end---author:zcode---date:20261219---for:【通用智能体】澄清选项点击向上发送-----------
 
   /**
    * 获取图片
@@ -427,6 +440,22 @@
     border: 1px solid #f0f0f0;
     box-shadow: 0 2px 4px #e6e6e6;
   }
+
+  /*update-begin---author:zcode---date:20261219---for:【通用智能体】澄清选项样式-----------*/
+  .clarify-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+    .clarify-option {
+      margin-top: 0;
+      &:hover {
+        border-color: #1677ff;
+        color: #1677ff;
+      }
+    }
+  }
+  /*update-end---author:zcode---date:20261219---for:【通用智能体】澄清选项样式-----------*/
 
   .images{
     margin-bottom: 10px;

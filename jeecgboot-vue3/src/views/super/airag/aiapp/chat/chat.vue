@@ -48,6 +48,7 @@
                 :eventType="item.eventType"
                 :flowOutputSegments="item.flowOutputSegments"
                 :showAvatar="item.showAvatar"
+                :clarifyOptions="item.clarifyOptions"
                 :isLast="index === chatData.length -1"
                 @send="handleOutQuestion"
               ></chatMessage>
@@ -341,6 +342,7 @@
 <script setup lang="ts">
   import { Ref, watch } from 'vue';
   import { computed, ref, onUnmounted, onMounted, nextTick, reactive } from 'vue';
+  import { useRoute } from 'vue-router';
   import { useScroll } from './js/useScroll';
   import chatMessage from './chatMessage.vue';
   import presetQuestion from './presetQuestion.vue';
@@ -395,6 +397,7 @@
   //请求id
   const requestId = ref<string>('');
   const { getIsMobile } = useAppInject();
+  const route = useRoute();
   const conversationList = computed(() => chatData.value.filter((item) => item.inversion != 'user' && !!item.conversationOptions));
   const placeholder = computed(() => {
     if(getIsMobile.value){
@@ -511,10 +514,33 @@
     prompt.value = '';
     onConversation(userMessage);
   }
+  //update-begin---author:zcode---date:20261219---for:【通用智能体】路由上下文 pagePath/pageContext-----------
+  function buildPageContext() {
+    const query: any = route?.query || {};
+    const ctx: Record<string, any> = {};
+    if (query.boundWatershed) {
+      ctx.boundWatershed = query.boundWatershed;
+    }
+    if (query.boundLybm) {
+      ctx.boundLybm = query.boundLybm;
+    }
+    return ctx;
+  }
+  //update-end---author:zcode---date:20261219---for:【通用智能体】路由上下文 pagePath/pageContext-----------
   const handleOutQuestion = (userMessage) => {
+    //update-begin---author:zcode---date:20261219---for:【通用智能体】澄清选项点击回执：气泡展示选项文案，实际发送确认路由协议-----------
+    if (userMessage && typeof userMessage === 'object' && userMessage.__clarify) {
+      const label = userMessage.label || userMessage.routeCode || userMessage.code || '';
+      const receiptCode = userMessage.routeCode || userMessage.code || '';
+      if (label && receiptCode) {
+        onConversation(label, `确认路由：${receiptCode}`);
+      }
+      return;
+    }
+    //update-end---author:zcode---date:20261219---for:【通用智能体】澄清选项点击回执：气泡展示选项文案，实际发送确认路由协议-----------
     onConversation(userMessage);
   };
-  async function onConversation(userMessage) {
+  async function onConversation(userMessage, wireContent) {
     if(!props.type && props.type != 'view'){
       if(appData.value.type && appData.value.type == 'chatSimple' && !appData.value.modelId && !selectedModelId.value) {
         messageTip("请选择AI模型");
@@ -578,7 +604,7 @@
     scrollToBottom();
 
     //发送消息
-    sendMessage(userMessage,options);
+    sendMessage(wireContent || userMessage, options);
   }
 
   onUnmounted(() => {
@@ -708,6 +734,9 @@
         drawModelId: enableDraw.value ? drawModelId.value : '',
         // 助手页 / chatSimple 应用：透传页面选中的模型；未选则后端走默认或应用配置
         modelId: showModelSwitch.value ? selectedModelId.value || '' : '',
+        // 通用智能体路由上下文：当前页面路径与页面业务上下文（可选，旧后端忽略）
+        pagePath: route?.path || '',
+        pageContext: buildPageContext(),
         // 添加消息类型 portal 门户
         sessionType: props.sessionType || ''
       };
@@ -732,6 +761,9 @@
         drawModelId: enableDraw.value ? drawModelId.value : '',
         // 助手页 / chatSimple 应用：透传页面选中的模型；未选则后端走默认或应用配置
         modelId: showModelSwitch.value ? selectedModelId.value || '' : '',
+        // 通用智能体路由上下文：当前页面路径与页面业务上下文（可选，旧后端忽略）
+        pagePath: route?.path || '',
+        pageContext: buildPageContext(),
         // 添加消息类型 portal 门户
         sessionType: props.sessionType || ''
       };
@@ -960,6 +992,25 @@
       handleStop();
       return "";
     }
+
+    //update-begin---author:zcode---date:20261219---for:【通用智能体】渲染澄清事件与可点选项-----------
+    if (item.event == 'CLARIFY') {
+      const data = item.data || {};
+      const question = data.question || '';
+      const options = Array.isArray(data.options) ? data.options : [];
+      const chatIndex = chatData.value.length - 1;
+      const current = chatData.value[chatIndex] || {};
+      updateChatSome(uuid.value, chatIndex, {
+        content: question || current.content || '',
+        clarifyOptions: options,
+        loading: false,
+        inversion: 'ai',
+        eventType: 'message',
+      });
+      scrollToBottomIfAuto();
+      return { returnText: text, conversationId };
+    }
+    //update-end---author:zcode---date:20261219---for:【通用智能体】渲染澄清事件与可点选项-----------
 
     //update-begin---author:wangshuai---date:20260827---for：【LHZP-1614】【AI】思考过程不显示工具调用---
     // 工具调用开始

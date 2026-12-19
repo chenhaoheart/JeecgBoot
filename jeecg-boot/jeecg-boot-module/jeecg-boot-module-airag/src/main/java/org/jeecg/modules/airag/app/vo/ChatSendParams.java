@@ -113,4 +113,24 @@ public class ChatSendParams {
      */
     private String modelId;
 
+    /**
+     * 当前前端页面路由（如 /super/airag/shreport/ShReportAssistant），可选，兼容旧客户端
+     */
+    private String pagePath;
+
+    /**
+     * 页面业务上下文（如报告工作台的当前流域 boundWatershed/boundLybm），可选
+     */
+    private Map<String, Object> pageContext;
+
+    /**
+     * 快捷指令/按钮直接携带的路由编码（可选，前端可不经过自然语言直接路由）
+     */
+    private String routeCode;
+
+    /**
+     * 快捷指令/按钮直接携带的路由参数（可选）
+     */
+    private Map<String, Object> routeArgs;
+
 }

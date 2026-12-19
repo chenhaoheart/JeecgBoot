@@ -17,6 +17,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.io.FilenameUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.tika.parser.AutoDetectParser;
 import org.jeecg.common.api.vo.Result;
 import org.jeecg.common.constant.SymbolConstant;
@@ -70,6 +71,16 @@ import org.jeecg.modules.airag.llm.service.IAiragKnowledgeDocService;
 import org.jeecg.modules.airag.llm.service.IAiragKnowledgeService;
 import org.jeecg.modules.airag.shreport.agent.GeneralAgentToolSupport;
 import org.jeecg.modules.airag.shreport.service.ShReportKnowledgeService;
+import org.jeecg.modules.airag.router.config.AgentRouterProperties;
+import org.jeecg.modules.airag.router.consts.RouteConstants;
+import org.jeecg.modules.airag.router.model.ClarifyOption;
+import org.jeecg.modules.airag.router.model.RouteContext;
+import org.jeecg.modules.airag.router.model.RouteDecision;
+import org.jeecg.modules.airag.router.model.ToolScope;
+import org.jeecg.modules.airag.router.service.AgentRouterService;
+import org.jeecg.modules.airag.router.service.ClarifyService;
+import org.jeecg.modules.airag.router.service.RouteLogService;
+import org.jeecg.modules.airag.router.service.RouteToolExecutor;
 import org.jetbrains.annotations.NotNull;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.BoundValueOperations;
@@ -128,6 +139,20 @@ public class AiragChatServiceImpl implements IAiragChatService {
     @Autowired
     GeneralAgentAppService generalAgentAppService;
     //update-end---author:zcode---date:20261219---for:【通用智能体】系统默认助手使用被标记为“通用智能体”的AI应用-----------
+
+    //update-begin---author:zcode---date:20261219---for:【通用智能体】分层意图路由接入-----------
+    @Autowired(required = false)
+    private AgentRouterService agentRouterService;
+
+    @Autowired(required = false)
+    private AgentRouterProperties agentRouterProperties;
+
+    @Autowired(required = false)
+    private ClarifyService clarifyService;
+
+    @Autowired(required = false)
+    private RouteToolExecutor routeToolExecutor;
+    //update-end---author:zcode---date:20261219---for:【通用智能体】分层意图路由接入-----------
 
     @Autowired
     AiragModelMapper airagModelMapper;
@@ -1214,6 +1239,11 @@ public class AiragChatServiceImpl implements IAiragChatService {
             //update-begin---author:wangshuai---date:2026-01-09---for:【QQYUN-14261】【AI】AI助手，支持多模态能力- 文档---
             appendMessage(messages, userMessage, chatConversation, topicId, sendParams.getFiles(), sendParams.getContent());
             //update-end---author:wangshuai---date:2026-01-09---for:【QQYUN-14261】【AI】AI助手，支持多模态能力- 文档---
+            //update-begin---author:zcode---date:20261219---for:【通用智能体】路由/澄清/工具直执行也需要先收到 INIT_REQUEST_ID，保证事件顺序一致-----------
+            EventData eventRequestId = new EventData(requestId, null, EventData.EVENT_INIT_REQUEST_ID, chatConversation.getId(), topicId);
+            eventRequestId.setData(EventMessageData.builder().message("").build());
+            sendMessage2Client(emitter, eventRequestId);
+            //update-end---author:zcode---date:20261219---for:【通用智能体】路由/澄清/工具直执行也需要先收到 INIT_REQUEST_ID，保证事件顺序一致-----------
             //update-begin---author:scott ---date:20260810  for：AI应用支持智能识别和图文混合生成-----------
             // 手动开启时强制纯生图；未开启时由应用聊天模型通过生图工具自动判断并支持图文混排
             if (Boolean.TRUE.equals(sendParams.getEnableDraw())) {
@@ -1248,10 +1278,6 @@ public class AiragChatServiceImpl implements IAiragChatService {
                 sendWithDefault(requestId, chatConversation, topicId, resolvePageModelId(sendParams), messages, aiChatParams, sendParams.getSessionType());
                 //update-end---author:wangshuai---date:2025-12-10---for:【QQYUN-14127】【AI】AI应用门户---
             }
-            // 发送就绪消息
-            EventData eventRequestId = new EventData(requestId, null, EventData.EVENT_INIT_REQUEST_ID, chatConversation.getId(), topicId);
-            eventRequestId.setData(EventMessageData.builder().message("").build());
-            sendMessage2Client(emitter, eventRequestId);
         } catch (Throwable e) {
             log.error(e.getMessage(), e);
             EventData eventData = new EventData(requestId, null, EventData.EVENT_FLOW_ERROR, chatConversation.getId(), topicId);
@@ -1473,11 +1499,23 @@ public class AiragChatServiceImpl implements IAiragChatService {
         if(oConvertUtils.isObjectNotEmpty(aiApp.getVariables())) {
             prompt = airagVariableService.additionalPrompt(username, aiApp);
         }
+
+        //update-begin---author:zcode---date:20261219---for:【通用智能体】分层意图路由接入与兜底-----------
+        RouteDecision routeDecision = resolveRouteDecision(aiApp, chatConversation, topicId, messages, sendParams, username);
+        if (routeDecision != null && routeDecision.isClarify()) {
+            sendRouteClarify(requestId, chatConversation, topicId, messages, sendParams, routeDecision);
+            return;
+        }
+        RouteChatScope routeScope = buildRouteScope(routeDecision);
+        //update-end---author:zcode---date:20261219---for:【通用智能体】分层意图路由接入与兜底-----------
         
         if (oConvertUtils.isNotEmpty(prompt)) {
             appendMessage(messages, new SystemMessage(prompt), chatConversation, topicId);
         }
         boolean surveyKbHandled = injectSurveyKbContext(aiApp, messages, chatConversation, topicId);
+        if (routeDecision != null && !routeDecision.isFallback() && StringUtils.isNotBlank(routeDecision.getExecutionPrompt())) {
+            appendMessage(messages, new SystemMessage(routeDecision.getExecutionPrompt()), chatConversation, topicId);
+        }
 
         AIChatParams aiChatParams = new AIChatParams();
         if (surveyKbHandled) {
@@ -1600,12 +1638,23 @@ public class AiragChatServiceImpl implements IAiragChatService {
         fillSkillsParams(aiChatParams);
         //update-end---author:wangshuai---date:2026-03-18---for:【QQYUN-14935】Langchain4j 新版支持 Agent Skills，重新定义 Java AI 应用的能力边界---
 
+        //update-begin---author:zcode---date:20261219---for:【通用智能体】路由目标直执行（TOOL/MCP_TOOL/SUB_AGENT action/WORKFLOW）-----------
+        if (routeDecision != null && !routeDecision.isFallback() && !routeDecision.isClarify()
+                && shouldExecuteDirect(routeDecision)) {
+            boolean continueToLlm = executeDirectRoute(requestId, chatConversation, topicId, messages, sendParams, routeDecision);
+            if (!continueToLlm) {
+                return;
+            }
+            routeScope = RouteChatScope.suppress(routeDecision);
+        }
+        applyRoutePluginScope(aiChatParams, routeScope);
+        //update-end---author:zcode---date:20261219---for:【通用智能体】路由目标直执行（TOOL/MCP_TOOL/SUB_AGENT action/WORKFLOW）-----------
         // 打印流程耗时日志
         printChatDuration(requestId, "构造应用自定义参数完成");
         // 发消息
         //update-begin---author:wangshuai---date:2025-12-10---for:【QQYUN-14127】【AI】AI应用门户---
         //update-begin---author:scott ---date:20260810  for：AI应用支持智能识别和图文混合生成-----------
-        sendWithDefault(requestId, chatConversation, topicId, modelId, messages, aiChatParams, sendParams.getSessionType(), generatedImageGenerator);
+        sendWithDefault(requestId, chatConversation, topicId, modelId, messages, aiChatParams, sendParams.getSessionType(), generatedImageGenerator, routeScope);
         //update-end---author:scott ---date:20260810  for：AI应用支持智能识别和图文混合生成-----------
         //update-end---author:wangshuai---date:2025-12-10---for:【QQYUN-14127】【AI】AI应用门户---
     }
@@ -1760,7 +1809,7 @@ public class AiragChatServiceImpl implements IAiragChatService {
      */
     private void sendWithDefault(String requestId, ChatConversation chatConversation, String topicId, String modelId, List<ChatMessage> messages, AIChatParams aiChatParams, String sessionType) {
         //update-begin---author:scott ---date:20260810  for：AI应用支持智能识别和图文混合生成-----------
-        sendWithDefault(requestId, chatConversation, topicId, modelId, messages, aiChatParams, sessionType, null);
+        sendWithDefault(requestId, chatConversation, topicId, modelId, messages, aiChatParams, sessionType, null, null);
         //update-end---author:scott ---date:20260810  for：AI应用支持智能识别和图文混合生成-----------
     }
 
@@ -1771,6 +1820,15 @@ public class AiragChatServiceImpl implements IAiragChatService {
      * @since 2026-08-10 AI应用支持智能识别和图文混合生成
      */
     private void sendWithDefault(String requestId, ChatConversation chatConversation, String topicId, String modelId, List<ChatMessage> messages, AIChatParams aiChatParams, String sessionType, Function<String, List<String>> generatedImageGenerator) {
+        sendWithDefault(requestId, chatConversation, topicId, modelId, messages, aiChatParams, sessionType, generatedImageGenerator, null);
+    }
+
+    /**
+     * 带路由工具收窄范围的流式聊天响应。
+     *
+     * @param routeScope 路由工具收窄范围；为空表示保持原行为（默认/通用智能体加载全部工具）
+     */
+    private void sendWithDefault(String requestId, ChatConversation chatConversation, String topicId, String modelId, List<ChatMessage> messages, AIChatParams aiChatParams, String sessionType, Function<String, List<String>> generatedImageGenerator, RouteChatScope routeScope) {
         // 调用ai聊天
         if (null == aiChatParams) {
             aiChatParams = new AIChatParams();
@@ -1781,9 +1839,22 @@ public class AiragChatServiceImpl implements IAiragChatService {
         if(chatConversation.getApp().getId().equals(AiAppConsts.DEFAULT_APP_ID) || GeneralAgentAppService.isGeneralAgent(chatConversation.getApp())){
         //update-end---author:zcode---date:20261219---for:【通用智能体】通用智能体应用同样加载系统默认工具（打开页面、统计查询、生成报告等）-----------
             // Security fix: 仅已登录用户可加载敏感业务工具(add_user,grant_user_roles等),匿名用户仍可正常使用AI聊天
-            String currentUser = getUsername(httpRequest);
-            if (oConvertUtils.isNotEmpty(currentUser)) {
-                aiChatParams.setTools(jeecgToolsProvider.getDefaultTools());
+            if (routeScope != null && !routeScope.fallbackAllTools) {
+                if (routeScope.suppressTools) {
+                    aiChatParams.setTools(new HashMap<>());
+                } else {
+                    String currentUser = getUsername(httpRequest);
+                    if (oConvertUtils.isNotEmpty(currentUser)) {
+                        aiChatParams.setTools(filterToolsByName(jeecgToolsProvider.getDefaultTools(), routeScope.allowedTools));
+                    } else {
+                        aiChatParams.setTools(new HashMap<>());
+                    }
+                }
+            } else {
+                String currentUser = getUsername(httpRequest);
+                if (oConvertUtils.isNotEmpty(currentUser)) {
+                    aiChatParams.setTools(jeecgToolsProvider.getDefaultTools());
+                }
             }
         }
         //update-begin---author:wangshuai ---date:2026-04-15  for：Brave Search配置迁移到AiRagConfigBean，仅在联网搜索开启时注入工具-----------
@@ -2363,6 +2434,351 @@ public class AiragChatServiceImpl implements IAiragChatService {
             return null;
         }
         return sendParams.getModelId();
+    }
+
+    // ============================================================ 【通用智能体】分层意图路由接入 ============================================================
+
+    /** 路由工具收窄范围；null 表示保持原行为（加载全部工具） */
+    private static class RouteChatScope {
+        boolean fallbackAllTools;
+        boolean suppressTools;
+        List<String> allowedTools = Collections.emptyList();
+        List<String> allowedPluginIds = Collections.emptyList();
+
+        static RouteChatScope suppress(RouteDecision decision) {
+            RouteChatScope scope = new RouteChatScope();
+            ToolScope toolScope = decision == null ? null : decision.getToolScope();
+            if (toolScope != null) {
+                scope.allowedTools = toolScope.getTools() == null ? Collections.emptyList() : toolScope.getTools();
+                scope.allowedPluginIds = toolScope.getMcpPluginIds() == null ? Collections.emptyList() : toolScope.getMcpPluginIds();
+            }
+            scope.suppressTools = true;
+            return scope;
+        }
+    }
+
+    private boolean isRoutingEnabled(AiragApp aiApp) {
+        if (agentRouterService == null || agentRouterProperties == null || !agentRouterProperties.isEnabled() || aiApp == null) {
+            return false;
+        }
+        if (oConvertUtils.isEmpty(aiApp.getMetadata())) {
+            return false;
+        }
+        try {
+            JSONObject metadata = JSONObject.parseObject(aiApp.getMetadata());
+            return metadata != null && "1".equals(metadata.getString(RouteConstants.APP_METADATA_AGENT_ROUTER));
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private RouteDecision resolveRouteDecision(AiragApp aiApp, ChatConversation chatConversation, String topicId,
+                                               List<ChatMessage> messages, ChatSendParams sendParams, String username) {
+        if (!isRoutingEnabled(aiApp)) {
+            return null;
+        }
+        try {
+            RouteContext ctx = new RouteContext();
+            ctx.setConversationId(chatConversation.getId());
+            ctx.setUserId(username);
+            ctx.setUserMessage(sendParams.getContent());
+            ctx.setPagePath(sendParams.getPagePath());
+            if (sendParams.getPageContext() != null) {
+                ctx.setPageContext(new LinkedHashMap<>(sendParams.getPageContext()));
+            }
+            ctx.setSessionType(sendParams.getSessionType());
+            ctx.setDirectRouteCode(sendParams.getRouteCode());
+            ctx.setDirectRouteArgs(sendParams.getRouteArgs());
+            ctx.setModelId(resolvePageModelId(sendParams));
+            ctx.setRecentTurns(buildRecentTurns(messages));
+            return agentRouterService.route(ctx);
+        } catch (Exception e) {
+            log.warn("[通用智能体]意图路由异常，回退现有 LLM+工具循环: {}", e.getMessage(), e);
+            return null;
+        }
+    }
+
+    private List<String> buildRecentTurns(List<ChatMessage> messages) {
+        if (messages == null || messages.isEmpty()) {
+            return Collections.emptyList();
+        }
+        int limit = 0;
+        try {
+            Integer configured = agentRouterService.loadSnapshot().getSettings()
+                    .getInt(RouteConstants.CFG_RECENT_TURNS_LIMIT);
+            if (configured != null) {
+                limit = configured;
+            }
+        } catch (Exception ignored) {
+        }
+        if (limit <= 0) {
+            return Collections.emptyList();
+        }
+        List<String> turns = new ArrayList<>();
+        int lastUserIndex = -1;
+        for (int i = 0; i < messages.size(); i++) {
+            if (messages.get(i) instanceof UserMessage) {
+                lastUserIndex = i;
+            }
+        }
+        for (int i = 0; i < messages.size(); i++) {
+            ChatMessage message = messages.get(i);
+            if (message instanceof SystemMessage || message instanceof ToolExecutionResultMessage) {
+                continue;
+            }
+            if (message instanceof UserMessage && i == lastUserIndex) {
+                continue;
+            }
+            String text;
+            if (message instanceof UserMessage userMessage) {
+                text = userMessageText(userMessage);
+            } else if (message instanceof AiMessage aiMessage) {
+                text = StringUtils.defaultString(aiMessage.text());
+            } else {
+                continue;
+            }
+            if (StringUtils.isBlank(text)) {
+                continue;
+            }
+            String trimmed = text.trim();
+            if (trimmed.length() > 500) {
+                trimmed = trimmed.substring(0, 500) + "...";
+            }
+            turns.add(message instanceof UserMessage ? "user: " + trimmed : "assistant: " + trimmed);
+        }
+        if (turns.size() > limit) {
+            return new ArrayList<>(turns.subList(turns.size() - limit, turns.size()));
+        }
+        return turns;
+    }
+
+    private RouteChatScope buildRouteScope(RouteDecision decision) {
+        if (decision == null || decision.isFallback()) {
+            return null;
+        }
+        RouteChatScope scope = new RouteChatScope();
+        ToolScope toolScope = decision.getToolScope();
+        if (toolScope != null) {
+            scope.allowedTools = toolScope.getTools() == null ? Collections.emptyList() : toolScope.getTools();
+            scope.allowedPluginIds = toolScope.getMcpPluginIds() == null ? Collections.emptyList() : toolScope.getMcpPluginIds();
+        }
+        return scope;
+    }
+
+    private void applyRoutePluginScope(AIChatParams aiChatParams, RouteChatScope routeScope) {
+        if (aiChatParams == null || routeScope == null || routeScope.fallbackAllTools) {
+            return;
+        }
+        if (routeScope.suppressTools) {
+            aiChatParams.setPluginIds(null);
+            return;
+        }
+        List<String> current = aiChatParams.getPluginIds();
+        if (current == null || current.isEmpty()) {
+            return;
+        }
+        List<String> filtered = new ArrayList<>();
+        for (String pluginId : current) {
+            if (routeScope.allowedPluginIds.contains(pluginId)) {
+                filtered.add(pluginId);
+            }
+        }
+        aiChatParams.setPluginIds(filtered.isEmpty() ? null : filtered);
+    }
+
+    private Map<ToolSpecification, ToolExecutor> filterToolsByName(Map<ToolSpecification, ToolExecutor> all, List<String> allowedNames) {
+        Map<ToolSpecification, ToolExecutor> filtered = new LinkedHashMap<>();
+        if (all == null || all.isEmpty() || allowedNames == null || allowedNames.isEmpty()) {
+            return filtered;
+        }
+        for (Map.Entry<ToolSpecification, ToolExecutor> entry : all.entrySet()) {
+            ToolSpecification spec = entry.getKey();
+            if (spec != null && allowedNames.contains(spec.name())) {
+                filtered.put(spec, entry.getValue());
+            }
+        }
+        return filtered;
+    }
+
+    private boolean shouldExecuteDirect(RouteDecision decision) {
+        if (decision == null || decision.isFallback() || decision.isClarify()) {
+            return false;
+        }
+        String targetType = decision.getTargetType();
+        if (RouteConstants.TARGET_TOOL.equalsIgnoreCase(targetType)
+                || RouteConstants.TARGET_MCP_TOOL.equalsIgnoreCase(targetType)
+                || RouteConstants.TARGET_WORKFLOW.equalsIgnoreCase(targetType)) {
+            return true;
+        }
+        if (RouteConstants.TARGET_SUB_AGENT.equalsIgnoreCase(targetType)) {
+            ToolScope scope = decision.getToolScope();
+            if (scope == null) {
+                return false;
+            }
+            String action = decision.getArgs() == null || decision.getArgs().get("action") == null
+                    ? null : String.valueOf(decision.getArgs().get("action"));
+            return action != null && (scope.getActionToolMap().containsKey(action)
+                    || scope.getDirectNoToolActions().contains(action));
+        }
+        return false;
+    }
+
+    /**
+     * 执行路由直通目标并发送工具事件；返回 false 表示本轮已直接结束（错误或已发送提示）。
+     */
+    private boolean executeDirectRoute(String requestId, ChatConversation chatConversation, String topicId,
+                                       List<ChatMessage> messages, ChatSendParams sendParams, RouteDecision decision) {
+        String targetType = decision.getTargetType();
+        String action = decision.getArgs() == null || decision.getArgs().get("action") == null
+                ? null : String.valueOf(decision.getArgs().get("action"));
+        ToolScope scope = decision.getToolScope();
+        String toolName = decision.getTargetId();
+        String execType = targetType;
+        if (RouteConstants.TARGET_SUB_AGENT.equalsIgnoreCase(targetType)) {
+            if (scope != null && action != null && scope.getDirectNoToolActions().contains(action)) {
+                // 不需要工具的动作（如绑定流域回执）：由对话模型按 execution_prompt 回复，工具收窄为空
+                return true;
+            }
+            if (scope != null && action != null && scope.getActionToolMap().containsKey(action)) {
+                toolName = scope.getActionToolMap().get(action);
+                execType = RouteConstants.TARGET_TOOL;
+            }
+        }
+        Map<String, Object> args = decision.getArgs() == null ? new LinkedHashMap<>() : decision.getArgs();
+        String argsJson = JSON.toJSONString(args);
+        if (routeToolExecutor == null) {
+            sendDirectAssistantText(requestId, chatConversation, topicId, messages, sendParams,
+                    toolUnavailableText(decision, null));
+            return false;
+        }
+        String toolCallId = UUIDGenerator.generate();
+        boolean showProcess = showToolProcess(chatConversation.getApp());
+        Map<String, String> displayNames = showProcess ? getFlowToolDisplayNames(chatConversation.getApp()) : Collections.emptyMap();
+        if (showProcess) {
+            ToolExecutionVo before = ToolExecutionVo.build(toolCallId, toolName, argsJson, null);
+            before.setLoading(true);
+            fillToolDisplayName(before, displayNames);
+            emitToolExecEvent(requestId, chatConversation, topicId, EventData.EVENT_TOOL_EXEC_BEFORE, before);
+        }
+        RouteToolExecutor.Outcome outcome = routeToolExecutor.execute(execType, toolName, scope, args, chatConversation.getId());
+        if (showProcess) {
+            ToolExecutionVo done = ToolExecutionVo.build(toolCallId, toolName, argsJson, outcome.getResultText());
+            done.setLoading(false);
+            done.setHasError(!outcome.isOk());
+            fillToolDisplayName(done, displayNames);
+            emitToolExecEvent(requestId, chatConversation, topicId, EventData.EVENT_TOOL_EXEC_DONE, done);
+        }
+        if (!outcome.isOk()) {
+            String errorText = RouteConstants.TARGET_MCP_TOOL.equalsIgnoreCase(targetType)
+                    && StringUtils.isNotBlank(outcome.getErrorMessage())
+                    ? outcome.getErrorMessage()
+                    : toolUnavailableText(decision, outcome.getErrorMessage());
+            sendDirectAssistantText(requestId, chatConversation, topicId, messages, sendParams, errorText);
+            return false;
+        }
+        ToolExecutionRequest request = ToolExecutionRequest.builder()
+                .id(toolCallId)
+                .name(toolName)
+                .arguments(argsJson)
+                .build();
+        appendMessage(messages, AiMessage.from("", Collections.singletonList(request)), chatConversation, topicId);
+        appendMessage(messages, ToolExecutionResultMessage.from(request, StringUtils.defaultString(outcome.getResultText())),
+                chatConversation, topicId);
+        return true;
+    }
+
+    private void emitToolExecEvent(String requestId, ChatConversation chatConversation, String topicId, String event, ToolExecutionVo vo) {
+        SseEmitter emitter = AiragLocalCache.get(AiragConsts.CACHE_TYPE_SSE, requestId);
+        if (emitter == null) {
+            return;
+        }
+        String execTag = JeecgTagHelper.createTag(JeecgTagHelper.TAG_JEECG_TOOL_EXEC, JSON.toJSONString(vo));
+        EventData eventData = new EventData(requestId, null, event, chatConversation.getId(), topicId);
+        eventData.setData(EventMessageData.builder().message(execTag).build());
+        eventData.setRequestId(requestId);
+        sendMessage2Client(emitter, eventData);
+    }
+
+    private boolean showToolProcess(AiragApp app) {
+        if (app == null || oConvertUtils.isEmpty(app.getMetadata())) {
+            return true;
+        }
+        try {
+            JSONObject metadata = JSONObject.parseObject(app.getMetadata());
+            return metadata == null || !"0".equals(metadata.getString("showToolProcess"));
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
+    private String toolUnavailableText(RouteDecision decision, String fallback) {
+        try {
+            String template = agentRouterService.loadSnapshot().getSettings()
+                    .getString(RouteConstants.CFG_TOOL_UNAVAILABLE_TEMPLATE);
+            if (StringUtils.isNotBlank(template)) {
+                return template.replace("{route}", StringUtils.defaultString(decision.getRouteCode()));
+            }
+        } catch (Exception ignored) {
+        }
+        return StringUtils.defaultIfBlank(fallback, StringUtils.defaultString(decision.getRouteCode()));
+    }
+
+    private void sendRouteClarify(String requestId, ChatConversation chatConversation, String topicId,
+                                  List<ChatMessage> messages, ChatSendParams sendParams, RouteDecision decision) {
+        String question = decision.getClarify() == null ? "" : StringUtils.defaultString(decision.getClarify().getQuestion());
+        appendMessage(messages, AiMessage.from(question), chatConversation, topicId);
+        saveChatConversation(chatConversation, false, SpringContextUtils.getHttpServletRequest(), sendParams.getSessionType());
+        SseEmitter emitter = AiragLocalCache.get(AiragConsts.CACHE_TYPE_SSE, requestId);
+        if (emitter == null) {
+            log.warn("[通用智能体]澄清事件发送失败，SSE 已关闭: {}", requestId);
+            return;
+        }
+        EventData messageEvent = new EventData(requestId, null, EventData.EVENT_MESSAGE, chatConversation.getId(), topicId);
+        messageEvent.setData(EventMessageData.builder().message(question).build());
+        messageEvent.setRequestId(requestId);
+        sendMessage2Client(emitter, messageEvent);
+
+        JSONObject clarifyData = new JSONObject(true);
+        clarifyData.put("question", question);
+        JSONArray optionArray = new JSONArray();
+        if (decision.getClarify() != null && decision.getClarify().getOptions() != null) {
+            for (ClarifyOption option : decision.getClarify().getOptions()) {
+                JSONObject item = new JSONObject(true);
+                item.put("code", option.getCode());
+                item.put("label", option.getLabel());
+                item.put("routeCode", option.getRouteCode());
+                item.put("args", option.getArgs());
+                optionArray.add(item);
+            }
+        }
+        clarifyData.put("options", optionArray);
+        EventData clarifyEvent = new EventData(requestId, null, RouteConstants.EVENT_CLARIFY, chatConversation.getId(), topicId);
+        clarifyEvent.setData(clarifyData);
+        clarifyEvent.setRequestId(requestId);
+        sendMessage2Client(emitter, clarifyEvent);
+
+        EventData endEvent = new EventData(requestId, null, EventData.EVENT_MESSAGE_END, chatConversation.getId(), topicId);
+        endEvent.setData(new JSONObject());
+        closeSSE(emitter, endEvent);
+    }
+
+    private void sendDirectAssistantText(String requestId, ChatConversation chatConversation, String topicId,
+                                         List<ChatMessage> messages, ChatSendParams sendParams, String text) {
+        String content = StringUtils.defaultString(text);
+        appendMessage(messages, AiMessage.from(content), chatConversation, topicId);
+        saveChatConversation(chatConversation, false, SpringContextUtils.getHttpServletRequest(), sendParams.getSessionType());
+        SseEmitter emitter = AiragLocalCache.get(AiragConsts.CACHE_TYPE_SSE, requestId);
+        if (emitter == null) {
+            log.warn("[通用智能体]直通回复发送失败，SSE 已关闭: {}", requestId);
+            return;
+        }
+        EventData messageEvent = new EventData(requestId, null, EventData.EVENT_MESSAGE, chatConversation.getId(), topicId);
+        messageEvent.setData(EventMessageData.builder().message(content).build());
+        messageEvent.setRequestId(requestId);
+        sendMessage2Client(emitter, messageEvent);
+        EventData endEvent = new EventData(requestId, null, EventData.EVENT_MESSAGE_END, chatConversation.getId(), topicId);
+        endEvent.setData(new JSONObject());
+        closeSSE(emitter, endEvent);
     }
 
     private String getUsername(HttpServletRequest httpRequest) {
