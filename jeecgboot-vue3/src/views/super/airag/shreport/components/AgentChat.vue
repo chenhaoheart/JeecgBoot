@@ -1265,7 +1265,8 @@
           if (line.startsWith('event:')) {
             event = line.slice(6).trim();
           } else if (line.startsWith('data:')) {
-            dataLines.push(line.slice(5).trim());
+            // 保留流式 token 的空白/换行：trim 会丢失空格导致本地与服务端内容不一致，合并时出现重复回答
+            dataLines.push(line.slice(5));
           }
         }
         if (dataLines.length) {
@@ -1285,7 +1286,7 @@
           if (line.startsWith('event:')) {
             ev = line.slice(6).trim();
           } else if (line.startsWith('data:')) {
-            lines.push(line.slice(5).trim());
+            lines.push(line.slice(5));
           }
         }
         handleEvent(ev, lines.join('\n'));

@@ -176,12 +176,12 @@ export function mergeMessages(left: IChatMsg[] = [], right: IChatMsg[] = []): IC
       });
   }
 
-/** 不含 id 的内容指纹键：进度行按章节，其余按 role+前200字 */
+/** 不含 id 的内容指纹键：进度行按章节，其余按 role+去空白后的前200字（兼容流式解析曾丢失空白产生的同内容副本） */
 function contentKey(m: IChatMsg): string {
   if (m.__progress) {
     return progressKey(m.content || '');
   }
-  return `fp:${m.role}:${(m.content || '').slice(0, 200)}`;
+  return `fp:${m.role}:${(m.content || '').replace(/\s+/g, '').slice(0, 200)}`;
 }
 
 function preferMeta(newer: ISession, older: ISession): ISession {
