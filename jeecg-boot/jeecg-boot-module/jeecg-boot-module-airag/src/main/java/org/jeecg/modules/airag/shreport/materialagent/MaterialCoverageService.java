@@ -40,6 +40,9 @@ public class MaterialCoverageService {
     @Autowired(required = false)
     private ShReportOutlineService outlineService;
 
+    @Autowired(required = false)
+    private MaterialTableService tableService;
+
     public JSONObject buildCoverage(String lybm, String lymc, String batchNo) {
         JSONObject out = new JSONObject(true);
         List<Map<String, Object>> materials = evidenceService.allMaterialsStatus(lybm, batchNo);
@@ -89,12 +92,20 @@ public class MaterialCoverageService {
             c.put("chapterName", CHAPTER_NAMES[ch - 1]);
             c.put("evidenceCount", evidenceCount);
             c.put("files", new ArrayList<>(files));
-            String status = evidenceCount >= 3 ? "充足" : (evidenceCount >= 1 ? "有资料" : "缺失");
+            JSONArray tables = ch == 3 && tableService != null ? tableService.tableSummaries(lybm, batchNo) : null;
+            boolean hasTables = tables != null && !tables.isEmpty();
+            if (hasTables) {
+                c.put("tables", tables);
+                c.put("tableCount", tables.size());
+            }
+            String status = evidenceCount >= 3 ? "充足" : (evidenceCount >= 1 ? "有资料" : (hasTables ? "有资料表格" : "缺失"));
             c.put("status", status);
-            c.put("gap", evidenceCount == 0);
-            if (evidenceCount == 0) {
+            c.put("gap", evidenceCount == 0 && !hasTables);
+            if (evidenceCount == 0 && !hasTables) {
                 gapChapters.add(ch);
                 c.put("gapText", "本章暂无资料证据，写作时缺失数据统一写「暂无调查数据」，严禁编造。");
+            } else if (hasTables) {
+                c.put("gapText", "已匹配 Excel 调查成果表 " + tables.size() + " 张，写作时按原表写入并预留现场照片列。");
             } else {
                 c.put("gapText", "");
             }
@@ -219,7 +230,10 @@ public class MaterialCoverageService {
                         continue;
                     }
                     StringBuilder note = new StringBuilder(str(target.getString("note")));
-                    if (cov.getIntValue("evidenceCount") > 0) {
+                    if (chNo == 3 && cov.containsKey("tableCount") && cov.getIntValue("tableCount") > 0) {
+                        appendNote(note, "本章必须包含上传 Excel 中的调查成果表（3.2-2、4.1-1～4.5-1），"
+                                + "系统会按原表自动追加并预留「现场照片」列；正文逐表说明成果，不得遗漏任何一类。");
+                    } else if (cov.getIntValue("evidenceCount") > 0) {
                         JSONArray files = cov.getJSONArray("files");
                         List<String> names = files == null ? List.of() : files.toJavaList(String.class);
                         appendNote(note, "本章有 " + cov.getIntValue("evidenceCount") + " 条资料证据"
@@ -282,8 +296,9 @@ public class MaterialCoverageService {
                     continue;
                 }
                 String name = c.getString("chapterName");
-                if (c.getIntValue("evidenceCount") > 0) {
-                    covered.add(name + "(" + c.getIntValue("evidenceCount") + "条)");
+                if (c.getIntValue("evidenceCount") > 0 || c.getIntValue("tableCount") > 0) {
+                    covered.add(name + "(" + c.getIntValue("evidenceCount") + "条"
+                            + (c.getIntValue("tableCount") > 0 ? "，原表" + c.getIntValue("tableCount") + "张" : "") + ")");
                 } else {
                     gaps.add(name);
                 }

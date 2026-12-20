@@ -170,35 +170,43 @@ function normalizeChapter(r: any): IChapter {
 }
 
 /** 查询批次（+流域）下章节列表 */
-export const getChapterList = (batchNo: string, lybm?: string) =>
+/** 查询章节列表：batchNo 可选，不传时后端按 lybm 取当前有效批次 */
+export const getChapterList = (batchNo?: string, lybm?: string) =>
   defHttp
-    .get<any[]>({ url: Api.chapterList, params: { batchNo, lybm: lybm || undefined } })
+    .get<any[]>({
+      url: Api.chapterList,
+      params: { batchNo: batchNo || undefined, lybm: lybm || undefined },
+    })
     .then((rows) => (rows || []).map(normalizeChapter));
 
-/** 在线编辑保存章节（保存后回到待审核） */
-export const saveChapter = (params: { batchNo: string; lybm: string; lymc?: string; chapterNo: number; content: string }) =>
-  defHttp.post({ url: Api.chapterSave, params });
+/** 在线编辑保存章节（保存后回到待审核）；batchNo 可选 */
+export const saveChapter = (params: { batchNo?: string; lybm: string; lymc?: string; chapterNo: number; content: string }) =>
+  defHttp.post({ url: Api.chapterSave, params: { ...params, batchNo: params.batchNo || undefined } });
 
 /** 审核：通过 / 驳回 */
 export const auditChapter = (params: { id: string; status: string; auditNote?: string }) =>
   defHttp.post({ url: Api.chapterAudit, params });
 
-/** 单章重新生成（异步执行，必须携带流域编码；modelId 为页面选中的模型） */
+/** 单章重新生成（异步执行，必须携带流域编码；batchNo 可选；modelId 为页面选中的模型） */
 export const regenerateChapter = (params: {
-  batchNo: string;
+  batchNo?: string;
   lybm: string;
   lymc?: string;
   chapterNo: number;
   auditNote?: string;
   modelId?: string;
-}) => defHttp.post({ url: Api.chapterRegenerate, params });
+}) => defHttp.post({ url: Api.chapterRegenerate, params: { ...params, batchNo: params.batchNo || undefined } });
 
-/** 合并导出 Word（可指定章节号；不传则导出当前已有正文章节），返回 Blob */
-export const downloadReport = (batchNo: string, lybm: string, chapterNos?: number[]): Promise<Blob> =>
+/** 合并导出 Word（可指定章节号；batchNo 可选，不传按 lybm 取当前批次），返回 Blob */
+export const downloadReport = (batchNo: string | undefined, lybm: string, chapterNos?: number[]): Promise<Blob> =>
   defHttp.get(
     {
       url: Api.chapterDownload,
-      params: { batchNo, lybm, chapterNos: chapterNos?.length ? chapterNos.join(',') : undefined },
+      params: {
+        batchNo: batchNo || undefined,
+        lybm,
+        chapterNos: chapterNos?.length ? chapterNos.join(',') : undefined,
+      },
       responseType: 'blob',
     },
     { isTransformResponse: false }
@@ -209,8 +217,11 @@ export const getWatersheds = (batchNo?: string) =>
   defHttp.get<IWatershed[]>({ url: Api.watersheds, params: { batchNo: batchNo || undefined } });
 
 /** 查询章节质检问题 */
-export const getQcIssues = (batchNo: string, lybm?: string) =>
-  defHttp.get<any[]>({ url: Api.qcIssues, params: { batchNo, lybm: lybm || undefined } });
+export const getQcIssues = (batchNo?: string, lybm?: string) =>
+  defHttp.get<any[]>({
+    url: Api.qcIssues,
+    params: { batchNo: batchNo || undefined, lybm: lybm || undefined },
+  });
 
 /** 创建助手会话 */
 export const createConversation = () =>
@@ -225,7 +236,7 @@ export const getContext = (conversationId: string) =>
     wsmc?: string;
     modelId?: string;
     modelLabel?: string;
-    /** 思考深度：off 关闭 / standard 展示推理 / deep 展示推理+深入引导 */
+    /** 思考强度：off 关闭 / low 低 / medium 中 / high 高（兼容旧值 standard/deep） */
     thought?: string;
     usage?: IUsage;
     materials?: IMaterial[];
@@ -239,9 +250,9 @@ export const getContext = (conversationId: string) =>
 export const getAgentModels = () => defHttp.get<IAgentModel[]>({ url: Api.models });
 
 /**
- * 绑定会话使用的模型与思考深度。
+ * 绑定会话使用的模型与思考强度。
  * - modelId：传模型 id，传空串恢复系统默认，不传该键则不修改模型绑定
- * - thought：off / standard / deep，不传该键则不修改
+ * - thought：off / low / medium / high（兼容旧值 standard→medium、deep→high），不传该键则不修改
  */
 export const bindModel = (
   conversationId: string,
@@ -453,10 +464,10 @@ export const listMaterials = (conversationId?: string, lybm?: string, batchNo?: 
     params: { conversationId, lybm, batchNo },
   });
 
-export const uploadMaterial = (file: File, conversationId: string) =>
+export const uploadMaterial = (file: File, conversationId: string, lybm?: string, lymc?: string) =>
   defHttp.uploadFile<IMaterial>(
     { url: Api.materialUpload },
-    { file, name: 'file', filename: file.name, data: { conversationId } }
+    { file, name: 'file', filename: file.name, data: { conversationId, lybm, lymc } }
   );
 
 export const updateMaterial = (params: {

@@ -96,6 +96,8 @@ public final class ReportWordBuilder {
                     afterLandscapeTable = false;
                     setTitle(doc, stripMd(line.substring(4)), "黑体", 12, ParagraphAlignment.LEFT, 2);
                 } else if (line.startsWith("|")) {
+                    int tableStart = i;
+                    String tableCaption = findTableCaption(lines, tableStart);
                     java.util.List<String> rowLines = new java.util.ArrayList<>();
                     while (i < lines.length && lines[i].trim().startsWith("|")) {
                         String rl = lines[i].trim();
@@ -105,7 +107,9 @@ public final class ReportWordBuilder {
                         i++;
                     }
                     i--;
-                    boolean photoTable = rowLines.stream().anyMatch(l -> PHOTO_ANY.matcher(l).find());
+                    // 含照片占位或「现场照片」手工粘贴列的表格放横版页，避免宽表（外业调查成果表）在竖版页挤爆
+                    boolean photoTable = rowLines.stream()
+                            .anyMatch(l -> PHOTO_ANY.matcher(l).find() || l.contains("现场照片"));
                     if (photoTable) {
                         // 含照片的表格放独立横版页：先插入竖版节结束符把之前的内容留在竖版，
                         // 表格落在随后的横版节里；表格后的内容由文末竖版节承接。
@@ -113,12 +117,12 @@ public final class ReportWordBuilder {
                         if (!afterLandscapeTable) {
                             addSectionEnd(doc, false);
                         }
-                        addTable(doc, rowLines, photos);
+                        addTable(doc, rowLines, photos, tableCaption);
                         addSectionEnd(doc, true);
                         afterLandscapeTable = true;
                     } else {
                         afterLandscapeTable = false;
-                        addTable(doc, rowLines, photos);
+                        addTable(doc, rowLines, photos, tableCaption);
                         doc.createParagraph();
                     }
                 } else if (OL.matcher(line).matches() || UL.matcher(line).matches()) {
@@ -356,7 +360,20 @@ public final class ReportWordBuilder {
         return line;
     }
 
-    private static void addTable(XWPFDocument doc, java.util.List<String> rowLines, CellPhotoResolver photos) {
+    /** 表格正上方最近的标题行（去掉 Markdown 标题/加粗符号），用于识别表标题 */
+    private static String findTableCaption(String[] lines, int tableStart) {
+        for (int i = tableStart - 1; i >= 0; i--) {
+            String s = lines[i] == null ? "" : lines[i].trim();
+            if (s.isEmpty() || s.startsWith("|")) {
+                continue;
+            }
+            return s.replace("#", "").replace("*", "").trim();
+        }
+        return "";
+    }
+
+    private static void addTable(XWPFDocument doc, java.util.List<String> rowLines, CellPhotoResolver photos,
+                                 String tableCaption) {
         if (rowLines.size() < 1) {
             return;
         }
@@ -368,6 +385,7 @@ public final class ReportWordBuilder {
                 body.add(splitRow(rowLines.get(i)));
             }
         }
+        fillSerialIfNeeded(header, body, tableCaption);
         int cols = Math.max(header.size(), 1);
         XWPFTable table = doc.createTable(1 + body.size(), cols);
         ensureTblGrid(table, cols);
@@ -383,6 +401,40 @@ public final class ReportWordBuilder {
                 String v = j < row.size() ? row.get(j) : "";
                 fillCell(table.getRow(ri + 1).getCell(j), v, "宋体", photos);
             }
+        }
+    }
+
+    /**
+     * 桥涵调查表、含「现场照片」列的调查成果表在导出 Word 时补齐序号：
+     * 原表已有「序号」/「编号」列则按 1..N 重排补齐，缺失序号列则在首列插入「序号」。
+     * 仅调整单元格数组后再建表，保证表头/数据行列数与 tblGrid 一致，避免 Word 打开报错。
+     */
+    private static void fillSerialIfNeeded(java.util.List<String> header,
+                                           java.util.List<java.util.List<String>> body,
+                                           String tableCaption) {
+        boolean needSerial = (tableCaption != null && tableCaption.contains("桥涵"))
+                || header.stream().anyMatch(h -> h != null && h.replace("*", "").contains("现场照片"));
+        if (!needSerial || header.isEmpty() || body.isEmpty()) {
+            return;
+        }
+        int serialCol = -1;
+        for (int j = 0; j < header.size(); j++) {
+            String h = header.get(j) == null ? "" : header.get(j).replace("*", "").trim();
+            if ("序号".equals(h) || "编号".equals(h)) {
+                serialCol = j;
+                break;
+            }
+        }
+        if (serialCol < 0) {
+            header.add(0, "序号");
+            serialCol = 0;
+        }
+        for (int ri = 0; ri < body.size(); ri++) {
+            java.util.List<String> row = body.get(ri);
+            while (row.size() <= serialCol) {
+                row.add("");
+            }
+            row.set(serialCol, String.valueOf(ri + 1));
         }
     }
 

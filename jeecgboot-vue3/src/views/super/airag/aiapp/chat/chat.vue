@@ -235,11 +235,66 @@
                   </a-tooltip>
                 </div>
                 <div class="right-actions">
-                <!-- Token 消耗统计入口：SSE MESSAGE_END 携带本轮用量，前端按会话累计 -->
+                <!-- 模型 + 思考强度合并面板（仿 ZCode）：窄宽度下模型名截断显示前 4 个字，避免只剩图标看不清模型 -->
                 <a-popover
-                  v-if="usageData.totalTokens > 0"
+                  v-if="showModelSwitch || showThoughtSwitch"
+                  v-model:open="modelPanelOpen"
                   trigger="click"
-                  placement="top"
+                  placement="topRight"
+                  :arrow="{ pointAtCenter: true }"
+                  overlayClassName="ai-model-panel"
+                >
+                  <template #content>
+                    <div class="model-panel">
+                      <div v-if="showModelSwitch" class="mp-section">
+                        <div class="mp-title">模型</div>
+                        <div class="mp-list">
+                          <div class="mp-row" :class="{ active: !selectedModelId }" @click="handleModelSelect(undefined)">
+                            <span class="mp-name">{{ isDefaultAssistant ? '系统默认模型' : '应用配置模型' }}</span>
+                            <CheckOutlined v-if="!selectedModelId" class="mp-check" />
+                          </div>
+                          <div
+                            v-for="m in modelOptions"
+                            :key="m.id"
+                            class="mp-row"
+                            :class="{ active: m.id === selectedModelId }"
+                            @click="handleModelSelect(m.id)"
+                          >
+                            <span class="mp-name">{{ m.name }}</span>
+                            <span class="mp-provider">{{ m.modelName || m.provider }}</span>
+                            <CheckOutlined v-if="m.id === selectedModelId" class="mp-check" />
+                          </div>
+                          <div v-if="!modelOptions.length" class="mp-empty">{{ modelLoading ? '加载中...' : '暂无可用模型' }}</div>
+                        </div>
+                      </div>
+                      <div v-if="showThoughtSwitch" class="mp-section">
+                        <div class="mp-title">思考强度</div>
+                        <div class="mp-thoughts">
+                          <button
+                            v-for="opt in thoughtOptions"
+                            :key="opt.value"
+                            type="button"
+                            class="mp-thought-btn"
+                            :class="{ active: thoughtLevel === opt.value }"
+                            @click="handleThoughtChange(opt.value)"
+                          >
+                            {{ opt.label }}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </template>
+                  <button type="button" class="model-chip" :title="modelChipTitle">
+                    <span v-if="showModelSwitch" class="chip-model">{{ modelChipLabel }}</span>
+                    <span v-if="showModelSwitch && showThoughtSwitch" class="chip-sep">·</span>
+                    <span v-if="showThoughtSwitch" class="chip-thought" :class="'lv-' + thoughtLevel">{{ thoughtLabel }}</span>
+                    <DownOutlined class="chip-caret" />
+                  </button>
+                </a-popover>
+                <!-- Token 消耗圆环（Agent 上下文圆环样式）：点击弹出用量明细 -->
+                <a-popover
+                  trigger="click"
+                  placement="topRight"
                   :arrow="{ pointAtCenter: true }"
                   overlayClassName="ai-usage-popover"
                 >
@@ -249,67 +304,40 @@
                         <span class="usage-title">Token 消耗统计</span>
                         <span class="usage-sub">本会话累计</span>
                       </div>
-                      <div class="usage-total">
-                        <span class="usage-total-num">{{ formatTokens(usageData.totalTokens) }}</span>
-                        <span class="usage-calls">{{ usageData.calls }} 次模型调用</span>
-                      </div>
-                      <div class="usage-bar">
-                        <span class="usage-bar-in" :style="{ width: usageInPercent + '%' }"></span>
-                      </div>
-                      <div class="usage-breakdown">
-                        <span class="dot in"></span>输入 {{ formatTokens(usageData.inputTokens) }}
-                        <span class="dot out"></span>输出 {{ formatTokens(usageData.outputTokens) }}
-                      </div>
-                      <div v-if="usageEstimated" class="usage-est">部分调用未返回用量，已按字符数估算</div>
+                      <template v-if="usageData.totalTokens > 0">
+                        <div class="usage-total">
+                          <span class="usage-total-num">{{ formatTokens(usageData.totalTokens) }}</span>
+                          <span class="usage-calls">{{ usageData.calls }} 次模型调用</span>
+                        </div>
+                        <div class="usage-bar">
+                          <span class="usage-bar-in" :style="{ width: usageInPercent + '%' }"></span>
+                        </div>
+                        <div class="usage-breakdown">
+                          <span class="dot in"></span>输入 {{ formatTokens(usageData.inputTokens) }}
+                          <span class="dot out"></span>输出 {{ formatTokens(usageData.outputTokens) }}
+                        </div>
+                        <div class="usage-ring-row">
+                          <span>圆环按 128k 上下文估算</span>
+                          <span class="usage-ring-percent">{{ usagePercent }}%</span>
+                        </div>
+                        <div v-if="usageEstimated" class="usage-est">部分调用未返回用量，已按字符数估算</div>
+                      </template>
+                      <div v-else class="usage-empty">本会话还没有模型调用记录</div>
                     </div>
                   </template>
-                  <a-button
-                    size="small"
-                    type="text"
-                    class="usage-chip"
-                    :title="`累计 ${formatTokens(usageData.totalTokens)} tokens，点击查看统计`"
+                  <button
+                    type="button"
+                    class="usage-ring"
+                    :class="{ hot: usagePercent >= 80, empty: usageData.totalTokens <= 0 }"
+                    :title="usageTitle"
+                    :aria-label="usageTitle"
                   >
-                    <Icon icon="ant-design:fund-outlined" />
-                    <span class="action-label">{{ formatTokens(usageData.totalTokens) }} tokens</span>
-                  </a-button>
+                    <svg viewBox="0 0 20 20" aria-hidden="true">
+                      <circle class="ring-bg" cx="10" cy="10" r="7.5" />
+                      <circle class="ring-in" cx="10" cy="10" r="7.5" :stroke-dasharray="ringDash" />
+                    </svg>
+                  </button>
                 </a-popover>
-                <!-- 思考模式（关闭/标准/深度）：通用问答与报告生成共用，按会话保存 -->
-                <a-select
-                  v-if="showThoughtSwitch"
-                  v-model:value="thoughtLevel"
-                  size="small"
-                  class="model-switch-select thought-switch-select"
-                  :title="`思考模式：${thoughtLabel}`"
-                  :dropdownMatchSelectWidth="false"
-                  @change="handleThoughtChange"
-                >
-                  <template #suffixIcon>
-                    <Icon class="select-action-icon" icon="ant-design:bulb-outlined" :size="14" />
-                  </template>
-                  <a-select-option value="off" label="关闭思考">关闭思考</a-select-option>
-                  <a-select-option value="standard" label="标准思考">标准思考</a-select-option>
-                  <a-select-option value="deep" label="深度思考">深度思考</a-select-option>
-                </a-select>
-                <!-- 助手页、已发布问答页切换模型；编排弹窗左侧已有 AI 模型，预览区不再重复 -->
-                <a-select
-                  v-if="showModelSwitch"
-                  v-model:value="selectedModelId"
-                  size="small"
-                  class="model-switch-select"
-                  :placeholder="isDefaultAssistant ? '系统默认模型' : '应用配置模型'"
-                  :title="`模型：${modelLabel}`"
-                  :dropdownMatchSelectWidth="false"
-                  allow-clear
-                  :loading="modelLoading"
-                  @change="handleModelChange"
-                >
-                  <template #suffixIcon>
-                    <Icon class="select-action-icon" icon="ant-design:appstore-outlined" :size="14" />
-                  </template>
-                  <a-select-option v-for="m in modelOptions" :key="m.id" :value="m.id" :label="m.name">
-                    {{ m.name }}<span class="model-provider-text">（{{ m.modelName || m.provider }}）</span>
-                  </a-select-option>
-                </a-select>
                 <a-button v-if="loading" type="primary" danger @click="handleStopChat" class="stopBtn">
                   <svg
                       t="1706148514627"
@@ -374,7 +402,7 @@
   import { useScroll } from './js/useScroll';
   import chatMessage from './chatMessage.vue';
   import presetQuestion from './presetQuestion.vue';
-  import { DeleteOutlined } from '@ant-design/icons-vue';
+  import { CheckOutlined, DownOutlined } from '@ant-design/icons-vue';
   import { message, Tabs } from 'ant-design-vue';
   import './style/github-markdown.less';
   import './style/highlight.less';
@@ -391,7 +419,7 @@
   import { buildFlowOutputSegments } from '@jeecg/aiflow';
   import { downloadReport } from '/@/views/super/airag/shreport/ShReportAssistant.api';
   import { emitReportEvent } from '/@/views/super/airag/shreport/reportEventBus';
-  import { applyReportContext, unifiedChatState } from '/@/views/super/airag/shreport/unifiedChatBridge';
+  import { applyReportContext, normalizeThoughtLevel, unifiedChatState } from '/@/views/super/airag/shreport/unifiedChatBridge';
 
   message.config({
     prefixCls: 'ai-chat-message',
@@ -453,6 +481,21 @@
     const total = usageData.totalTokens || 0;
     if (total <= 0) return 0;
     return Math.round((usageData.inputTokens / total) * 100);
+  });
+  // Token 用量圆环（Agent 上下文圆环样式）：按 128k 上下文窗口估算占用比例
+  const CONTEXT_BUDGET = 128000;
+  const RING_CIRC = 2 * Math.PI * 7.5;
+  const usagePercent = computed(() => {
+    const total = usageData.totalTokens || 0;
+    if (total <= 0) return 0;
+    return Math.min(100, Math.round((total / CONTEXT_BUDGET) * 100));
+  });
+  const ringDash = computed(() => `${((RING_CIRC * usagePercent.value) / 100).toFixed(2)} ${RING_CIRC.toFixed(2)}`);
+  const usageTitle = computed(() => {
+    if (!usageData.totalTokens) {
+      return 'Token 消耗统计（本会话暂无模型调用）';
+    }
+    return `累计 ${formatTokens(usageData.totalTokens)} tokens，约占 128k 上下文 ${usagePercent.value}%，点击查看统计`;
   });
   function resetUsage(convId: string) {
     usageConvId.value = convId || '';
@@ -523,11 +566,18 @@
   const showThink = ref<boolean>(false);
   //是否开启深度思考（兼容旧字段）
   const enableThink = computed(() => thoughtLevel.value !== 'off');
-  //思考模式：off 关闭 / standard 标准 / deep 深度（会话级保存）
+  //思考强度：high 高 / medium 中 / low 低 / off 关闭（会话级保存，与模型设置合并到同一面板）
+  const THOUGHT_OPTIONS = [
+    { value: 'high', label: '高' },
+    { value: 'medium', label: '中' },
+    { value: 'low', label: '低' },
+    { value: 'off', label: '关闭' },
+  ];
+  const thoughtOptions = THOUGHT_OPTIONS;
   const thoughtLevel = ref<string>('off');
   const thoughtLabel = computed(() => {
-    const labels: Record<string, string> = { off: '关闭思考', standard: '标准思考', deep: '深度思考' };
-    return labels[thoughtLevel.value] || labels.off;
+    const hit = THOUGHT_OPTIONS.find((item) => item.value === thoughtLevel.value);
+    return hit ? hit.label : '关闭';
   });
   const modelLabel = computed(() => {
     const model = modelOptions.value.find((item) => item.id === selectedModelId.value);
@@ -537,6 +587,28 @@
     }
     return isDefaultAssistant.value ? '系统默认模型' : '应用配置模型';
   });
+  // 模型芯片文案：宽屏展示完整模型名，窄宽度只展示前 4 个字，避免完全被图标替代后看不清模型
+  const modelDisplayName = computed(() => {
+    const model = modelOptions.value.find((item) => item.id === selectedModelId.value);
+    return model?.name || (isDefaultAssistant.value ? '系统默认模型' : '应用配置模型');
+  });
+  const modelChipLabel = computed(() => {
+    if (!compactToolbar.value) {
+      return modelDisplayName.value;
+    }
+    return Array.from(modelDisplayName.value).slice(0, 4).join('');
+  });
+  const modelChipTitle = computed(() => {
+    const parts: string[] = [];
+    if (showModelSwitch.value) {
+      parts.push(`模型：${modelLabel.value}`);
+    }
+    if (showThoughtSwitch.value) {
+      parts.push(`思考强度：${thoughtLabel.value}`);
+    }
+    return `${parts.join(' ｜ ')}（点击切换）`;
+  });
+  const modelPanelOpen = ref<boolean>(false);
   const showThoughtSwitch = computed(() => props.type === 'view' && (isDefaultAssistant.value || isChatSimpleApp.value || showModelSwitch.value));
   //模型名称
   const modelName = ref<string>('');
@@ -658,7 +730,11 @@
     }
   }
   function handleThoughtChange(val: string) {
-    thoughtLevel.value = String(val || 'off');
+    const next = normalizeThoughtLevel(val);
+    if (next === thoughtLevel.value) {
+      return;
+    }
+    thoughtLevel.value = next;
     unifiedChatState.thoughtLevel = thoughtLevel.value;
     persistConversationSettings({ thoughtLevel: thoughtLevel.value });
   }
@@ -911,7 +987,7 @@
         flowInputs: props.conversationSettings || {},
         // 添加网络搜索参数
         enableSearch: enableSearch.value,
-        // 思考模式（off/standard/deep），与报告助手共用
+        // 思考强度（off/low/medium/high），与报告助手共用
         thoughtLevel: thoughtLevel.value,
         enableThink: thoughtLevel.value !== 'off',
         // 添加绘画参数
@@ -942,7 +1018,7 @@
         flowInputs: props.conversationSettings || {},
         // 添加网络搜索参数
         enableSearch: enableSearch.value,
-        // 思考模式（off/standard/deep），与报告助手共用
+        // 思考强度（off/low/medium/high），与报告助手共用
         thoughtLevel: thoughtLevel.value,
         enableThink: thoughtLevel.value !== 'off',
         // 添加绘画参数
@@ -1228,6 +1304,10 @@
     }
     if (item.event == 'REPORT_WATERSHED') {
       const data = item.data || {};
+      if (data.lybm && data.lybm !== unifiedChatState.lybm) {
+        // 切换流域后旧批次失效，由工作台按新流域解析当前有效批次
+        unifiedChatState.batchNo = '';
+      }
       applyReportContext({ lybm: data.lybm, lymc: data.lymc, batchNo: data.batchNo });
       emitReportEvent({ type: 'watershed', payload: data });
       return { returnText: text, conversationId };
@@ -1779,6 +1859,16 @@
     persistConversationSettings({ modelId: val || '', modelLabel: label, thoughtLevel: thoughtLevel.value });
   }
 
+  /** 合并面板中点击模型行：更新选中值并持久化（传 undefined 表示恢复默认/应用配置模型） */
+  function handleModelSelect(val?: string) {
+    const next = val || undefined;
+    if (next === selectedModelId.value) {
+      return;
+    }
+    selectedModelId.value = next;
+    handleModelChange(next);
+  }
+
   // 切换网络搜索
   function toggleWebSearch() {
     enableSearch.value = !enableSearch.value;
@@ -1787,14 +1877,6 @@
     } else {
       message.info("已关闭联网搜索");
     }
-  }
-
-  /**
-   * 切换网络思考
-   */
-  function toggleThink() {
-    thoughtLevel.value = thoughtLevel.value === 'off' ? 'standard' : 'off';
-    handleThoughtChange(thoughtLevel.value);
   }
 
   // 检查模型是否支持网络搜索（从appData.metadata.modelInfo中获取）
@@ -2059,7 +2141,7 @@
       return;
     }
     if (meta.thoughtLevel) {
-      thoughtLevel.value = String(meta.thoughtLevel);
+      thoughtLevel.value = normalizeThoughtLevel(meta.thoughtLevel);
       unifiedChatState.thoughtLevel = thoughtLevel.value;
     }
     if (meta.modelId !== undefined) {
@@ -2451,67 +2533,136 @@
           align-items: center;
           gap: 4px;
         }
-        .model-switch-select {
-          min-width: 96px;
-          max-width: 240px;
-          :deep(.ant-select-selector) {
-            border: none !important;
-            box-shadow: none !important;
-            background: transparent !important;
-            border-radius: 6px;
-            padding: 0 22px 0 8px;
-            height: 24px;
-            color: #8a909c;
-            font-size: 12px;
-            transition: background-color 0.2s, color 0.2s;
-          }
-          :deep(.ant-select-selection-item),
-          :deep(.ant-select-selection-placeholder) {
-            color: #8a909c;
-            font-size: 12px;
-            line-height: 24px;
-          }
-          :deep(.ant-select-arrow) {
-            color: #a8adb8;
-            font-size: 10px;
-          }
-          &:hover :deep(.ant-select-selector) {
-            background: #f2f3f7 !important;
-            color: #4b5563;
-          }
-          &.ant-select-focused :deep(.ant-select-selector) {
-            background: #f2f3f7 !important;
-          }
-          .model-provider-text {
-            color: #999;
-            font-size: 12px;
-          }
-          :deep(.select-action-icon) {
-            display: none;
-          }
-        }
         .right-actions {
           display: flex;
           align-items: center;
           gap: 4px;
+          min-width: 0;
         }
-        .usage-chip {
-          color: #8a909c;
-          font-size: 12px;
-          padding: 0 8px;
-          height: 24px;
-          border-radius: 6px;
+        /* 模型 + 思考强度合并芯片（点击弹出统一面板） */
+        .model-chip {
           display: inline-flex;
           align-items: center;
-          transition: color 0.2s, background-color 0.2s;
+          gap: 4px;
+          height: 26px;
+          max-width: 240px;
+          min-width: 0;
+          padding: 0 6px 0 8px;
+          border: none;
+          border-radius: 6px;
+          background: transparent;
+          color: #8a909c;
+          font-size: 12px;
+          line-height: 1;
+          cursor: pointer;
+          flex: 0 1 auto;
+          transition: background-color 0.2s, color 0.2s;
 
-          :deep(.anticon) {
-            margin-right: 4px;
+          &:hover,
+          &:focus-visible {
+            background: #f2f3f7;
+            color: #4b5563;
+          }
+
+          &:focus-visible {
+            outline: 2px solid rgba(10, 102, 255, 0.35);
+            outline-offset: 1px;
+          }
+
+          .chip-model {
+            min-width: 0;
+            overflow: hidden;
+            white-space: nowrap;
+            text-overflow: ellipsis;
+          }
+
+          .chip-sep {
+            flex: none;
+            color: #c3c9d4;
+          }
+
+          .chip-thought {
+            flex: none;
+            white-space: nowrap;
+            font-weight: 500;
+
+            &.lv-high {
+              color: #722ed1;
+            }
+
+            &.lv-medium {
+              color: @primary-color;
+            }
+
+            &.lv-low {
+              color: #4b5563;
+            }
+
+            &.lv-off {
+              color: #a8adb8;
+              font-weight: 400;
+            }
+          }
+
+          .chip-caret {
+            flex: none;
+            font-size: 9px;
+            color: #a8adb8;
+          }
+        }
+        /* Token 用量圆环：填充比例 = 会话累计 / 128k 上下文估算 */
+        .usage-ring {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 28px;
+          height: 28px;
+          padding: 0;
+          border: none;
+          border-radius: 50%;
+          background: transparent;
+          cursor: pointer;
+          flex: none;
+          transition: background-color 0.2s;
+
+          svg {
+            display: block;
+            width: 20px;
+            height: 20px;
+          }
+
+          circle {
+            fill: none;
+            stroke-width: 2.4;
+
+            &.ring-bg {
+              stroke: #e5eaf2;
+            }
+
+            &.ring-in {
+              stroke: @primary-color;
+              stroke-linecap: round;
+              transform: rotate(-90deg);
+              transform-origin: center;
+              transition: stroke-dasharray 0.4s, stroke 0.2s;
+            }
           }
 
           &:hover {
-            color: #06f;
             background: #f2f3f7;
+
+            .ring-bg {
+              stroke: #d6e0ef;
+            }
+          }
+
+          &:focus-visible {
+            outline: 2px solid rgba(10, 102, 255, 0.35);
+            outline-offset: 1px;
+          }
+
+          &.hot .ring-in {
+            stroke: #fa8c16;
           }
         }
         .sendBtn {
@@ -2540,16 +2691,11 @@
         justify-content: flex-end;
       }
 
-      .action-label,
-      :deep(.ant-select-selection-item),
-      :deep(.ant-select-selection-placeholder),
-      :deep(.ant-select-clear) {
+      .action-label {
         display: none !important;
       }
 
       .webSearchBtn,
-      .usage-chip,
-      .model-switch-select,
       .stopBtn,
       .sendBtn {
         width: 30px !important;
@@ -2562,8 +2708,7 @@
         overflow: hidden;
       }
 
-      .webSearchBtn :deep(.anticon),
-      .usage-chip :deep(.anticon) {
+      .webSearchBtn :deep(.anticon) {
         margin-right: 0 !important;
       }
 
@@ -2571,16 +2716,21 @@
         margin-right: 0 !important;
       }
 
-      .model-switch-select {
-        :deep(.ant-select-selector) {
-          padding: 0 !important;
-          justify-content: center;
-        }
+      // 窄宽度下模型芯片保留“前 4 个字 + 思考强度”，不再缩成单独图标
+      .model-chip {
+        height: 26px;
+        max-width: 132px;
+        padding: 0 4px 0 6px;
+        gap: 3px;
 
-        :deep(.select-action-icon) {
-          display: inline-flex !important;
-          color: var(--ai-ink-2, #8a909c);
+        .chip-model {
+          max-width: 50px;
         }
+      }
+
+      .usage-ring {
+        width: 26px;
+        height: 26px;
       }
     }
   }
@@ -2637,6 +2787,125 @@
  }
  .chat-upload-dropdown .ant-dropdown-menu-item:hover{
    background-color: #f0f6ff;
+ }
+
+ /* 模型 + 思考强度合并面板（popover 渲染在组件外，必须用非 scoped 全局样式） */
+ .ai-model-panel {
+   .model-panel {
+     min-width: 248px;
+     max-width: 300px;
+     font-size: 13px;
+
+     .mp-section {
+       padding: 2px 0 4px;
+
+       & + .mp-section {
+         margin-top: 4px;
+         padding-top: 8px;
+         border-top: 1px solid #f0f2f5;
+       }
+     }
+
+     .mp-title {
+       padding: 2px 8px 6px;
+       font-size: 12px;
+       font-weight: 600;
+       color: #344054;
+     }
+
+     .mp-list {
+       max-height: 228px;
+       overflow-y: auto;
+     }
+
+     .mp-row {
+       display: flex;
+       align-items: center;
+       gap: 8px;
+       padding: 7px 8px;
+       cursor: pointer;
+       border-radius: 8px;
+       transition: background-color 0.15s;
+
+       &:hover {
+         background: #f5f8fc;
+       }
+
+       .mp-name {
+         min-width: 0;
+         overflow: hidden;
+         text-overflow: ellipsis;
+         white-space: nowrap;
+         font-size: 13px;
+         color: #344054;
+       }
+
+       .mp-provider {
+         flex: 1;
+         min-width: 0;
+         overflow: hidden;
+         text-overflow: ellipsis;
+         white-space: nowrap;
+         text-align: right;
+         font-size: 11px;
+         color: #98a2b3;
+       }
+
+       .mp-check {
+         flex: none;
+         margin-left: auto;
+         color: #0a66ff;
+         font-size: 12px;
+       }
+
+       &.active {
+         background: rgba(10, 102, 255, 0.06);
+
+         .mp-name {
+           color: #0a66ff;
+           font-weight: 500;
+         }
+       }
+     }
+
+     .mp-empty {
+       padding: 8px;
+       color: #98a2b3;
+       font-size: 12px;
+     }
+
+     .mp-thoughts {
+       display: flex;
+       gap: 4px;
+       padding: 2px;
+       border-radius: 8px;
+       background: #f2f4f7;
+
+       .mp-thought-btn {
+         flex: 1;
+         height: 28px;
+         padding: 0;
+         border: none;
+         border-radius: 6px;
+         background: transparent;
+         color: #667085;
+         font-size: 12px;
+         cursor: pointer;
+         transition: background-color 0.15s, color 0.15s, box-shadow 0.15s;
+
+         &:hover {
+           color: #344054;
+         }
+
+         &.active {
+           color: #0a66ff;
+           font-weight: 600;
+           background: #fff;
+           box-shadow: 0 1px 3px rgba(16, 40, 80, 0.14);
+         }
+       }
+     }
+   }
  }
 
  /* Token 消耗统计弹层（popover 渲染在组件外，必须用非 scoped 全局样式） */
@@ -2714,6 +2983,27 @@
            background: #52c41a;
          }
        }
+     }
+
+     .usage-ring-row {
+       display: flex;
+       align-items: center;
+       justify-content: space-between;
+       gap: 8px;
+       margin-top: 8px;
+       color: #98a2b3;
+       font-size: 11px;
+
+       .usage-ring-percent {
+         color: #1890ff;
+         font-weight: 600;
+       }
+     }
+
+     .usage-empty {
+       padding: 4px 0;
+       color: #98a2b3;
+       font-size: 12px;
      }
 
      .usage-est {

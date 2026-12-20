@@ -18,7 +18,7 @@ import {
   IWatershed,
 } from './ShReportAssistant.api';
 import { emitReportEvent, onReportEvent } from './reportEventBus';
-import { applyReportContext, unifiedChatState } from './unifiedChatBridge';
+import { applyReportContext, normalizeThoughtLevel, unifiedChatState } from './unifiedChatBridge';
 
 export type IChatMsg = any;
 export type IKbSource = { docName: string; score?: number };
@@ -105,18 +105,18 @@ function createReportSession() {
 
   function exportFileName(nos?: number[]) {
     const lymc = currentLymc();
-    const bn = batchNo.value;
+    const bn = batchNo.value ? `_${batchNo.value}` : '';
     if (nos?.length === 1) {
-      return `山洪灾害风险隐患调查评价报告_${lymc}_第${nos[0]}章_${bn}.docx`;
+      return `山洪灾害风险隐患调查评价报告_${lymc}_第${nos[0]}章${bn}.docx`;
     }
     if (nos?.length) {
-      return `山洪灾害风险隐患调查评价报告_${lymc}_第${nos.join('-')}章_${bn}.docx`;
+      return `山洪灾害风险隐患调查评价报告_${lymc}_第${nos.join('-')}章${bn}.docx`;
     }
-    return `山洪灾害风险隐患调查评价报告_${lymc}_${bn}.docx`;
+    return `山洪灾害风险隐患调查评价报告_${lymc}${bn}.docx`;
   }
 
   async function downloadWord(bn: string, lybm: string, fileName?: string, chapterNos?: number[]) {
-    const blob = await downloadReport(bn, lybm, chapterNos);
+    const blob = await downloadReport(bn || undefined, lybm, chapterNos);
     const url = window.URL.createObjectURL(new Blob([blob as any]));
     const link = document.createElement('a');
     link.href = url;
@@ -150,7 +150,7 @@ function createReportSession() {
     }
     exporting.value = true;
     try {
-      await downloadWord(batchNo.value, boundWatershed.value.lybm, exportFileName(nos), nos);
+      await downloadWord(batchNo.value || '', boundWatershed.value.lybm, exportFileName(nos), nos);
       exportPickerOpen.value = false;
     } catch (e: any) {
       const text = await e?.response?.text?.();
@@ -193,9 +193,13 @@ function createReportSession() {
       }
       if (ctx?.lybm) {
         applyReportContext({ lybm: ctx.lybm, lymc: ctx.lymc || ctx.wsmc || ctx.lybm, batchNo: ctx.batchNo });
+      } else {
+        // 新会话没有绑定流域时清掉上一个会话残留的流域，避免跨流域串上下文
+        unifiedChatState.lybm = '';
+        unifiedChatState.lymc = '';
       }
       if (ctx?.thought) {
-        unifiedChatState.thoughtLevel = ctx.thought;
+        unifiedChatState.thoughtLevel = normalizeThoughtLevel(ctx.thought);
       }
       if (ctx?.modelId != null) {
         unifiedChatState.modelId = ctx.modelId || '';
@@ -231,14 +235,15 @@ function createReportSession() {
   }
 
   async function onThoughtChange(level: string) {
+    const next = normalizeThoughtLevel(level);
     if (!conversationId.value) {
-      unifiedChatState.thoughtLevel = level;
+      unifiedChatState.thoughtLevel = next;
       return;
     }
     const prev = thoughtLevel.value;
-    unifiedChatState.thoughtLevel = level;
+    unifiedChatState.thoughtLevel = next;
     try {
-      await bindModel(conversationId.value, undefined, undefined, level);
+      await bindModel(conversationId.value, undefined, undefined, next);
     } catch {
       unifiedChatState.thoughtLevel = prev;
     }
@@ -251,7 +256,40 @@ function createReportSession() {
     }
   }
 
-  async function createNewConversation() {
+  /**
+ * 切换/绑定流域：新建统一会话和批次，避免把新流域资料写进旧流域会话，也避免旧流域章节混入新报告。
+ * 旧会话仍保留在历史会话中，可随时切回。
+ */
+/**
+ * 切换/绑定流域：不再强制新建会话，只更新当前会话绑定并清掉旧批次指针；
+ * 工作台按 lybm 自动加载该流域当前有效报告批次，旧流域报告保留在数据库中。
+ */
+async function rebindWatershed(ws: { lybm: string; lymc: string }) {
+  let cid = unifiedChatState.conversationId;
+  if (!cid) {
+    const res = await createConversation();
+    cid = res?.conversationId || '';
+  }
+  if (!cid) {
+    throw new Error('无法创建会话');
+  }
+  await bindWatershed(cid, ws.lybm, ws.lymc);
+  const convChanged = unifiedChatState.conversationId !== cid;
+  unifiedChatState.batchNo = '';
+  if (convChanged) {
+    unifiedChatState.conversationId = cid;
+  }
+  applyReportContext({ lybm: ws.lybm, lymc: ws.lymc, batchNo: '' });
+  chapters.value = [];
+  issues.value = [];
+  await loadWatersheds();
+  if (!convChanged) {
+    await loadChapters();
+  }
+  return { conversationId: cid, batchNo: batchNo.value };
+}
+
+async function createNewConversation() {
     const res = await createConversation();
     if (res?.conversationId) {
       unifiedChatState.conversationId = res.conversationId;
@@ -274,12 +312,12 @@ function createReportSession() {
   }
 
   async function loadQcIssues() {
-    if (!batchNo.value || !boundWatershed.value?.lybm) {
+    if (!boundWatershed.value?.lybm) {
       issues.value = [];
       return;
     }
     try {
-      const rows = await getQcIssues(batchNo.value, boundWatershed.value.lybm);
+      const rows = await getQcIssues(batchNo.value || undefined, boundWatershed.value.lybm);
       issues.value = (rows || []).map((r: any) => ({
         id: r.id,
         batchNo: r.batchNo ?? r.batch_no,
@@ -294,18 +332,21 @@ function createReportSession() {
     }
   }
 
-  async function loadChapters(opts?: { fallbackAllInBatch?: boolean }) {
-    if (!batchNo.value) {
+  async function loadChapters(_opts?: { fallbackAllInBatch?: boolean }) {
+    const lybm = boundWatershed.value?.lybm || undefined;
+    if (!batchNo.value && !lybm) {
       chapters.value = [];
       return;
     }
     try {
-      const lybm = boundWatershed.value?.lybm || undefined;
-      let rows = (await getChapterList(batchNo.value, lybm)) || [];
-      if (!rows.length && lybm && opts?.fallbackAllInBatch !== false) {
-        rows = (await getChapterList(batchNo.value)) || [];
-      }
+      // batchNo 已弱化为可选：有则按批次查；没有则后端按 lybm 解析当前有效批次
+      const rows = (await getChapterList(batchNo.value || undefined, lybm)) || [];
       chapters.value = rows;
+      // 同步后端解析出的当前有效批次，后续编辑/导出可复用；没有章节时保留空/当前值
+      const activeBatch = rows.find((r) => r.batchNo)?.batchNo;
+      if (activeBatch && activeBatch !== unifiedChatState.batchNo) {
+        unifiedChatState.batchNo = activeBatch;
+      }
       bindWatershedFromChapters(rows);
       await loadQcIssues();
       scheduleGenerationPoll();
@@ -626,6 +667,7 @@ function createReportSession() {
     formatTime,
     activeSession,
     applyWatershed,
+    rebindWatershed,
     createNewConversation,
     setBatchNo,
     setProgress,

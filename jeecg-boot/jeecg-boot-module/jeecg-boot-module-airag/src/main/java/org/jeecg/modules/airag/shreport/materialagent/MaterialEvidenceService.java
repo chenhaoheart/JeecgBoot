@@ -85,9 +85,8 @@ public class MaterialEvidenceService {
                         + "parse_status, analysis_status, analysis_version, extracted_text, update_time "
                         + "FROM sh_report_material WHERE deleted=0 AND parse_status='ready' "
                         + "AND COALESCE(lybm,'')=COALESCE(?,'') "
-                        + "AND (batch_no IS NULL OR batch_no=? OR ? IS NULL OR ?='') "
                         + "ORDER BY data_override DESC, create_time DESC",
-                lybm, batchNo, batchNo, batchNo);
+                lybm);
     }
 
     public List<Map<String, Object>> allMaterialsStatus(String lybm, String batchNo) {
@@ -99,9 +98,8 @@ public class MaterialEvidenceService {
                         + "analysis_status, analyzed_at, update_time "
                         + "FROM sh_report_material WHERE deleted=0 "
                         + "AND COALESCE(lybm,'')=COALESCE(?,'') "
-                        + "AND (batch_no IS NULL OR batch_no=? OR ? IS NULL OR ?='') "
                         + "ORDER BY create_time DESC",
-                lybm, batchNo, batchNo, batchNo);
+                lybm);
     }
 
     public int countUnready(String lybm, String batchNo) {
@@ -110,9 +108,8 @@ public class MaterialEvidenceService {
         }
         Integer n = pgQuery.queryForObject(
                 "SELECT COUNT(*) FROM sh_report_material WHERE deleted=0 AND COALESCE(lybm,'')=COALESCE(?,'') "
-                        + "AND parse_status IN ('pending','parsing') "
-                        + "AND (batch_no IS NULL OR batch_no=? OR ? IS NULL)",
-                Integer.class, lybm, batchNo, batchNo);
+                        + "AND parse_status IN ('pending','parsing')",
+                Integer.class, lybm);
         return n == null ? 0 : n;
     }
 
@@ -123,9 +120,8 @@ public class MaterialEvidenceService {
         Integer n = pgQuery.queryForObject(
                 "SELECT COUNT(*) FROM sh_report_material WHERE deleted=0 AND parse_status='ready' "
                         + "AND COALESCE(lybm,'')=COALESCE(?,'') "
-                        + "AND (batch_no IS NULL OR batch_no=? OR ? IS NULL) "
                         + "AND (category='历史山洪调查' OR COALESCE(chapter_nos,'') LIKE '%5%')",
-                Integer.class, lybm, batchNo, batchNo);
+                Integer.class, lybm);
         return n != null && n > 0;
     }
 
@@ -639,9 +635,8 @@ public class MaterialEvidenceService {
                         + "JOIN sh_report_material m ON m.id=e.material_id "
                         + "WHERE m.deleted=0 AND m.parse_status='ready' "
                         + "AND COALESCE(m.lybm,'')=COALESCE(?,'') "
-                        + "AND (m.batch_no IS NULL OR m.batch_no=? OR ? IS NULL OR ?='') "
                         + "ORDER BY e.id",
-                lybm, batchNo, batchNo, batchNo);
+                lybm);
     }
 
     /** 第七章写作提示用：读取已落库章节正文（不依赖现有生成服务）。 */
@@ -720,7 +715,9 @@ public class MaterialEvidenceService {
     }
 
     private String contentHash(Map<String, Object> material) {
-        String raw = str(material.get("file_name")) + "|" + str(material.get("update_time")) + "|"
+        // 版本只由文件名与正文内容决定：analyzeMaterial 自身会更新 update_time，
+        // 若把 update_time 计入哈希，会导致每次生成都缓存失效、重复调用大模型。
+        String raw = str(material.get("file_name")) + "|"
                 + str(material.get("extracted_text")).length() + "|" + md5(str(material.get("extracted_text")));
         return md5(raw);
     }

@@ -341,9 +341,20 @@ public class ShReportAgentService {
 
     public JSONObject bindWatershed(String conversationId, String lybm, String lymc) {
         JSONObject ctx = sessionStore.getOrCreate(conversationId, null);
+        String oldLybm = ctx.getString("lybm");
+        boolean changed = oldLybm != null && !oldLybm.isBlank() && !oldLybm.equals(lybm);
         ctx.put("lybm", lybm);
         ctx.put("lymc", lymc);
         ctx.put("wsmc", lymc);
+        if (changed) {
+            // 切换流域后清掉旧流域的批次/提纲/待办，避免跨流域串上下文
+            ctx.remove("batchNo");
+            ctx.remove("outline");
+            ctx.remove("pendingOutline");
+            ctx.remove("pendingAction");
+            ctx.remove("pendingMaterialOutline");
+            ctx.remove("materialAgent");
+        }
         sessionStore.save(conversationId, ctx);
         return ctx;
     }
@@ -368,19 +379,30 @@ public class ShReportAgentService {
         return ctx;
     }
 
-    /** 思考深度档位（ZCode 式 thought level）：off 关闭 / standard 展示推理 / deep 展示推理+深入引导 */
-    private static final java.util.Set<String> THOUGHT_LEVELS = java.util.Set.of("off", "standard", "deep");
+    /** 思考强度档位（ZCode 式 thought level）：off 关闭 / low 低 / medium 中 / high 高（兼容旧值 standard/deep） */
+    private static final java.util.Set<String> THOUGHT_LEVELS = java.util.Set.of("off", "low", "medium", "high");
 
-    /** 应用思考深度：thought 为 null 表示不修改，空串/非法值按 off 处理 */
+    /** 统一思考强度取值：旧值 standard→medium、deep→high，空串/非法值按 off 处理 */
+    private static String normalizeThought(String thought) {
+        if (thought == null) {
+            return "off";
+        }
+        String t = thought.trim().toLowerCase(java.util.Locale.ROOT);
+        if ("standard".equals(t)) {
+            return "medium";
+        }
+        if ("deep".equals(t)) {
+            return "high";
+        }
+        return THOUGHT_LEVELS.contains(t) ? t : "off";
+    }
+
+    /** 应用思考强度：thought 为 null 表示不修改，空串/非法值按 off 处理 */
     private void applyThought(JSONObject ctx, String thought) {
         if (thought == null) {
             return;
         }
-        String t = thought.trim().toLowerCase(java.util.Locale.ROOT);
-        if (!THOUGHT_LEVELS.contains(t)) {
-            t = "off";
-        }
-        ctx.put("thought", t);
+        ctx.put("thought", normalizeThought(thought));
     }
 
     /** 本会话实际生效的模型：会话选择优先，其次配置项，最后系统默认（返回 null） */
@@ -1162,8 +1184,8 @@ public class ShReportAgentService {
 
     /**
      * 把大模型 TokenStream 逐段推成 SSE delta；阻塞到结束，供当前请求线程写完再 done。
-     * 思考深度（会话 ctx.thought）：off 关闭（推理内容丢弃，默认）；standard/deep 以 SSE thinking
-     * 事件推送推理过程，deep 档额外注入系统提示引导更充分的推理。
+     * 思考强度（会话 ctx.thought）：off 关闭（推理内容丢弃，默认）；low/medium/high 以 SSE thinking
+     * 事件推送推理过程，high 档额外注入系统提示引导更充分的推理。
      */
     private void streamLlmTokens(String conversationId, JSONObject ctx, List<ChatMessage> messages,
                                  AIChatParams params, String scene, SseEmitter emitter, Object sseLock) {
@@ -1175,10 +1197,10 @@ public class ShReportAgentService {
                                  AIChatParams params, String scene, SseEmitter emitter, Object sseLock,
                                  java.util.function.Consumer<String> onCompleteReply) {
         String modelId = resolveModelId(ctx);
-        String thought = ctx == null ? null : ctx.getString("thought");
-        boolean showThinking = "standard".equals(thought) || "deep".equals(thought);
+        String thought = normalizeThought(ctx == null ? null : ctx.getString("thought"));
+        boolean showThinking = !"off".equals(thought);
         params.setNoThinking(!showThinking);
-        if ("deep".equals(thought)) {
+        if ("high".equals(thought)) {
             String deepPrompt = loadPrompt(deepThinkPromptAppId, "深度思考");
             if (deepPrompt != null && !deepPrompt.isBlank()) {
                 List<ChatMessage> hinted = new ArrayList<>(messages.size() + 1);

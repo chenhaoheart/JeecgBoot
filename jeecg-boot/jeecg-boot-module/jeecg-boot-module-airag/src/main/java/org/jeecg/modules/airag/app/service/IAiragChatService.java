@@ -85,8 +85,8 @@ public interface IAiragChatService {
     Result<?> updateConversationTitle(ChatConversation updateTitleParams);
 
     /**
-     * 更新统一会话设置（思考模式/模型选择），会话级持久化
-     * params: conversationId, thoughtLevel(off/standard/deep), modelId(可选), modelLabel(可选)
+     * 更新统一会话设置（思考强度/模型选择），会话级持久化
+     * params: conversationId, thoughtLevel(off/low/medium/high，兼容旧值 standard/deep), modelId(可选), modelLabel(可选)
      */
     Result<?> updateConversationSettings(com.alibaba.fastjson.JSONObject params);
 

@@ -507,8 +507,8 @@ public class AiragChatServiceImpl implements IAiragChatService {
         if (oConvertUtils.isNotEmpty(sessionType)) {
             result.put("appData", app != null ? app : chatConversation.getApp());
         }
-        // 统一会话扩展字段：会话级思考模式/模型/报告上下文/用量（旧前端忽略即可）
-        result.put("thoughtLevel", oConvertUtils.getString(session.getString("thoughtLevel"), "off"));
+        // 统一会话扩展字段：会话级思考强度/模型/报告上下文/用量（旧前端忽略即可）
+        result.put("thoughtLevel", normalizeThoughtLevel(session.getString("thoughtLevel")));
         result.put("modelId", oConvertUtils.getString(session.getString("modelId"), ""));
         result.put("modelLabel", oConvertUtils.getString(session.getString("modelLabel"), ""));
         result.put("usage", session.getJSONObject("usage"));
@@ -2642,12 +2642,19 @@ public class AiragChatServiceImpl implements IAiragChatService {
 
     // ============================================================ 【对话融合】思考模式 / 统一会话用量 ============================================================
 
+    /** 思考强度：off 关闭 / low 低 / medium 中 / high 高（兼容旧值 standard→medium、deep→high） */
     static String normalizeThoughtLevel(String raw) {
         if (raw == null) {
             return "off";
         }
         String t = raw.trim().toLowerCase(Locale.ROOT);
-        if ("standard".equals(t) || "deep".equals(t) || "off".equals(t)) {
+        if ("standard".equals(t)) {
+            return "medium";
+        }
+        if ("deep".equals(t)) {
+            return "high";
+        }
+        if ("off".equals(t) || "low".equals(t) || "medium".equals(t) || "high".equals(t)) {
             return t;
         }
         return "off";
@@ -2658,7 +2665,7 @@ public class AiragChatServiceImpl implements IAiragChatService {
             return normalizeThoughtLevel(sendParams.getThoughtLevel());
         }
         if (sendParams != null && sendParams.getEnableThink() != null) {
-            return Boolean.TRUE.equals(sendParams.getEnableThink()) ? "standard" : "off";
+            return Boolean.TRUE.equals(sendParams.getEnableThink()) ? "medium" : "off";
         }
         if (session != null && session.getString("thoughtLevel") != null) {
             return normalizeThoughtLevel(session.getString("thoughtLevel"));
@@ -2671,14 +2678,14 @@ public class AiragChatServiceImpl implements IAiragChatService {
         return resolveThoughtLevel(sendParams, session);
     }
 
-    /** 应用思考深度：透传 returnThinking / noThinking，deep 额外注入可配置的深度思考提示词 */
+    /** 应用思考强度：off 关闭；low/medium/high 透传 returnThinking / noThinking，high 额外注入可配置的深度思考提示词 */
     private void applyThoughtToParams(ChatConversation conversation, ChatSendParams sendParams,
                                       List<ChatMessage> messages, String topicId, AIChatParams aiChatParams) {
         String thought = resolveSessionThought(conversation, sendParams);
-        boolean showThinking = "standard".equals(thought) || "deep".equals(thought);
+        boolean showThinking = !"off".equals(thought);
         aiChatParams.setReturnThinking(showThinking);
         aiChatParams.setNoThinking(!showThinking);
-        if ("deep".equals(thought)) {
+        if ("high".equals(thought)) {
             String deepPrompt = loadDeepThinkPrompt();
             if (oConvertUtils.isNotEmpty(deepPrompt)) {
                 appendMessage(messages, SystemMessage.from(deepPrompt), conversation, topicId);

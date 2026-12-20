@@ -122,6 +122,9 @@ public class ShReportGenerateService {
     @Lazy
     private ShReportMaterialService materialService;
 
+    @Autowired(required = false)
+    private org.jeecg.modules.airag.shreport.materialagent.MaterialTableService materialTableService;
+
     /** 最近一次流程写作所用版本，按 batch|chapter 记录，persist 落库时取用 */
     private final java.util.concurrent.ConcurrentMap<String, String> flowVerByChapter =
             new java.util.concurrent.ConcurrentHashMap<>();
@@ -178,16 +181,17 @@ public class ShReportGenerateService {
 
     public boolean generateAll(String batchNo, String lybm, String lymc, String requirement,
                                String outline, String modelId, ProgressListener listener) {
+        String resolvedBatch = resolveOrCreateBatchNo(batchNo, lybm, "B");
         // 按「批次+流域」互斥：两个入口（对话/重新生成）或两个页面对同一份报告同时触发生成时，
         // 后到者立即被拒，避免章节先删后写互相交错覆盖
-        String token = batchLock.tryLock(batchNo, lybm);
+        String token = batchLock.tryLock(resolvedBatch, lybm);
         if (token == null) {
             throw new ShReportBatchBusyException("该批次该流域已有生成任务正在进行，请等待完成或查看章节面板状态。");
         }
         try {
-            return doGenerateAll(batchNo, lybm, lymc, requirement, outline, modelId, listener);
+            return doGenerateAll(resolvedBatch, lybm, lymc, requirement, outline, modelId, listener);
         } finally {
-            batchLock.unlock(batchNo, lybm, token);
+            batchLock.unlock(resolvedBatch, lybm, token);
         }
     }
 
@@ -217,15 +221,16 @@ public class ShReportGenerateService {
      */
     public boolean generateChapter(String batchNo, String lybm, String lymc, int chapterNo,
                                    String requirement, String outline, String modelId, ProgressListener listener) {
+        String resolvedBatch = resolveOrCreateBatchNo(batchNo, lybm, "B");
         // 与 generateAll 共用「批次+流域」互斥锁
-        String token = batchLock.tryLock(batchNo, lybm);
+        String token = batchLock.tryLock(resolvedBatch, lybm);
         if (token == null) {
             throw new ShReportBatchBusyException("该批次该流域已有生成任务正在进行，请等待完成或查看章节面板状态。");
         }
         try {
-            return doGenerateChapter(batchNo, lybm, lymc, chapterNo, requirement, outline, modelId, listener);
+            return doGenerateChapter(resolvedBatch, lybm, lymc, chapterNo, requirement, outline, modelId, listener);
         } finally {
-            batchLock.unlock(batchNo, lybm, token);
+            batchLock.unlock(resolvedBatch, lybm, token);
         }
     }
 
@@ -280,15 +285,54 @@ public class ShReportGenerateService {
                 ShReportConstants.STATUS_FAILED, note == null ? "用户取消" : note, batchNo, lybm, ShReportConstants.STATUS_GENERATING);
     }
 
+    /** 某流域当前有效报告批次：该流域最近更新的章节所在批次（batch_no 可选的解析依据） */
+    public String currentBatchNo(String lybm) {
+        if (lybm == null || lybm.isBlank()) {
+            return null;
+        }
+        try {
+            List<String> rows = pgQuery.queryForList(
+                    "SELECT batch_no FROM sh_report_chapter WHERE COALESCE(lybm,'')=? "
+                            + "AND batch_no IS NOT NULL AND batch_no<>'' "
+                            + "ORDER BY update_time DESC NULLS LAST, create_time DESC LIMIT 1",
+                    String.class, lybm);
+            return rows.isEmpty() ? null : rows.get(0);
+        } catch (Exception e) {
+            log.debug("解析流域当前批次失败 lybm={}: {}", lybm, e.getMessage());
+            return null;
+        }
+    }
+
+    /** batchNo 可选：传了就用；没传则按流域解析当前有效批次，仍没有返回 null */
+    public String resolveBatchNo(String batchNo, String lybm) {
+        if (batchNo != null && !batchNo.isBlank()) {
+            return batchNo.trim();
+        }
+        return currentBatchNo(lybm);
+    }
+
+    /** batchNo 可选：传了就用；没传则复用流域当前批次；都没有时新建一个批次号 */
+    public String resolveOrCreateBatchNo(String batchNo, String lybm, String prefix) {
+        String resolved = resolveBatchNo(batchNo, lybm);
+        if (resolved != null) {
+            return resolved;
+        }
+        return (prefix == null || prefix.isBlank() ? "B" : prefix) + System.currentTimeMillis();
+    }
+
     public List<Map<String, Object>> listChapters(String batchNo, String lybm) {
+        String resolvedBatch = resolveBatchNo(batchNo, lybm);
+        if (resolvedBatch == null) {
+            return List.of();
+        }
         if (lybm == null || lybm.isEmpty()) {
             return pgQuery.queryForList(
                     "SELECT id, batch_no, lybm, lymc, chapter_no, chapter_name, content, content_prev, status, audit_note, fail_reason, flow_ver, gen_engine, agent_ver, material_ver, citation_json, gen_cost_ms, update_time " +
-                            "FROM sh_report_chapter WHERE batch_no=? ORDER BY lybm NULLS FIRST, chapter_no", batchNo);
+                            "FROM sh_report_chapter WHERE batch_no=? ORDER BY lybm NULLS FIRST, chapter_no", resolvedBatch);
         }
         return pgQuery.queryForList(
                 "SELECT id, batch_no, lybm, lymc, chapter_no, chapter_name, content, content_prev, status, audit_note, fail_reason, flow_ver, gen_engine, agent_ver, material_ver, citation_json, gen_cost_ms, update_time " +
-                        "FROM sh_report_chapter WHERE batch_no=? AND lybm=? ORDER BY chapter_no", batchNo, lybm);
+                        "FROM sh_report_chapter WHERE batch_no=? AND lybm=? ORDER BY chapter_no", resolvedBatch, lybm);
     }
 
     public String queryWatershedName(String wscd) {
@@ -532,18 +576,20 @@ public class ShReportGenerateService {
     }
 
     /** 查询章节质检问题（供面板展示） */
-    public List<Map<String, Object>> listQcIssues(String batchNo, String lybm) {        if (batchNo == null || batchNo.isEmpty()) {
+    public List<Map<String, Object>> listQcIssues(String batchNo, String lybm) {
+        String resolvedBatch = resolveBatchNo(batchNo, lybm);
+        if (resolvedBatch == null) {
             return List.of();
         }
         try {
             return lybm == null || lybm.isEmpty()
                     ? pgQuery.queryForList(
                             "SELECT id,batch_no AS batchNo,lybm,chapter_no AS chapterNo,level,type,message,create_time AS createTime " +
-                                    "FROM sh_report_qc_issue WHERE batch_no=? ORDER BY chapter_no, level DESC", batchNo)
+                                    "FROM sh_report_qc_issue WHERE batch_no=? ORDER BY chapter_no, level DESC", resolvedBatch)
                     : pgQuery.queryForList(
                             "SELECT id,batch_no AS batchNo,lybm,chapter_no AS chapterNo,level,type,message,create_time AS createTime " +
                                     "FROM sh_report_qc_issue WHERE batch_no=? AND COALESCE(lybm,'')=COALESCE(?,'') ORDER BY chapter_no, level DESC",
-                            batchNo, lybm);
+                            resolvedBatch, lybm);
         } catch (Exception e) {
             log.debug("查询质检问题失败：{}", e.getMessage());
             return List.of();
@@ -730,6 +776,12 @@ public class ShReportGenerateService {
         } else if (materials != null) {
             String block = materialService.materialRulesBlock() + materials;
             buochong = buochong == null ? block : buochong + "\n\n" + block;
+        }
+        if (chapterNo == 3 && materialTableService != null) {
+            String tableGuide = materialTableService.promptGuidance(lybm, batchNo);
+            if (tableGuide != null && !tableGuide.isBlank()) {
+                buochong = buochong == null ? tableGuide : buochong + "\n\n" + tableGuide;
+            }
         }
         if (buochong != null) {
             input.put("buochong", buochong);

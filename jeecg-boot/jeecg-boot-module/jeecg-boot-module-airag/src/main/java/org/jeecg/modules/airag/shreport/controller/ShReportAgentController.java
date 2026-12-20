@@ -128,7 +128,7 @@ public class ShReportAgentController {
         return Result.OK(agentService.bindWatershed(conversationId, lybm, lymc));
     }
 
-    /** 页面模型选择：modelId 传空串表示恢复系统默认模型；thought 为思考深度 off/standard/deep，不传则不修改 */
+    /** 页面模型选择：modelId 传空串表示恢复系统默认模型；thought 为思考强度 off/low/medium/high（兼容旧值 standard/deep），不传则不修改 */
     @PostMapping("/bindModel")
     public Result<JSONObject> bindModel(@RequestBody Map<String, String> body) {
         String conversationId = body.get("conversationId");

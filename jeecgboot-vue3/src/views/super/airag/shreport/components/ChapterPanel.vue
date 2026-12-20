@@ -503,7 +503,7 @@
     const ch = regenChapter.value!;
     const no = ch.chapterNo;
     try {
-      const mats = await listMaterials(conversationId.value, boundWatershed.value?.lybm, batchNo.value);
+      const mats = await listMaterials(conversationId.value, boundWatershed.value?.lybm, batchNo.value || undefined);
       const pending = (mats || []).filter((m) => m.parseStatus === 'pending' || m.parseStatus === 'parsing').length;
       if (pending > 0) {
         const ok = await new Promise<boolean>((resolve) => {
@@ -523,7 +523,7 @@
     regenerating.value = [...regenerating.value, no];
     try {
       await regenerateChapter({
-        batchNo: batchNo.value,
+        batchNo: batchNo.value || undefined,
         lybm: boundWatershed.value!.lybm,
         lymc: currentLymc(),
         chapterNo: no,
@@ -592,7 +592,7 @@
       return;
     }
     await saveChapter({
-      batchNo: batchNo.value,
+      batchNo: batchNo.value || undefined,
       lybm: boundWatershed.value!.lybm,
       lymc: currentLymc(),
       chapterNo: editChapter.value!.chapterNo,

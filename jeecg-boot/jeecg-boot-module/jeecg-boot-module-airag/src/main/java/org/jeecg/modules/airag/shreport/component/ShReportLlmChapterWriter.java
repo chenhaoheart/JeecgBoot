@@ -2,6 +2,7 @@ package org.jeecg.modules.airag.shreport.component;
 
 import lombok.extern.slf4j.Slf4j;
 import org.jeecg.modules.airag.shreport.graph.ShReportGraphState;
+import org.jeecg.modules.airag.shreport.materialagent.MaterialTableService;
 import org.jeecg.modules.airag.shreport.service.ShReportGenerateService;
 import org.jeecg.modules.airag.shreport.util.ShReportTextChecker;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,6 +23,9 @@ public class ShReportLlmChapterWriter implements ShReportGraphNodes.ChapterWrite
     @Autowired
     @Lazy
     private ShReportGenerateService generateService;
+
+    @Autowired(required = false)
+    private MaterialTableService materialTableService;
 
     /** 最近一次写作实际用到的范文来源，按 batch|chapter 记录，供生成链路向用户展示（取后即删） */
     private final java.util.concurrent.ConcurrentMap<String, List<String>> kbSourcesByChapter =
@@ -62,6 +66,10 @@ public class ShReportLlmChapterWriter implements ShReportGraphNodes.ChapterWrite
         if (!ctx.kbSourcesOut.isEmpty()) {
             kbSourcesByChapter.put((state.batchNo() == null ? "" : state.batchNo()) + "|" + chapterNo,
                     ctx.kbSourcesOut);
+        }
+        // 第3章外业调查成果：把上传 Excel 原表（3.2-2、4.1-1～4.5-1）确定性写入报告并预留现场照片列
+        if (chapterNo == 3 && materialTableService != null && !ShReportTextChecker.isPlaceholder(content)) {
+            content = materialTableService.appendTables(content, state.lybm(), state.batchNo());
         }
         return content;
     }

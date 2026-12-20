@@ -11,6 +11,7 @@ import org.jeecg.modules.airag.llm.handler.AIChatHandler;
 import org.jeecg.modules.airag.shreport.component.ShReportConcurrencyLimiter;
 import org.jeecg.modules.airag.shreport.constants.ShReportConstants;
 import org.jeecg.modules.airag.shreport.service.ShReportOutlineService;
+import org.jeecg.modules.airag.shreport.util.ShReportTextChecker;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -46,6 +47,9 @@ public class MaterialChapterWriter {
 
     @Autowired
     private MaterialReportPrompts prompts;
+
+    @Autowired
+    private MaterialTableService tableService;
 
     @Autowired(required = false)
     private ShReportConstants.ShReportDataPacketService dataPacketService;
@@ -88,6 +92,12 @@ public class MaterialChapterWriter {
         if (outlinePrompt != null && !outlinePrompt.isBlank()) {
             user.append("\n").append(outlinePrompt).append("\n");
         }
+        if (chapterNo == 3) {
+            String tableGuide = tableService.promptGuidance(state.lybm(), state.batchNo());
+            if (tableGuide != null && !tableGuide.isBlank()) {
+                user.append("\n").append(tableGuide).append("\n");
+            }
+        }
         user.append("\n【资料证据】\n");
         user.append(bundle.block.isBlank()
                 ? "（本流域上传资料中暂无本章可用证据；涉及资料数据的表述一律写「暂无调查数据」，严禁编造。）"
@@ -126,7 +136,7 @@ public class MaterialChapterWriter {
         AIChatParams params = new AIChatParams();
         params.setTemperature(0.3);
         String thought = state.thoughtLevel();
-        boolean showThinking = "standard".equals(thought) || "deep".equals(thought);
+        boolean showThinking = thought != null && !thought.isBlank() && !"off".equalsIgnoreCase(thought.trim());
         params.setNoThinking(!showThinking);
         if (showThinking) {
             params.setReturnThinking(true);
@@ -160,6 +170,10 @@ public class MaterialChapterWriter {
             }
             String cleaned = MaterialTextSupport.stripCodeFence(text);
             result.content = MaterialTextSupport.trimToChapter(cleaned, chapterNo);
+            if (chapterNo == 3 && !ShReportTextChecker.isPlaceholder(result.content)) {
+                // 外业调查成果表格按上传 Excel 原表确定性写入，避免模型漏表/漏行/改列
+                result.content = tableService.appendTables(result.content, state.lybm(), state.batchNo());
+            }
             return result;
         } catch (Exception e) {
             log.error("资料 Agent 章节写作失败 batch={} chapter={}: {}", state.batchNo(), chapterNo, e.getMessage());

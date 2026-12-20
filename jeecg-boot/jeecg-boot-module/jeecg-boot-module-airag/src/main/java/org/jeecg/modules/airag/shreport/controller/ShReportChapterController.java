@@ -86,15 +86,21 @@ public class ShReportChapterController {
     }
 
     @GetMapping("/list")
-    public Result<List<Map<String, Object>>> list(@RequestParam String batchNo,
+    public Result<List<Map<String, Object>>> list(@RequestParam(required = false) String batchNo,
                                                   @RequestParam(required = false) String lybm) {
+        if ((batchNo == null || batchNo.isBlank()) && (lybm == null || lybm.isBlank())) {
+            return Result.error("batchNo 与 lybm 至少提供一个");
+        }
         return Result.OK(generateService.listChapters(batchNo, lybm));
     }
 
-    /** 章节自动质检问题：BLOCK 阻断 / HINT 提示（含跨章一致性） */
+    /** 章节自动质检问题：BLOCK 阻断 / HINT 提示（含跨章一致性）；batchNo 可选，按流域取当前批次 */
     @GetMapping("/qc/issues")
-    public Result<List<Map<String, Object>>> qcIssues(@RequestParam String batchNo,
+    public Result<List<Map<String, Object>>> qcIssues(@RequestParam(required = false) String batchNo,
                                                       @RequestParam(required = false) String lybm) {
+        if ((batchNo == null || batchNo.isBlank()) && (lybm == null || lybm.isBlank())) {
+            return Result.error("batchNo 与 lybm 至少提供一个");
+        }
         return Result.OK(generateService.listQcIssues(batchNo, lybm));
     }
 
@@ -105,8 +111,12 @@ public class ShReportChapterController {
         String lymc = (String) body.get("lymc");
         int chapterNo = Integer.parseInt(String.valueOf(body.get("chapterNo")));
         String content = (String) body.get("content");
-        if (batchNo == null || batchNo.isEmpty() || lybm == null || lybm.isEmpty()) {
-            return Result.error("batchNo / lybm 不能为空");
+        if (lybm == null || lybm.isEmpty()) {
+            return Result.error("lybm 不能为空");
+        }
+        batchNo = generateService.resolveBatchNo(batchNo, lybm);
+        if (batchNo == null) {
+            return Result.error("该流域还没有可编辑的章节批次");
         }
         generateService.saveChapter(batchNo, lybm, lymc, chapterNo, content, ShReportConstants.STATUS_PENDING, null);
         return Result.OK("章节已保存，状态：待审核");
@@ -131,12 +141,14 @@ public class ShReportChapterController {
         String lybm = (String) body.get("lybm");
         String lymc = (String) body.get("lymc");
         int chapterNo = Integer.parseInt(String.valueOf(body.get("chapterNo")));
-        if (batchNo == null || batchNo.isEmpty() || lybm == null || lybm.isEmpty()) {
-            return Result.error("batchNo / lybm 不能为空");
+        if (lybm == null || lybm.isEmpty()) {
+            return Result.error("lybm 不能为空");
         }
         if (chapterNo < 1 || chapterNo > ShReportConstants.CHAPTER_COUNT) {
             return Result.error("章节号必须在 1-7 之间");
         }
+        // batchNo 可选：未指定时复用该流域当前批次，没有则新建
+        batchNo = generateService.resolveOrCreateBatchNo(batchNo, lybm, "B");
         String auditNote = (String) body.get("auditNote");
         if (auditNote == null || auditNote.isEmpty()) {
             List<String> notes = pgQuery.queryForList(
@@ -188,24 +200,23 @@ public class ShReportChapterController {
     @PostMapping("/generateAll")
     public Result<Map<String, Object>> generateAll(@RequestBody Map<String, Object> body) {
         String batchNo = (String) body.get("batchNo");
-        if (batchNo == null || batchNo.isEmpty()) {
-            return Result.error("batchNo 不能为空");
-        }
         List<String> wscds = (List<String>) body.get("wscds");
         List<Map<String, Object>> ws = pgMapper.selectWatershedsByCodes(wscds);
-        String bNo = batchNo;
+        String bNo = batchNo == null || batchNo.isBlank() ? "B" + System.currentTimeMillis() : batchNo;
+        boolean explicitBatch = batchNo != null && !batchNo.isBlank();
         for (Map<String, Object> w : ws) {
             final String lybm = String.valueOf(w.get("wscd"));
             final String lymc = ShReportPgQueryService.displayName(w.get("wsnm"), w.get("alias_name"));
+            final String finalBatch = explicitBatch ? bNo : generateService.resolveOrCreateBatchNo(null, lybm, "B");
             worker.submit(() -> {
                 if (!concurrencyLimiter.tryStartTask(TASK_WAIT_MILLIS)) {
-                    log.error("批量生成失败（并发已满）batch={} lybm={}", bNo, lybm);
+                    log.error("批量生成失败（并发已满）batch={} lybm={}", finalBatch, lybm);
                     return;
                 }
                 try {
-                    generateService.generateAll(bNo, lybm, lymc, null, null);
+                    generateService.generateAll(finalBatch, lybm, lymc, null, null);
                 } catch (Exception e) {
-                    log.error("批量生成失败 batch={} lybm={}", bNo, lybm, e);
+                    log.error("批量生成失败 batch={} lybm={}", finalBatch, lybm, e);
                 } finally {
                     concurrencyLimiter.finishTask();
                 }
@@ -220,12 +231,18 @@ public class ShReportChapterController {
     }
 
     @GetMapping("/download")
-    public void download(@RequestParam String batchNo, @RequestParam String lybm,
+    public void download(@RequestParam(required = false) String batchNo, @RequestParam String lybm,
                          @RequestParam(required = false) String chapterNos,
                          HttpServletResponse response) throws Exception {
+        // batchNo 可选：未指定时导出该流域当前有效批次
+        String resolvedBatch = generateService.resolveBatchNo(batchNo, lybm);
+        if (resolvedBatch == null) {
+            response.sendError(400, "该流域还没有可导出的报告");
+            return;
+        }
         List<Map<String, Object>> rows = pgQuery.queryForList(
                 "SELECT chapter_no, chapter_name, content, status, lymc FROM sh_report_chapter WHERE batch_no=? AND lybm=? ORDER BY chapter_no",
-                batchNo, lybm);
+                resolvedBatch, lybm);
         List<Map<String, Object>> exportRows = ReportWordBuilder.selectExportChapters(rows, chapterNos);
         if (exportRows.isEmpty()) {
             response.sendError(400, "没有可导出的章节内容（请先生成，生成中的章节会跳过）");

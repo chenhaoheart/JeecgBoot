@@ -212,7 +212,8 @@ public class ShReportMaterialService {
         JSONObject ctx = conversationId == null ? null : sessionStore.get(conversationId);
         String lybm = firstNonBlank(lybmParam, ctx == null ? null : ctx.getString("lybm"));
         String lymc = firstNonBlank(lymcParam, ctx == null ? null : ctx.getString("lymc"));
-        String batchNo = firstNonBlank(batchNoParam, ctx == null ? null : ctx.getString("batchNo"));
+        // 流域资料默认按流域沉淀（batch_no 为空），可跨批次/跨会话复用；只有显式传 batchNo 才绑定批次
+        String batchNo = blankToNull(batchNoParam);
         if (lybm == null || lybm.isBlank()) {
             throw new IllegalArgumentException("请先绑定流域再上传资料");
         }
@@ -299,6 +300,24 @@ public class ShReportMaterialService {
                 id);
         submitParse(id);
         return getPublic(id);
+    }
+
+    /** 资料报告 Agent 读取原始资料字节（校验流域归属，供 Excel 原表抽取） */
+    public byte[] readMaterialBytes(Long id, String lybm) {
+        ensureEnabled();
+        if (id == null) {
+            throw new IllegalArgumentException("id 不能为空");
+        }
+        List<Map<String, Object>> rows = pgQuery.queryForList(
+                "SELECT lybm, file_path FROM sh_report_material WHERE id=? AND deleted=0", id);
+        if (rows.isEmpty()) {
+            throw new IllegalArgumentException("资料不存在");
+        }
+        Map<String, Object> row = rows.get(0);
+        if (lybm != null && !lybm.isBlank() && !lybm.equals(str(row.get("lybm")))) {
+            throw new IllegalArgumentException("不能读取其它流域的资料");
+        }
+        return readBytes(str(row.get("file_path")));
     }
 
     public byte[] previewBytes(Long id, String conversationId, String[] fileNameOut, String[] mediaOut) {

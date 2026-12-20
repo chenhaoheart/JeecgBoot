@@ -34,6 +34,18 @@ export const unifiedChatState = reactive<UnifiedChatState>({
 /** 请求通用 AI 对话框聚焦到指定会话（工作台顶部「AI 对话」按钮使用） */
 export const focusConversationSignal = ref<{ id: string; tick: number } | null>(null);
 
+/** 思考强度取值统一：off 关闭 / low 低 / medium 中 / high 高（兼容旧值 standard→medium、deep→high） */
+export function normalizeThoughtLevel(raw?: unknown): string {
+  const t = String(raw ?? 'off').trim().toLowerCase();
+  if (t === 'standard') {
+    return 'medium';
+  }
+  if (t === 'deep') {
+    return 'high';
+  }
+  return ['off', 'low', 'medium', 'high'].includes(t) ? t : 'off';
+}
+
 export function requestFocusConversation(id?: string) {
   if (id) {
     unifiedChatState.conversationId = id;
@@ -61,7 +73,7 @@ export function applyReportContext(ctx?: Record<string, any> | null) {
     unifiedChatState.lymc = String(ctx.wsmc || '');
   }
   if (ctx.thought != null) {
-    unifiedChatState.thoughtLevel = String(ctx.thought || 'off');
+    unifiedChatState.thoughtLevel = normalizeThoughtLevel(ctx.thought);
   }
 }
 
@@ -77,7 +89,7 @@ export function applySessionMeta(meta: Record<string, any> | null | undefined, c
     unifiedChatState.title = String(meta.title || '');
   }
   if (meta.thoughtLevel != null) {
-    unifiedChatState.thoughtLevel = String(meta.thoughtLevel || 'off');
+    unifiedChatState.thoughtLevel = normalizeThoughtLevel(meta.thoughtLevel);
   }
   if (meta.modelId != null) {
     unifiedChatState.modelId = String(meta.modelId || '');
@@ -118,7 +130,7 @@ export async function ensureUnifiedConversation(): Promise<string> {
           unifiedChatState.lymc = first.lymc;
         }
         if (first.thoughtLevel) {
-          unifiedChatState.thoughtLevel = first.thoughtLevel;
+          unifiedChatState.thoughtLevel = normalizeThoughtLevel(first.thoughtLevel);
         }
         if (first.modelId) {
           unifiedChatState.modelId = first.modelId;
@@ -181,7 +193,12 @@ function handleEventData(item: any, doneRef: { done: boolean }) {
     case 'REPORT_OUTLINE':
       emitReportEvent({ type: 'outline', payload: data });
       break;
-    case 'REPORT_WATERSHED':
+    case 'REPORT_WATERSHED': {
+      const changed = !!data.lybm && data.lybm !== unifiedChatState.lybm;
+      if (changed) {
+        // 切换流域后旧批次不再适用，清空后由工作台按新流域加载当前有效批次
+        unifiedChatState.batchNo = '';
+      }
       if (data.lybm) {
         unifiedChatState.lybm = data.lybm;
       }
@@ -193,6 +210,7 @@ function handleEventData(item: any, doneRef: { done: boolean }) {
       }
       emitReportEvent({ type: 'watershed', payload: data });
       break;
+    }
     case 'REPORT_REFRESH':
       if (data.batchNo) {
         unifiedChatState.batchNo = data.batchNo;

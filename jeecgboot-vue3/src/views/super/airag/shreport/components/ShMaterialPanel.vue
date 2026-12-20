@@ -1,9 +1,24 @@
 <template>
   <div class="mat-panel">
+    <div class="mat-ws-bar">
+      <span class="mws-label">当前流域</span>
+      <span class="mws-cur" :class="{ empty: !boundWatershed?.lybm }">{{ boundWatershed?.lymc || '未绑定流域' }}</span>
+      <span v-if="boundWatershed?.lybm" class="mws-code">（{{ boundWatershed.lybm }}）</span>
+      <a-auto-complete
+        v-model:value="wsInput"
+        :options="wsOptions"
+        class="mws-input"
+        placeholder="搜索或输入流域名称，如：北川河020小流域"
+        allow-clear
+        @select="onWsSelect"
+      />
+      <a-button size="small" class="mws-btn" @click="applyWatershedInput">切换/绑定</a-button>
+      <span class="mws-tip">资料绑定到当前流域；切换流域只切换工作台上下文，同流域已有报告会自动复用</span>
+    </div>
     <div v-if="!boundWatershed?.lybm" class="mat-empty">
       <div class="empty-icon"><FolderOpenOutlined /></div>
       <div class="empty-title">还没有绑定流域</div>
-      <div class="empty-desc">在对话里告诉助手要生成哪个流域的报告，绑定成功后即可上传资料。</div>
+      <div class="empty-desc">请在上方选择/输入流域并点击「切换/绑定」，或在对话里告诉助手要生成哪个流域的报告。</div>
     </div>
     <template v-else>
       <div class="mat-toolbar">
@@ -117,7 +132,7 @@
 <script lang="ts" setup>
   import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
   import type { Component } from 'vue';
-  import { message } from 'ant-design-vue';
+  import { message, Modal } from 'ant-design-vue';
   import {
     DeleteOutlined,
     ExperimentOutlined,
@@ -153,7 +168,14 @@
 
   defineOptions({ name: 'ShMaterialPanel' });
 
-  const { conversationId, boundWatershed, batchNo } = useReportSession();
+  const { conversationId, boundWatershed, batchNo, watersheds, rebindWatershed } = useReportSession();
+  const wsInput = ref(boundWatershed.value?.lymc || '');
+  const wsOptions = computed(() =>
+    (watersheds.value || []).map((w: any) => ({
+      value: w.wsnm || w.wscd,
+      label: `${w.wsnm || w.wscd}（${w.wscd}）`,
+    }))
+  );
   const rows = ref<IMaterial[]>([]);
   const loading = ref(false);
   const uploading = ref(false);
@@ -247,7 +269,123 @@
     }
   }
 
-  function generateFromMaterials() {
+  function confirmAsync(opts: { title: string; content: string; okText?: string; cancelText?: string }): Promise<boolean> {
+    return new Promise((resolve) => {
+      Modal.confirm({
+        title: opts.title,
+        content: opts.content,
+        okText: opts.okText || '确定',
+        cancelText: opts.cancelText || '取消',
+        onOk: () => resolve(true),
+        onCancel: () => resolve(false),
+      });
+    });
+  }
+
+  /** 去掉流域名中的“流域/小流域”后缀，便于比较 */
+  function normWs(s: string) {
+    return String(s || '')
+      .replace(/[（）()\s]/g, '')
+      .replace(/小流域$|流域$/, '');
+  }
+
+  function sameWatershed(a?: string, b?: string) {
+    const x = normWs(a || '');
+    const y = normWs(b || '');
+    if (!x || !y) return true;
+    return x === y || x.includes(y) || y.includes(x);
+  }
+
+  /** 从文件名猜测流域名，如「...（北川河020小流域）0916.xlsx」 */
+  function detectWatershedName(fileName?: string) {
+    if (!fileName) return '';
+    const m =
+      fileName.match(/[（(]\s*([^（）()]{2,30}?(?:小流域|流域))\s*[）)]/) ||
+      fileName.match(/([\u4e00-\u9fa5A-Za-z0-9]{2,20}?(?:小流域|流域))/);
+    return m ? m[1].trim() : '';
+  }
+
+  function resolveWatershedTarget(name: string) {
+    const key = normWs(name);
+    const hit = (watersheds.value || []).find((w: any) => {
+      return (
+        w.wscd === name ||
+        w.wsnm === name ||
+        normWs(w.wsnm) === key ||
+        normWs(w.wscd) === key
+      );
+    });
+    if (hit) {
+      return { lybm: String(hit.wscd), lymc: String(hit.wsnm || hit.wscd) };
+    }
+    // 数据库里没有该流域时，仍允许用流域名作为本地编码，基于上传资料生成报告
+    const code = name.replace(/[\\/:*?"<>|]/g, '_').replace(/\.\./g, '_');
+    return { lybm: code, lymc: name };
+  }
+
+  function onWsSelect(val: string) {
+    wsInput.value = val;
+    applyWatershedInput();
+  }
+
+  async function applyWatershedInput() {
+    const name = (wsInput.value || '').trim();
+    if (!name) {
+      message.warning('请输入或选择流域名称');
+      return;
+    }
+    const target = resolveWatershedTarget(name);
+    if (boundWatershed.value?.lybm === target.lybm && boundWatershed.value?.lymc === target.lymc) {
+      message.info('当前已是该流域');
+      return;
+    }
+    const ok = await confirmAsync({
+      title: '切换流域',
+      content: `将当前工作台切换到「${target.lymc}」；该流域已有报告会自动加载，旧流域资料和章节仍保留。`,
+      okText: '切换/绑定',
+      cancelText: '取消',
+    });
+    if (!ok) {
+      wsInput.value = boundWatershed.value?.lymc || '';
+      return;
+    }
+    try {
+      await rebindWatershed(target);
+      wsInput.value = target.lymc;
+      message.success(`已切换到「${target.lymc}」`);
+      await reload();
+    } catch (e: any) {
+      message.error(e?.message || '切换流域失败');
+    }
+  }
+
+  /** 文件名与当前绑定流域不一致时，提示并切换，避免把别流域资料混进当前报告 */
+  async function ensureWatershedForFile(file: File): Promise<boolean> {
+    if (!boundWatershed.value?.lybm) {
+      message.warning('请先在上方绑定流域');
+      return false;
+    }
+    const guess = detectWatershedName(file.name);
+    if (!guess || sameWatershed(guess, boundWatershed.value.lymc)) {
+      return true;
+    }
+    const ok = await confirmAsync({
+      title: '检测到资料可能属于其他流域',
+      content: `文件《${file.name}》疑似属于「${guess}」，当前绑定流域是「${boundWatershed.value.lymc}」。是否切换到「${guess}」后上传？`,
+      okText: `切换到「${guess}」并上传`,
+      cancelText: '取消上传',
+    });
+    if (!ok) {
+      return false;
+    }
+    const target = resolveWatershedTarget(guess);
+    await rebindWatershed(target);
+    wsInput.value = target.lymc;
+    await reload();
+    return true;
+  }
+
+  async function generateFromMaterials() {
     if (!boundWatershed.value?.lybm) {
       message.warning('请先绑定流域');
       return;
@@ -256,10 +394,19 @@
       message.warning('请先上传资料并等待解析完成');
       return;
     }
+    const ok = await confirmAsync({
+      title: '确认报告流域',
+      content: `将根据当前绑定流域「${boundWatershed.value.lymc}」（${boundWatershed.value.lybm}）的资料生成报告。如果资料不属于该流域，请先在上方切换流域。`,
+      okText: '开始生成',
+      cancelText: '取消',
+    });
+    if (!ok) {
+      return;
+    }
     if (rows.value.some((r) => r.parseStatus === 'pending' || r.parseStatus === 'parsing')) {
       message.info('部分资料仍在解析中，本次只使用已解析资料');
     }
-    const run = async () => {
+    try {
       let cid = conversationId.value;
       if (!cid) {
         const { ensureUnifiedConversation } = await import('../unifiedChatBridge');
@@ -274,14 +421,14 @@
           action: 'generate_from_materials',
           watershed: lymc,
           watershedCode: boundWatershed.value?.lybm,
-          batchNo: batchNo.value || undefined,
         },
         `根据上传的资料生成${lymc}的报告`
       ).catch((e: any) => {
         message.error(e?.message || '启动资料报告生成失败');
       });
-    };
-    run().catch((e: any) => message.error(e?.message || '启动资料报告生成失败'));
+    } catch (e: any) {
+      message.error(e?.message || '启动资料报告生成失败');
+    }
   }
 
   async function onUpload(req: any) {
@@ -292,7 +439,13 @@
     }
     uploading.value = true;
     try {
-      await uploadMaterial(req.file, conversationId.value);
+      const allowed = await ensureWatershedForFile(req.file);
+      if (!allowed) {
+        req.onError?.(new Error('已取消上传'));
+        message.info('已取消上传，请先确认/切换当前流域');
+        return;
+      }
+      await uploadMaterial(req.file, conversationId.value, boundWatershed.value.lybm, boundWatershed.value.lymc);
       req.onSuccess?.({});
       message.success('已上传，正在解析');
       await reload();
@@ -353,7 +506,21 @@
     try {
       const blob = (await previewMaterialBlob(row.id, conversationId.value)) as Blob;
       const url = URL.createObjectURL(blob);
-      window.open(url, '_blank');
+      const ext = (row.ext || '').toLowerCase();
+      // Office 文档浏览器无法内联预览，直接用 <a download> 打开/下载；
+      // 该方式在内置浏览器中也可靠，避免 window.open 被拦截导致“无反应”。
+      const inlineExt = ['pdf', 'txt', 'md', 'jpg', 'jpeg', 'png', 'webp', 'bmp', 'gif'];
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = row.fileName || `material.${ext || 'bin'}`;
+      if (inlineExt.includes(ext)) {
+        // 图片/PDF/文本尝试新标签预览
+        link.target = '_blank';
+        link.removeAttribute('download');
+      }
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch {
       message.error('预览失败');
@@ -379,6 +546,13 @@
     () => {
       reload();
       reloadAnalysis();
+    }
+  );
+
+  watch(
+    () => boundWatershed.value?.lymc,
+    (v) => {
+      wsInput.value = v || '';
     }
   );
 
@@ -416,6 +590,55 @@
     padding: 12px 16px 18px;
   }
 
+  .mat-ws-bar {
+    display: flex;
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    padding: 8px 12px;
+    margin-bottom: 10px;
+    background: rgba(255, 255, 255, 0.86);
+    border: 1px solid rgba(23, 43, 99, 0.08);
+    border-radius: 12px;
+
+    .mws-label {
+      font-size: 12px;
+      color: #98a2b3;
+      white-space: nowrap;
+    }
+
+    .mws-cur {
+      font-size: 13px;
+      font-weight: 600;
+      color: @primary-color;
+      white-space: nowrap;
+
+      &.empty {
+        color: #d46b08;
+      }
+    }
+
+    .mws-code {
+      font-size: 11px;
+      color: #98a2b3;
+      white-space: nowrap;
+    }
+
+    .mws-input {
+      width: 240px;
+    }
+
+    .mws-btn {
+      border-radius: 8px;
+    }
+
+    .mws-tip {
+      font-size: 11px;
+      color: #98a2b3;
+    }
+  }
+
   .mat-toolbar {
     display: flex;
     flex: 0 0 auto;
@@ -449,6 +672,16 @@
       border-radius: 9px;
       background: linear-gradient(135deg, #0f766e 0%, #14b8a6 100%);
       box-shadow: 0 6px 14px -10px rgba(20, 184, 166, 0.8);
+
+      &.ant-btn-disabled,
+      &[disabled],
+      &.is-disabled {
+        opacity: 1;
+        color: #475467;
+        background: #e4e7ec;
+        box-shadow: none;
+        cursor: not-allowed;
+      }
     }
 
     .mat-hint {

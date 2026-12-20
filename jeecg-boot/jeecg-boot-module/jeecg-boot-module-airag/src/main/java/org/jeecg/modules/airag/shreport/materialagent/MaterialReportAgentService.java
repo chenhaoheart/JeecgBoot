@@ -80,6 +80,24 @@ public class MaterialReportAgentService {
         return enabled;
     }
 
+    /** 当前流域已解析资料数（按流域维度，不限定批次，供路由预检与面板使用） */
+    public int readyMaterialCount(String lybm) {
+        try {
+            return evidenceService.readyMaterials(lybm, null).size();
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    /** 当前流域仍在解析/等待解析的资料数 */
+    public int unreadyMaterialCount(String lybm) {
+        try {
+            return evidenceService.countUnready(lybm, null);
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
     /**
      * 启动物料报告 Agent（异步）。返回 runId；未启动返回 null（已向 sink 输出提示并触发 onFinished）。
      */

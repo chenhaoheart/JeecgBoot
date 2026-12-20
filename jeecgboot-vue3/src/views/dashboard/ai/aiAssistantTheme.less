@@ -333,23 +333,61 @@
               }
             }
 
-            .model-switch-select {
-              max-width: min(100%, 360px);
+            .model-chip {
+              &:hover,
+              &:focus-visible {
+                color: var(--ai-ink);
+                background: var(--ai-surface-2);
+              }
 
-              .ant-select-selector,
-              .ant-select-selection-item,
-              .ant-select-selection-placeholder {
+              .chip-model {
                 color: var(--ai-ink-2);
               }
 
-              .ant-select-arrow,
-              .model-provider-text {
-                color: var(--ai-ink-3);
+              .chip-sep,
+              .chip-caret {
+                color: var(--ai-ink-4);
+              }
+
+              .chip-thought {
+                &.lv-high {
+                  color: #722ed1;
+                }
+
+                &.lv-medium {
+                  color: var(--ai-accent-text);
+                }
+
+                &.lv-low {
+                  color: var(--ai-ink-2);
+                }
+
+                &.lv-off {
+                  color: var(--ai-ink-4);
+                }
               }
             }
 
-            .usage-chip {
-              color: var(--ai-ink-2);
+            .usage-ring {
+              circle.ring-bg {
+                stroke: var(--ai-line-strong);
+              }
+
+              circle.ring-in {
+                stroke: var(--ai-accent-strong);
+              }
+
+              &:hover {
+                background: var(--ai-surface-2);
+
+                circle.ring-bg {
+                  stroke: var(--ai-ink-4);
+                }
+              }
+
+              &.hot circle.ring-in {
+                stroke: #fa8c16;
+              }
             }
 
             .right-actions {
@@ -632,15 +670,6 @@
         min-width: 0;
         max-width: 100%;
         margin-left: auto;
-      }
-
-      // 窄窗口里只显示模型名，完整名称在下拉列表里看
-      .model-switch-select {
-        max-width: 100%;
-
-        .ant-select-selection-item .model-provider-text {
-          display: none;
-        }
       }
     }
   }

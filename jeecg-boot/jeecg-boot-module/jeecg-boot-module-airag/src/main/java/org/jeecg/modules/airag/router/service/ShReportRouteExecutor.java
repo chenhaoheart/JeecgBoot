@@ -286,9 +286,8 @@ public class ShReportRouteExecutor {
             ctx.remove("pendingAction");
             ctx.remove("pendingOutline");
         }
-        if (StringUtils.isBlank(ctx.getString("batchNo"))) {
-            ctx.put("batchNo", "B" + System.currentTimeMillis());
-        }
+        // batchNo 可选：优先复用会话当前批次，其次按流域取当前有效批次，都没有才新建
+        ctx.put("batchNo", activeBatchFor(ctx, ctx.getString("lybm"), "B"));
         String lymc = StringUtils.defaultString(ctx.getString("lymc"), ctx.getString("lybm"));
         String reply = StringUtils.isNotBlank(requirement)
                 ? "好的，开始生成《" + lymc + "》的整份报告。"
@@ -314,22 +313,17 @@ public class ShReportRouteExecutor {
             sink.done("ok");
             return ActionOutcome.SYNC_DONE;
         }
-        String batchNo = ctx.getString("batchNo");
-        List<Map<String, Object>> materials;
+        long ready;
+        long parsing;
         try {
-            materials = materialService == null
-                    ? List.of()
-                    : materialService.list(conversationId, ctx.getString("lybm"), batchNo);
+            // 资料按流域维度查找，不限定批次：避免切换批次/会话后同一流域资料丢失
+            ready = materialReportAgentService.readyMaterialCount(ctx.getString("lybm"));
+            parsing = materialReportAgentService.unreadyMaterialCount(ctx.getString("lybm"));
         } catch (Exception e) {
             sink.text("读取流域资料失败：" + e.getMessage());
             sink.done("ok");
             return ActionOutcome.SYNC_DONE;
         }
-        long ready = materials.stream().filter(m -> "ready".equalsIgnoreCase(str(m.get("parseStatus")))).count();
-        long parsing = materials.stream().filter(m -> {
-            String s = str(m.get("parseStatus"));
-            return "pending".equalsIgnoreCase(s) || "parsing".equalsIgnoreCase(s);
-        }).count();
         if (ready == 0) {
             if (parsing > 0) {
                 sink.text("当前流域有 " + parsing + " 份资料仍在解析中，请稍后刷新「流域资料」面板，解析完成后再生成报告。");
@@ -344,9 +338,9 @@ public class ShReportRouteExecutor {
             ctx.remove("pendingAction");
             ctx.remove("pendingOutline");
         }
-        if (StringUtils.isBlank(ctx.getString("batchNo"))) {
-            ctx.put("batchNo", "BM" + System.currentTimeMillis());
-        }
+        // batchNo 可选：同一流域复用当前有效报告批次；没有则新建（不再强制绑定会话/新批次）
+        String curBatch = activeBatchFor(ctx, ctx.getString("lybm"), "B");
+        ctx.put("batchNo", curBatch);
         String lymc = StringUtils.defaultIfBlank(ctx.getString("lymc"), ctx.getString("lybm"));
         if (planOnly) {
             sink.text("好的，先根据上传资料整理《" + lymc + "》的报告提纲与资料覆盖度评估。");
@@ -354,6 +348,7 @@ public class ShReportRouteExecutor {
             sink.text("好的，开始根据上传资料生成《" + lymc + "》的报告。");
         }
         reportSessionStore.save(conversationId, ctx);
+        sink.watershed(ctx.getString("lybm"), lymc, curBatch);
         if (!planOnly) {
             emitAgentAction(sink, "generate_from_materials", conversationId, ctx);
         }
@@ -401,9 +396,7 @@ public class ShReportRouteExecutor {
             sink.done("ok");
             return ActionOutcome.SYNC_DONE;
         }
-        if (StringUtils.isBlank(ctx.getString("batchNo"))) {
-            ctx.put("batchNo", "B" + System.currentTimeMillis());
-        }
+        ctx.put("batchNo", activeBatchFor(ctx, ctx.getString("lybm"), "B"));
         sink.text("好的，正在生成《" + ShReportConstants.chapterName(chapterNo) + "》。");
         reportSessionStore.save(conversationId, ctx);
         emitAgentAction(sink, "modify", conversationId, ctx);
@@ -466,9 +459,7 @@ public class ShReportRouteExecutor {
         ctx.put("outline", outline.toJSONString());
         ctx.remove("pendingAction");
         ctx.remove("pendingOutline");
-        if (StringUtils.isBlank(ctx.getString("batchNo"))) {
-            ctx.put("batchNo", "B" + System.currentTimeMillis());
-        }
+        ctx.put("batchNo", activeBatchFor(ctx, ctx.getString("lybm"), "B"));
         if (singleChapter) {
             sink.text("大纲已确认，开始按提纲生成《" + ShReportConstants.chapterName(chapterNo) + "》。");
         } else {
@@ -480,8 +471,9 @@ public class ShReportRouteExecutor {
     }
 
     private ActionOutcome executeStatus(ReportEventSink sink, JSONObject ctx, Map<String, Object> args) {
-        String batchNo = firstNonBlank(str(args.get("batchNo")), ctx.getString("batchNo"));
         String lybm = ctx.getString("lybm");
+        String batchNo = generateService.resolveBatchNo(
+                firstNonBlank(str(args.get("batchNo")), ctx.getString("batchNo")), lybm);
         String reply = agentService.buildStatusReply(batchNo, lybm, str(args.get("reply")));
         sink.text(reply);
         if (StringUtils.isNotBlank(batchNo)) {
@@ -492,12 +484,6 @@ public class ShReportRouteExecutor {
     }
 
     private ActionOutcome executeExport(ReportEventSink sink, String conversationId, JSONObject ctx, Map<String, Object> args) {
-        String batchNo = firstNonBlank(str(args.get("batchNo")), ctx.getString("batchNo"));
-        if (StringUtils.isBlank(batchNo)) {
-            sink.text("还没有可导出的报告。请先生成报告后再导出。");
-            sink.done("ok");
-            return ActionOutcome.SYNC_DONE;
-        }
         if (StringUtils.isBlank(ctx.getString("lybm")) && StringUtils.isNotBlank(str(args.get("watershed")))) {
             Map<String, Object> probe = new LinkedHashMap<>(args);
             probe.put("action", "export");
@@ -505,11 +491,16 @@ public class ShReportRouteExecutor {
                 sink.done("ok");
                 return ActionOutcome.SYNC_DONE;
             }
-            if (StringUtils.isBlank(ctx.getString("batchNo"))) {
-                ctx.put("batchNo", batchNo);
-            }
         }
         String lybm = ctx.getString("lybm");
+        // batchNo 可选：未指定时取流域当前有效批次
+        String batchNo = generateService.resolveBatchNo(
+                firstNonBlank(str(args.get("batchNo")), ctx.getString("batchNo")), lybm);
+        if (StringUtils.isBlank(batchNo)) {
+            sink.text("还没有可导出的报告。请先生成报告后再导出。");
+            sink.done("ok");
+            return ActionOutcome.SYNC_DONE;
+        }
         String chapterNos = str(args.get("chapterNos"));
         if (StringUtils.isBlank(chapterNos) && args.get("chapterNo") != null) {
             chapterNos = String.valueOf(args.get("chapterNo"));
@@ -595,9 +586,7 @@ public class ShReportRouteExecutor {
         String name = firstNonBlank(str(args.get("watershed")), str(args.get("wsmc")));
         if (StringUtils.isNotBlank(code)) {
             String lymc = StringUtils.isNotBlank(name) ? name : generateService.queryWatershedName(code);
-            ctx.put("lybm", code);
-            ctx.put("lymc", StringUtils.defaultIfBlank(lymc, code));
-            ctx.put("wsmc", ctx.getString("lymc"));
+            applyBoundWatershed(ctx, code, StringUtils.defaultIfBlank(lymc, code));
             reportSessionStore.save(conversationId, ctx);
             sink.watershed(code, ctx.getString("lymc"), ctx.getString("batchNo"));
             return true;
@@ -606,11 +595,17 @@ public class ShReportRouteExecutor {
             List<Map<String, Object>> hits = generateService.searchWatersheds(name);
             if (hits.size() == 1) {
                 Map<String, Object> one = hits.get(0);
-                ctx.put("lybm", String.valueOf(one.get("lybm")));
-                ctx.put("lymc", String.valueOf(one.get("lymc")));
-                ctx.put("wsmc", ctx.getString("lymc"));
+                applyBoundWatershed(ctx, String.valueOf(one.get("lybm")), String.valueOf(one.get("lymc")));
                 reportSessionStore.save(conversationId, ctx);
                 sink.watershed(ctx.getString("lybm"), ctx.getString("lymc"), ctx.getString("batchNo"));
+                return true;
+            }
+            // 调查库没有该流域、但本流域名下已有上传资料（如基于资料生成新流域报告）：直接用流域名作为编码绑定
+            if (hits.isEmpty() && materialReportAgentService != null
+                    && materialReportAgentService.readyMaterialCount(name) > 0) {
+                applyBoundWatershed(ctx, name, name);
+                reportSessionStore.save(conversationId, ctx);
+                sink.watershed(name, name, ctx.getString("batchNo"));
                 return true;
             }
             String pendingAction = normalizeAction(ROUTE_FLOOD_REPORT, args.get("action"));
@@ -687,9 +682,13 @@ public class ShReportRouteExecutor {
         return ActionOutcome.ASYNC_RUNNING;
     }
 
-    /** 深度思考模式：把 AI 应用管理中配置的深度思考提示词并入生成要求（章节流程输入 buochong） */
+    /** 深度思考模式（high，兼容旧值 deep）：把 AI 应用管理中配置的深度思考提示词并入生成要求（章节流程输入 buochong） */
     private String augmentRequirement(JSONObject ctx, String requirement) {
-        if (ctx == null || !"deep".equalsIgnoreCase(ctx.getString("thought"))) {
+        if (ctx == null) {
+            return requirement;
+        }
+        String thought = ctx.getString("thought");
+        if (!"deep".equalsIgnoreCase(thought) && !"high".equalsIgnoreCase(thought)) {
             return requirement;
         }
         String deepPrompt = loadDeepThinkPrompt();
@@ -950,6 +949,39 @@ public class ShReportRouteExecutor {
 
     private static String str(Object raw) {
         return raw == null ? null : String.valueOf(raw);
+    }
+
+    /** 绑定流域；流域变化时清掉旧流域的批次/提纲/待办，避免跨流域串上下文 */
+    private static void applyBoundWatershed(JSONObject ctx, String code, String lymc) {
+        String old = ctx == null ? null : ctx.getString("lybm");
+        boolean changed = old != null && !old.isBlank() && !old.equals(code);
+        ctx.put("lybm", code);
+        ctx.put("lymc", lymc);
+        ctx.put("wsmc", lymc);
+        if (changed) {
+            ctx.remove("batchNo");
+            ctx.remove("outline");
+            ctx.remove("pendingOutline");
+            ctx.remove("pendingAction");
+            ctx.remove("pendingMaterialOutline");
+            ctx.remove("materialAgent");
+        }
+    }
+
+    /**
+     * 解析本次生成使用的批次（batch_no 已弱化为可选）：
+     * 会话已有批次直接用；否则取该流域当前有效批次；都没有才新建。
+     */
+    private String activeBatchFor(JSONObject ctx, String lybm, String prefix) {
+        String cur = ctx == null ? null : ctx.getString("batchNo");
+        if (StringUtils.isNotBlank(cur)) {
+            return cur;
+        }
+        String existing = generateService.currentBatchNo(lybm);
+        if (StringUtils.isNotBlank(existing)) {
+            return existing;
+        }
+        return (StringUtils.isBlank(prefix) ? "B" : prefix) + System.currentTimeMillis();
     }
 
     private static boolean truthy(Object raw) {
