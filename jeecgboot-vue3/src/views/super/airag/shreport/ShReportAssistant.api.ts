@@ -31,6 +31,10 @@ enum Api {
   materialDelete = '/sh/report/material/delete',
   materialReparse = '/sh/report/material/reparse',
   materialPreview = '/sh/report/material/preview',
+  materialAnalysis = '/sh/report/material-agent/analysis',
+  materialAnalyze = '/sh/report/material-agent/analyze',
+  materialAgentSchema = '/sh/report/material-agent/schema',
+  materialAgentTrace = '/sh/report/material-agent/trace',
 }
 
 export interface IChapter {
@@ -50,6 +54,12 @@ export interface IChapter {
   flowVer?: string;
   /** 本章引用的上传资料清单（文件名@更新时间，分号分隔） */
   materialVer?: string;
+  /** 生成引擎：material_agent=资料报告 Agent，空=普通 ai_flow 流程 */
+  genEngine?: string;
+  /** 生成引擎版本（如 material-agent@v1） */
+  agentVer?: string;
+  /** 本章引用证据明细 JSON（文件名/定位/原文片段） */
+  citationJson?: string;
   /** 本章从开始生成到最终完成的耗时（毫秒），未记录时为空 */
   genCostMs?: number | null;
   updateTime: string;
@@ -69,6 +79,9 @@ export interface IMaterial {
   autoTagged?: number;
   dataOverride?: number;
   parseStatus?: string;
+  /** 资料证据分析状态：pending / analyzing / ready / failed */
+  analysisStatus?: string;
+  analyzedAt?: string;
   contentSummary?: string;
   failReason?: string;
   createBy?: string;
@@ -147,6 +160,9 @@ function normalizeChapter(r: any): IChapter {
     failReason: r.failReason ?? r.fail_reason ?? '',
     flowVer: r.flowVer ?? r.flow_ver ?? '',
     materialVer: r.materialVer ?? r.material_ver ?? '',
+    genEngine: r.genEngine ?? r.gen_engine ?? '',
+    agentVer: r.agentVer ?? r.agent_ver ?? '',
+    citationJson: r.citationJson ?? r.citation_json ?? '',
     // PG 会把未加引号的别名 genCostMs 折成 gencostms，三种键都认
     genCostMs: r.genCostMs ?? r.gen_cost_ms ?? r.gencostms ?? null,
     updateTime: r.updateTime ?? r.update_time ?? '',
@@ -461,4 +477,68 @@ export const previewMaterialBlob = (id: number, conversationId?: string) =>
   defHttp.get(
     { url: Api.materialPreview, params: { id, conversationId }, responseType: 'blob' },
     { isTransformResponse: false }
+  );
+
+export interface IMaterialCoverageChapter {
+  chapterNo: number;
+  chapterName: string;
+  evidenceCount: number;
+  files?: string[];
+  status: string;
+  gap?: boolean;
+  gapText?: string;
+}
+
+export interface IMaterialAnalysis {
+  lybm?: string;
+  lymc?: string;
+  batchNo?: string;
+  materials?: {
+    total: number;
+    ready: number;
+    parsing: number;
+    failed: number;
+  };
+  coverage?: {
+    materials?: { total: number; ready: number; parsing: number; failed: number };
+    chapters?: IMaterialCoverageChapter[];
+    conflicts?: any[];
+    gaps?: number[];
+    summary?: string;
+  };
+  lastRun?: {
+    runId?: string;
+    status?: string;
+    batchNo?: string;
+    planOnly?: boolean;
+    finishedAt?: number;
+  };
+}
+
+/** 资料解析/分析状态 + 覆盖度快照（不触发模型） */
+export const getMaterialAnalysis = (conversationId?: string, lybm?: string, batchNo?: string) =>
+  defHttp.get<IMaterialAnalysis>({
+    url: Api.materialAnalysis,
+    params: { conversationId, lybm, batchNo },
+  });
+
+/** 触发资料分析与覆盖度评估 */
+export const analyzeMaterials = (params: {
+  conversationId?: string;
+  lybm?: string;
+  lymc?: string;
+  batchNo?: string;
+  modelId?: string;
+  thought?: string;
+}) => defHttp.post<IMaterialAnalysis>({ url: Api.materialAnalyze, params });
+
+/** 资料报告 Agent 图拓扑 */
+export const getMaterialAgentGraphSchema = () =>
+  defHttp.get<IGraphSchema>({ url: Api.materialAgentSchema }, { errorMessageMode: 'none' });
+
+/** 资料报告 Agent 运行轨迹 */
+export const getMaterialAgentTrace = (batchNo?: string) =>
+  defHttp.get<IGraphTrace>(
+    { url: Api.materialAgentTrace, params: { batchNo: batchNo || undefined } },
+    { errorMessageMode: 'none' }
   );

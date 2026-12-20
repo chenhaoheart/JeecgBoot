@@ -152,6 +152,9 @@ public class ShReportGenerateService {
         ensureColumn("gen_start_ts", "bigint", "本章本次生成开始时间(毫秒时间戳)");
         ensureColumn("gen_cost_ms", "bigint", "本章从开始生成到最终完成的耗时(毫秒)");
         ensureColumn("material_ver", "text", "本章引用的上传资料清单(文件名@更新时间，分号分隔)");
+        ensureColumn("gen_engine", "text", "生成引擎(material_agent=资料报告Agent，空=ai_flow章节流程)");
+        ensureColumn("agent_ver", "text", "资料报告Agent版本");
+        ensureColumn("citation_json", "text", "章节引用证据明细JSON");
     }
 
     private void ensureColumn(String column, String type, String comment) {
@@ -280,11 +283,11 @@ public class ShReportGenerateService {
     public List<Map<String, Object>> listChapters(String batchNo, String lybm) {
         if (lybm == null || lybm.isEmpty()) {
             return pgQuery.queryForList(
-                    "SELECT id, batch_no, lybm, lymc, chapter_no, chapter_name, content, content_prev, status, audit_note, fail_reason, flow_ver, material_ver, gen_cost_ms, update_time " +
+                    "SELECT id, batch_no, lybm, lymc, chapter_no, chapter_name, content, content_prev, status, audit_note, fail_reason, flow_ver, gen_engine, agent_ver, material_ver, citation_json, gen_cost_ms, update_time " +
                             "FROM sh_report_chapter WHERE batch_no=? ORDER BY lybm NULLS FIRST, chapter_no", batchNo);
         }
         return pgQuery.queryForList(
-                "SELECT id, batch_no, lybm, lymc, chapter_no, chapter_name, content, content_prev, status, audit_note, fail_reason, flow_ver, material_ver, gen_cost_ms, update_time " +
+                "SELECT id, batch_no, lybm, lymc, chapter_no, chapter_name, content, content_prev, status, audit_note, fail_reason, flow_ver, gen_engine, agent_ver, material_ver, citation_json, gen_cost_ms, update_time " +
                         "FROM sh_report_chapter WHERE batch_no=? AND lybm=? ORDER BY chapter_no", batchNo, lybm);
     }
 

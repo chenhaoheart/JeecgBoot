@@ -142,6 +142,9 @@ public class ShReportMaterialService {
                     + "auto_tagged INT DEFAULT 0, "
                     + "data_override INT DEFAULT 0, "
                     + "parse_status TEXT DEFAULT 'pending', "
+                    + "analysis_status TEXT DEFAULT 'pending', "
+                    + "analysis_version TEXT, "
+                    + "analyzed_at TIMESTAMP, "
                     + "extracted_text TEXT, "
                     + "content_summary TEXT, "
                     + "fail_reason TEXT, "
@@ -156,6 +159,9 @@ public class ShReportMaterialService {
                     + "ON sh_report_material (parse_status)");
             try {
                 pgQuery.execute("ALTER TABLE sh_report_material ADD COLUMN IF NOT EXISTS model_id TEXT");
+                pgQuery.execute("ALTER TABLE sh_report_material ADD COLUMN IF NOT EXISTS analysis_status TEXT DEFAULT 'pending'");
+                pgQuery.execute("ALTER TABLE sh_report_material ADD COLUMN IF NOT EXISTS analysis_version TEXT");
+                pgQuery.execute("ALTER TABLE sh_report_material ADD COLUMN IF NOT EXISTS analyzed_at TIMESTAMP");
             } catch (Exception ignore) {
                 // 新表已含该列
             }
@@ -253,8 +259,8 @@ public class ShReportMaterialService {
         }
         List<Map<String, Object>> rows = pgQuery.queryForList(
                 "SELECT id, lybm, lymc, batch_no, file_name, file_path, file_type, ext, file_size, category, "
-                        + "chapter_nos, auto_tagged, data_override, parse_status, content_summary, fail_reason, "
-                        + "create_by, create_time, update_time "
+                        + "chapter_nos, auto_tagged, data_override, parse_status, analysis_status, analyzed_at, "
+                        + "content_summary, fail_reason, create_by, create_time, update_time "
                         + "FROM sh_report_material WHERE deleted=0 AND COALESCE(lybm,'')=COALESCE(?,'') "
                         + "AND (batch_no IS NULL OR batch_no=? OR ? IS NULL OR ?='') "
                         + "ORDER BY create_time DESC",
@@ -288,7 +294,8 @@ public class ShReportMaterialService {
     public Map<String, Object> reparse(Long id, String conversationId) {
         ensureEnabled();
         requireOwned(id, conversationId);
-        pgQuery.update("UPDATE sh_report_material SET parse_status='pending', fail_reason=NULL, update_time=NOW() WHERE id=?",
+        pgQuery.update("UPDATE sh_report_material SET parse_status='pending', analysis_status='pending', "
+                        + "analysis_version=NULL, analyzed_at=NULL, fail_reason=NULL, update_time=NOW() WHERE id=?",
                 id);
         submitParse(id);
         return getPublic(id);
@@ -548,8 +555,9 @@ public class ShReportMaterialService {
     private Map<String, Object> getPublic(Long id) {
         List<Map<String, Object>> rows = pgQuery.queryForList(
                 "SELECT id, lybm, lymc, batch_no, file_name, file_path, file_type, ext, file_size, category, "
-                        + "chapter_nos, auto_tagged, data_override, parse_status, content_summary, fail_reason, "
-                        + "create_by, create_time, update_time FROM sh_report_material WHERE id=?",
+                        + "chapter_nos, auto_tagged, data_override, parse_status, analysis_status, analyzed_at, "
+                        + "content_summary, fail_reason, create_by, create_time, update_time "
+                        + "FROM sh_report_material WHERE id=?",
                 id);
         return rows.isEmpty() ? Map.of() : toPublic(rows.get(0));
     }
@@ -569,6 +577,8 @@ public class ShReportMaterialService {
         m.put("autoTagged", num(r.get("auto_tagged")));
         m.put("dataOverride", num(r.get("data_override")));
         m.put("parseStatus", r.get("parse_status"));
+        m.put("analysisStatus", r.get("analysis_status"));
+        m.put("analyzedAt", r.get("analyzed_at"));
         m.put("contentSummary", r.get("content_summary"));
         m.put("failReason", r.get("fail_reason"));
         m.put("createBy", r.get("create_by"));

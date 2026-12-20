@@ -8,7 +8,15 @@
         <button type="button" class="gf-icon" @mousedown.stop @click="emit('close')">关闭</button>
       </div>
       <div v-show="!minimized" class="gf-body">
-        <GraphBoard v-if="open" compact :allow-demo="false" :batch-no="batchNo" :live-event="liveEvent" :chapters="chapters" />
+        <GraphBoard
+          v-if="open"
+          compact
+          :allow-demo="false"
+          :batch-no="batchNo"
+          :live-event="liveEvent"
+          :chapters="chapters"
+          :flow-type="flowType"
+        />
       </div>
       <template v-if="open && !minimized">
         <div class="gf-rz gf-rz-n" @mousedown.stop.prevent="onResizeStart('n', $event)"></div>
@@ -59,6 +67,7 @@
     batchNo?: string;
     liveEvent?: Record<string, any> | null;
     chapters?: { chapterNo: number; status: string }[];
+    flowType?: 'chapter' | 'material';
   }>();
 
   const emit = defineEmits<{
@@ -68,6 +77,7 @@
 
   const NODE_LABEL: Record<string, string> = {
     start: '开始',
+    // ai_flow 章节生成图
     prepare: '锁住数字',
     write: '撰写章节',
     qc: '章节质检',
@@ -75,6 +85,13 @@
     write_ch7: '写第7章',
     consistency: '核对数字',
     persist: '保存报告',
+    // 资料报告 Agent 图
+    analyze: '分析资料',
+    coverage: '覆盖度评估',
+    plan: '规划提纲',
+    draft: '证据写作',
+    verify: '引用核验',
+    repair: '定向修订',
     end: '结束',
   };
 
@@ -96,10 +113,11 @@
     const name = ev?.node ? NODE_LABEL[ev.node] || ev.node : '';
     const chs = Array.isArray(ev?.targetChapters) ? ev.targetChapters : [];
     const extra = chs.length ? ' · 第' + chs.join('、') + '章' : '';
+    const flowName = props.flowType === 'material' ? '资料报告 Agent' : '生成流水线';
     if (props.running && name) {
       return '当前：' + name + extra;
     }
-    return name ? '生成流水线 · ' + name : '生成流水线';
+    return name ? flowName + ' · ' + name : flowName;
   });
 
   const wrapStyle = computed(() => ({

@@ -1,0 +1,177 @@
+package org.jeecg.modules.airag.shreport.materialagent;
+
+import com.alibaba.fastjson.JSONArray;
+import com.alibaba.fastjson.JSONObject;
+import dev.langchain4j.data.message.ChatMessage;
+import dev.langchain4j.data.message.SystemMessage;
+import dev.langchain4j.data.message.UserMessage;
+import lombok.extern.slf4j.Slf4j;
+import org.jeecg.modules.airag.common.handler.AIChatParams;
+import org.jeecg.modules.airag.llm.handler.AIChatHandler;
+import org.jeecg.modules.airag.shreport.component.ShReportConcurrencyLimiter;
+import org.jeecg.modules.airag.shreport.constants.ShReportConstants;
+import org.jeecg.modules.airag.shreport.service.ShReportOutlineService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
+
+/**
+ * 资料报告章节写作器：直接调用 AIChatHandler（不经过 LiteFlow / airag_flow），
+ * 输入 = 资料证据束 + 可选 Java 实测数据包 + 提纲 + 要求 + 上一稿（修订）。
+ */
+@Slf4j
+@Component
+public class MaterialChapterWriter {
+
+    public static final String AGENT_VERSION = "material-agent@v1";
+
+    public static class Result {
+        public String content = "";
+        public JSONArray citations = new JSONArray();
+        public String materialVer = "";
+        public int evidenceCount = 0;
+    }
+
+    @Autowired
+    private AIChatHandler aiChatHandler;
+
+    @Autowired
+    private MaterialEvidenceService evidenceService;
+
+    @Autowired
+    private MaterialReportPrompts prompts;
+
+    @Autowired(required = false)
+    private ShReportConstants.ShReportDataPacketService dataPacketService;
+
+    @Autowired(required = false)
+    private ShReportConcurrencyLimiter concurrencyLimiter;
+
+    @Value("${shreport.material-agent.model-id:}")
+    private String agentModelId;
+
+    @Value("${shreport.material-agent.use-data-packet:true}")
+    private boolean useDataPacket = true;
+
+    public Result write(MaterialReportAgentState state, int chapterNo, String requirement,
+                        String prevDraft, Consumer<JSONObject> usageSink) {
+        Result result = new Result();
+        MaterialEvidenceService.EvidenceBundle bundle =
+                evidenceService.bundleForChapter(state.lybm(), state.batchNo(), chapterNo);
+        result.citations = bundle.citations;
+        result.materialVer = bundle.materialVer;
+        result.evidenceCount = bundle.count;
+
+        String packet = "";
+        if (useDataPacket && dataPacketService != null) {
+            try {
+                boolean hasHistory = evidenceService.hasHistoryMaterials(state.lybm(), state.batchNo());
+                packet = dataPacketService.buildPacket(chapterNo, state.lybm(), state.lymc(), hasHistory);
+            } catch (Exception e) {
+                log.debug("资料 Agent 构建实测数据包失败 chapter={}：{}", chapterNo, e.getMessage());
+            }
+        }
+        String outlinePrompt = ShReportOutlineService.toChapterPrompt(state.outline(), chapterNo);
+
+        StringBuilder user = new StringBuilder();
+        user.append("流域：").append(state.lymc()).append("（").append(state.lybm()).append("）\n");
+        user.append("章节：").append(chapterNo).append(". ").append(ShReportConstants.chapterName(chapterNo)).append("\n");
+        if (requirement != null && !requirement.isBlank()) {
+            user.append("用户要求：").append(requirement).append("\n");
+        }
+        if (outlinePrompt != null && !outlinePrompt.isBlank()) {
+            user.append("\n").append(outlinePrompt).append("\n");
+        }
+        user.append("\n【资料证据】\n");
+        user.append(bundle.block.isBlank()
+                ? "（本流域上传资料中暂无本章可用证据；涉及资料数据的表述一律写「暂无调查数据」，严禁编造。）"
+                : bundle.block);
+        user.append("\n\n【实测数据包】\n");
+        user.append(packet == null || packet.isBlank() ? "（无实测数据包）" : packet);
+        if (chapterNo == 7) {
+            Map<Integer, String> chapters = state.chapters();
+            if (chapters.size() < 6) {
+                chapters = new LinkedHashMap<>(chapters);
+                chapters.putAll(evidenceService.loadChapterContentsForPrompt(state.batchNo(), state.lybm()));
+            }
+            user.append("\n\n【前六章正文（第七章汇总依据，请据此撰写成果与建议）】\n");
+            for (int i = 1; i <= 6; i++) {
+                String c = chapters.get(i);
+                if (c != null && !c.isBlank()) {
+                    user.append("## 第").append(i).append("章 ")
+                            .append(ShReportConstants.chapterName(i)).append("\n")
+                            .append(clip(c, 3000)).append("\n\n");
+                }
+            }
+        }
+        if (prevDraft != null && !prevDraft.isBlank()) {
+            user.append("\n\n【上一稿】上一版存在问题，请依据问题清单修订重写，尽量保留正确内容、体例与数字：\n");
+            user.append(prevDraft);
+        }
+        if (requirement != null && requirement.contains("上一版存在以下问题")) {
+            user.append("\n\n请特别落实用户要求中的问题清单。");
+        }
+        user.append("\n\n请直接输出本章 Markdown 正文。");
+
+        List<ChatMessage> messages = new ArrayList<>();
+        messages.add(SystemMessage.from(prompts.chapterSystemPrompt()));
+        messages.add(UserMessage.from(user.toString()));
+
+        AIChatParams params = new AIChatParams();
+        params.setTemperature(0.3);
+        String thought = state.thoughtLevel();
+        boolean showThinking = "standard".equals(thought) || "deep".equals(thought);
+        params.setNoThinking(!showThinking);
+        if (showThinking) {
+            params.setReturnThinking(true);
+        }
+        String modelId = !state.modelId().isBlank() ? state.modelId()
+                : (agentModelId == null || agentModelId.isBlank() ? null : agentModelId.trim());
+        try {
+            JSONObject resp;
+            if (concurrencyLimiter != null) {
+                resp = concurrencyLimiter.withLlmPermit(
+                        () -> aiChatHandler.completionsWithUsage(modelId, messages, params));
+            } else {
+                resp = aiChatHandler.completionsWithUsage(modelId, messages, params);
+            }
+            if (usageSink != null && resp != null) {
+                JSONObject u = new JSONObject();
+                u.put("scene", "material_chapter");
+                u.put("chapterNo", chapterNo);
+                u.put("inputTokens", resp.getLongValue("inputTokens"));
+                u.put("outputTokens", resp.getLongValue("outputTokens"));
+                u.put("estimated", resp.getBooleanValue("estimated"));
+                if (modelId != null) {
+                    u.put("model", modelId);
+                }
+                usageSink.accept(u);
+            }
+            String text = resp == null ? null : resp.getString("text");
+            if (text == null || text.isBlank()) {
+                result.content = "【系统默认内容】本章生成失败（模型未返回内容）。";
+                return result;
+            }
+            String cleaned = MaterialTextSupport.stripCodeFence(text);
+            result.content = MaterialTextSupport.trimToChapter(cleaned, chapterNo);
+            return result;
+        } catch (Exception e) {
+            log.error("资料 Agent 章节写作失败 batch={} chapter={}: {}", state.batchNo(), chapterNo, e.getMessage());
+            result.content = "【系统默认内容】本章生成异常：" + clip(e.getMessage(), 200);
+            return result;
+        }
+    }
+
+    private static String clip(String s, int n) {
+        if (s == null) {
+            return "";
+        }
+        return s.length() <= n ? s : s.substring(0, n);
+    }
+}

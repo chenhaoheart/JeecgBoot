@@ -52,5 +52,9 @@ class ShReportRouteExecutorTest {
         assertEquals("bind_watershed", ShReportRouteExecutor.normalizeAction(ShReportRouteExecutor.ROUTE_FLOOD_REPORT, "bind"));
         assertEquals("list", ShReportRouteExecutor.normalizeAction(ShReportRouteExecutor.ROUTE_REPORT_MATERIAL, null));
         assertEquals("reparse", ShReportRouteExecutor.normalizeAction(ShReportRouteExecutor.ROUTE_REPORT_MATERIAL, "REPARSE"));
+        assertEquals("generate_from_materials",
+                ShReportRouteExecutor.normalizeAction(ShReportRouteExecutor.ROUTE_FLOOD_REPORT, "generate_from_materials"));
+        assertEquals("generate_from_materials",
+                ShReportRouteExecutor.normalizeAction(ShReportRouteExecutor.ROUTE_FLOOD_REPORT, "material_generate"));
     }
 }

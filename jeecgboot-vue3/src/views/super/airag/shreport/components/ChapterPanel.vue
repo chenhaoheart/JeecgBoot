@@ -132,6 +132,7 @@
             </div>
           </div>
           <div v-if="ch.materialVer" class="body-alert src">本章引用资料：{{ materialNames(ch.materialVer) }}</div>
+          <div v-if="citationText(ch)" class="body-alert src">引用依据：{{ citationText(ch) }}</div>
           <div class="content-box">
             <MarkdownViewer :value="ch.content || '（暂无内容）'" />
           </div>
@@ -295,6 +296,27 @@
       .map((p) => p.split('@')[0])
       .filter(Boolean)
       .join('、');
+  }
+
+  /** 资料报告 Agent 生成的章节引用依据（文件名#定位），最多展示 4 条 */
+  function citationText(ch: IChapter) {
+    if (!ch.citationJson) {
+      return '';
+    }
+    try {
+      const arr = JSON.parse(ch.citationJson);
+      if (!Array.isArray(arr) || !arr.length) {
+        return '';
+      }
+      const items = arr.slice(0, 4).map((c: any) => {
+        const file = c?.file || '';
+        const anchor = c?.anchor && c.anchor !== file ? '#' + c.anchor : '';
+        return file + anchor;
+      });
+      return items.filter(Boolean).join('、') + (arr.length > 4 ? ` 等共 ${arr.length} 条` : '');
+    } catch {
+      return '';
+    }
   }
 
   /** 空态展示的报告流水线（与 7 个章节子流程一一对应） */

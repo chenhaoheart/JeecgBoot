@@ -114,6 +114,7 @@
               @toggle="onToggleLayer"
               @toggle-group="onToggleGroup"
               @toggle-type="onToggleType"
+              @toggle-type-group="onToggleTypeGroup"
             />
           </div>
         </transition>
@@ -514,6 +515,10 @@
     categoryFilters[layer] = Array.from(cur);
   }
 
+  function onToggleTypeGroup(layer: 'section' | 'prevention' | 'hazard', values: string[], on: boolean) {
+    categoryFilters[layer] = on ? [...values] : [];
+  }
+
   function onMapWatershed(p: { lybm: string; lymc: string; objectCount?: number; population?: number }) {
     if (!p.lybm) {
       return;
@@ -688,12 +693,14 @@
     }
 
     .float-card {
+      position: relative;
+      color: #1e293b;
       background: rgba(255, 255, 255, 0.42);
       backdrop-filter: blur(18px) saturate(1.5);
       -webkit-backdrop-filter: blur(18px) saturate(1.5);
       border: 1px solid rgba(255, 255, 255, 0.5);
       border-radius: 10px;
-      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.16);
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12);
       overflow: hidden;
     }
 
@@ -701,33 +708,57 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
+      min-height: 40px;
       padding: 8px 10px 8px 12px;
       font-size: 13px;
       font-weight: 600;
       color: #0f172a;
-      border-bottom: 1px solid #eef1f6;
+      background: rgba(255, 255, 255, 0.18);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.34);
+      text-shadow: 0 1px 1px rgba(255, 255, 255, 0.55);
     }
 
     .icon-btn {
-      border: 0;
-      background: transparent;
-      padding: 2px 4px;
-      color: #64748b;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 26px;
+      height: 26px;
+      padding: 0;
+      color: #475569;
       cursor: pointer;
+      background: rgba(255, 255, 255, 0.6);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 8px;
       line-height: 1;
+      transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
+
+      &:hover {
+        color: #1d4ed8;
+        background: rgba(255, 255, 255, 0.94);
+        border-color: rgba(147, 197, 253, 0.8);
+      }
+
+      &:focus-visible {
+        outline: 2px solid #2563eb;
+        outline-offset: 2px;
+      }
     }
 
     /* 「筛选」表头与 政区/流域 tab 合并为一行 */
     .card-head.region-head {
-      padding: 6px 8px 6px 6px;
+      padding: 6px 8px;
+      background: rgba(255, 255, 255, 0.14);
 
       .region-tabs {
         flex: 1;
         display: flex;
         margin-right: 8px;
         padding: 2px;
-        background: #f1f5f9;
-        border-radius: 6px;
+        background: rgba(255, 255, 255, 0.34);
+        border: 1px solid rgba(255, 255, 255, 0.42);
+        border-radius: 8px;
+        box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.06);
 
         button {
           flex: 1;
@@ -735,15 +766,21 @@
           background: transparent;
           padding: 4px 0;
           font-size: 12px;
-          color: #64748b;
-          border-radius: 4px;
+          font-weight: 500;
+          color: #1e293b;
+          border-radius: 6px;
           cursor: pointer;
+          transition: color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+
+          &:hover {
+            color: #1d4ed8;
+          }
 
           &.on {
-            background: #fff;
-            color: #2563eb;
-            font-weight: 600;
-            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+            background: rgba(255, 255, 255, 0.94);
+            color: #1d4ed8;
+            font-weight: 700;
+            box-shadow: 0 2px 6px -2px rgba(37, 99, 235, 0.35), 0 1px 2px rgba(15, 23, 42, 0.1);
           }
         }
       }
@@ -752,12 +789,13 @@
     /* 「对象列表」表头与 防治对象/隐患要素 tab 合并为一行 */
     .card-head.list-head {
       padding: 0 8px 0 0;
+      background: rgba(255, 255, 255, 0.14);
       border-bottom: 0;
 
       .list-tabs {
         flex: 1;
         display: flex;
-        border-bottom: 1px solid #eef1f6;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.34);
 
         button {
           flex: 1;
@@ -765,13 +803,19 @@
           background: transparent;
           padding: 10px 0;
           font-size: 13px;
-          color: #64748b;
+          font-weight: 600;
+          color: #1e293b;
           cursor: pointer;
           border-bottom: 2px solid transparent;
+          transition: color 0.2s ease, border-color 0.2s ease;
+
+          &:hover {
+            color: #1d4ed8;
+          }
 
           &.on {
-            color: #2563eb;
-            font-weight: 600;
+            color: #1d4ed8;
+            font-weight: 700;
             border-bottom-color: #2563eb;
           }
         }
@@ -779,17 +823,25 @@
     }
 
     .dock-fab {
-      border: 0;
-      background: rgba(255, 255, 255, 0.5);
-      backdrop-filter: blur(18px) saturate(1.5);
-      -webkit-backdrop-filter: blur(18px) saturate(1.5);
-      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.16);
-      border-radius: 8px;
       padding: 8px 10px;
       font-size: 12px;
       font-weight: 600;
-      color: #2563eb;
+      color: #1d4ed8;
       cursor: pointer;
+      background: linear-gradient(145deg, rgba(255, 255, 255, 0.92), rgba(240, 247, 255, 0.8));
+      border: 1px solid rgba(255, 255, 255, 0.92);
+      border-radius: 10px;
+      box-shadow: 0 12px 26px -14px rgba(15, 23, 42, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+      backdrop-filter: blur(20px) saturate(1.5);
+      -webkit-backdrop-filter: blur(20px) saturate(1.5);
+      transition: color 0.2s ease, background-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+
+      &:hover {
+        color: #1e40af;
+        background: #fff;
+        box-shadow: 0 16px 30px -16px rgba(37, 99, 235, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.98);
+        transform: translateY(-1px);
+      }
     }
 
     .om-left {
@@ -825,9 +877,11 @@
         flex: 0 0 auto;
         padding: 7px 12px;
         font-size: 12px;
-        color: #475569;
-        border-top: 1px solid #eef1f6;
-        background: rgba(255, 255, 255, 0.35);
+        font-weight: 500;
+        color: #1e293b;
+        text-shadow: 0 1px 1px rgba(255, 255, 255, 0.55);
+        border-top: 1px solid rgba(255, 255, 255, 0.34);
+        background: rgba(255, 255, 255, 0.2);
         text-align: center;
         white-space: nowrap;
       }
@@ -1033,6 +1087,253 @@
 
         &:hover {
           background: #f8fafc;
+        }
+      }
+    }
+  }
+</style>
+
+<style lang="less">
+  // 两侧玻璃面板内部表单、树、列表的文字对比度：子组件用全局样式覆盖，限定在一张图容器内
+  .one-map-board {
+    .om-left .region-head .ant-btn {
+      font-weight: 600;
+      border-radius: 8px;
+
+      &:not(:disabled) {
+        color: #fff;
+        background: linear-gradient(135deg, #2563eb, #4f46e5);
+        border-color: transparent;
+        box-shadow: 0 6px 14px -8px rgba(37, 99, 235, 0.7);
+      }
+
+      &:disabled {
+        color: #475569 !important;
+        background: rgba(255, 255, 255, 0.66) !important;
+        border-color: rgba(148, 163, 184, 0.3) !important;
+        opacity: 1 !important;
+      }
+    }
+
+    .om-left .filter-bar {
+      .search-row {
+        .ant-input-affix-wrapper,
+        .ant-input {
+          color: #0f172a;
+          background: rgba(255, 255, 255, 0.92);
+          border-color: rgba(148, 163, 184, 0.38);
+        }
+
+        .ant-input-affix-wrapper:hover,
+        .ant-input-affix-wrapper-focused {
+          border-color: #93c5fd;
+          box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+        }
+
+        .ant-input::placeholder {
+          color: #64748b;
+        }
+
+        .ant-btn {
+          color: #1e293b;
+          background: rgba(255, 255, 255, 0.9);
+          border-color: rgba(148, 163, 184, 0.38);
+
+          &:hover {
+            color: #1d4ed8;
+            border-color: #93c5fd;
+          }
+        }
+      }
+
+      .pane {
+        background: rgba(255, 255, 255, 0.16);
+        border-top: 1px solid rgba(255, 255, 255, 0.34);
+      }
+
+      .tree-col {
+        .ant-tree {
+          color: #1e293b;
+          background: transparent;
+        }
+
+        .ant-tree-switcher {
+          color: #1e293b;
+        }
+
+        .ant-tree-node-content-wrapper {
+          color: #1e293b;
+          border-radius: 6px;
+          text-shadow: 0 1px 1px rgba(255, 255, 255, 0.45);
+          transition: background-color 0.18s ease, color 0.18s ease;
+
+          &:hover {
+            background: rgba(255, 255, 255, 0.32);
+          }
+        }
+
+        .ant-tree-node-selected {
+          color: #1d4ed8 !important;
+          font-weight: 600;
+          background: rgba(37, 99, 235, 0.14) !important;
+        }
+
+        .ant-tree-treenode-selected {
+          background: transparent;
+        }
+      }
+
+      .ws-tile {
+        background: rgba(255, 255, 255, 0.8);
+        border: 1px solid rgba(255, 255, 255, 0.52);
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+        transition: border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease,
+          transform 0.18s ease;
+
+        &:hover {
+          background: rgba(255, 255, 255, 0.94);
+          border-color: rgba(147, 197, 253, 0.9);
+          box-shadow: 0 8px 18px -14px rgba(37, 99, 235, 0.45);
+          transform: translateY(-1px);
+        }
+
+        &.on {
+          background: rgba(219, 234, 254, 0.92);
+          border-color: #2563eb;
+          box-shadow: 0 8px 18px -14px rgba(37, 99, 235, 0.55), inset 0 0 0 1px rgba(37, 99, 235, 0.12);
+        }
+
+        .nm {
+          color: #0f172a;
+        }
+
+        .meta {
+          color: #334155;
+        }
+      }
+
+      .empty {
+        color: #64748b;
+      }
+    }
+
+    .om-right .risk-side {
+      .search {
+        .ant-input-affix-wrapper,
+        .ant-input {
+          color: #0f172a;
+          background: rgba(255, 255, 255, 0.92);
+          border-color: rgba(148, 163, 184, 0.38);
+        }
+
+        .ant-input-affix-wrapper:hover,
+        .ant-input-affix-wrapper-focused {
+          border-color: #93c5fd;
+          box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+        }
+
+        .ant-input::placeholder {
+          color: #64748b;
+        }
+
+        .ant-select-selector {
+          color: #1e293b;
+          background: rgba(255, 255, 255, 0.9);
+          border-color: rgba(148, 163, 184, 0.38);
+        }
+
+        .ant-select-selection-placeholder {
+          color: #64748b;
+        }
+
+        .ant-select-selection-item {
+          color: #1e293b;
+        }
+
+        .ant-select-arrow {
+          color: #475569;
+        }
+
+        .ant-select-clear {
+          color: #64748b;
+          background: rgba(255, 255, 255, 0.9);
+        }
+      }
+
+      .empty {
+        color: #475569;
+      }
+
+      .card {
+        background: rgba(255, 255, 255, 0.8);
+        border: 1px solid rgba(255, 255, 255, 0.52);
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+        transition: border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease;
+
+        &:hover {
+          background: rgba(255, 255, 255, 0.95);
+          border-color: rgba(147, 197, 253, 0.9);
+          box-shadow: 0 10px 22px -16px rgba(37, 99, 235, 0.5);
+        }
+
+        .seq {
+          color: #334155;
+          background: rgba(226, 232, 240, 0.92);
+        }
+
+        .card-title .name {
+          color: #0f172a;
+          font-weight: 700;
+        }
+
+        .card-title .tag {
+          color: #fff;
+          font-weight: 600;
+          background-image: linear-gradient(rgba(15, 23, 42, 0.38), rgba(15, 23, 42, 0.38));
+          text-shadow: 0 1px 1px rgba(15, 23, 42, 0.45);
+          box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+        }
+
+        .card-meta {
+          color: #334155;
+          font-weight: 500;
+        }
+      }
+
+      .pager {
+        background: rgba(255, 255, 255, 0.14);
+        border-top: 1px solid rgba(255, 255, 255, 0.34);
+
+        .ant-pagination {
+          margin: 0;
+        }
+
+        .ant-pagination-item {
+          background: rgba(255, 255, 255, 0.78);
+          border-color: rgba(255, 255, 255, 0.56);
+
+          a {
+            color: #334155;
+          }
+        }
+
+        .ant-pagination-item-active {
+          background: rgba(37, 99, 235, 0.12);
+          border-color: #2563eb;
+
+          a {
+            color: #1d4ed8;
+            font-weight: 600;
+          }
+        }
+
+        .ant-pagination-prev .ant-pagination-item-link,
+        .ant-pagination-next .ant-pagination-item-link {
+          color: #334155;
+        }
+
+        .ant-pagination-disabled .ant-pagination-item-link {
+          color: #94a3b8;
         }
       }
     }

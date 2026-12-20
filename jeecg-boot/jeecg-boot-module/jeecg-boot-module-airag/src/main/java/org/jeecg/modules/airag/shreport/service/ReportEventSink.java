@@ -48,6 +48,10 @@ public interface ReportEventSink {
     default void kbSources(JSONArray sources) {
     }
 
+    /** 资料报告 Agent 的覆盖度/缺口/冲突摘要（统一 SSE 映射为 REPORT_MATERIAL_ANALYSIS） */
+    default void materialCoverage(JSONObject coverage) {
+    }
+
     default void usage(JSONObject usage) {
     }
 

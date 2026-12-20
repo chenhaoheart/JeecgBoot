@@ -466,3 +466,19 @@ shreport:
     per-file-chars: 2000
     vision-model-id: ''
     vision-timeout-seconds: 120
+  # 资料报告 Agent：独立于 ai_flow 章节流程，直接调模型写作；不读写 airag_flow
+  material-agent:
+    enabled: true
+    # 资料证据分析是否调用大模型（关闭或失败时走规则兜底）
+    analysis-llm-enabled: true
+    # 分析模型留空=用会话模型 / 系统默认模型
+    analysis-model-id: ''
+    model-id: ''
+    # 是否把 Java 实测数据包一并注入写作（纯资料模式可置 false）
+    use-data-packet: true
+    max-retry: 2
+    max-chunks-per-material: 8
+    chunk-chars: 1200
+    chapter-evidences: 12
+    chapter-evidence-chars: 8000
+    chapter-threads: 2

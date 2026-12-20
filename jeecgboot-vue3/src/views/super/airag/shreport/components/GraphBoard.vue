@@ -113,7 +113,17 @@
 <script lang="ts" setup>
   import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
   import { message } from 'ant-design-vue';
-  import { getGraphSchema, getGraphTrace, runGraphDemo, IGraphEdge, IGraphNode, IGraphSchema, IGraphTrace } from '../ShReportAssistant.api';
+  import {
+    getGraphSchema,
+    getGraphTrace,
+    getMaterialAgentGraphSchema,
+    getMaterialAgentTrace,
+    runGraphDemo,
+    IGraphEdge,
+    IGraphNode,
+    IGraphSchema,
+    IGraphTrace,
+  } from '../ShReportAssistant.api';
 
   defineOptions({ name: 'ShReportGraphBoard' });
 
@@ -137,9 +147,9 @@
     end: { x: 300, y: 344 },
   };
 
-  function applyLayout(s: IGraphSchema): IGraphSchema {
+  function applyLayout(s: IGraphSchema, material = false): IGraphSchema {
     return {
-      nodes: (s.nodes || []).map((n) => ({ ...n, ...(NODE_LAYOUT[n.id] || {}) })),
+      nodes: (s.nodes || []).map((n) => ({ ...n, ...(material ? {} : NODE_LAYOUT[n.id] || {}) })),
       edges: s.edges || [],
     };
   }
@@ -151,8 +161,10 @@
       allowDemo?: boolean;
       compact?: boolean;
       chapters?: { chapterNo: number; status: string }[];
+      /** 图类型：chapter=普通 ai_flow 章节生成图；material=独立资料报告 Agent 图 */
+      flowType?: 'chapter' | 'material';
     }>(),
-    { allowDemo: true, compact: false, chapters: () => [] }
+    { allowDemo: true, compact: false, chapters: () => [], flowType: 'chapter' }
   );
 
   const schema = ref<IGraphSchema>({ nodes: [], edges: [] });
@@ -214,7 +226,7 @@
     const targets = new Set(trace.value.targetChapters || []);
     const running = (trace.value.status || 'idle') === 'running';
     const cur = trace.value.currentNode || '';
-    const writing = running && (cur === 'write' || cur === 'rewrite' || cur === 'write_ch7');
+    const writing = running && (cur === 'write' || cur === 'rewrite' || cur === 'write_ch7' || cur === 'draft');
     return CHAPTER_NAMES.map((name, i) => {
       const no = i + 1;
       const st = rows.find((c) => c.chapterNo === no)?.status || '';
@@ -445,26 +457,36 @@
 
   async function loadSchema() {
     schemaError.value = '';
+    const material = props.flowType === 'material';
     try {
-      const s = await getGraphSchema();
+      const s = material ? await getMaterialAgentGraphSchema() : await getGraphSchema();
       if (!s || !s.nodes || !s.nodes.length) {
         schema.value = { nodes: [], edges: [] };
-        schemaError.value = '编排拓扑为空，请检查后端 /sh/report/graph/schema';
+        schemaError.value = '编排拓扑为空，请检查后端' + (material ? ' /sh/report/material-agent/schema' : ' /sh/report/graph/schema');
         return;
       }
-      schema.value = applyLayout(s);
+      schema.value = applyLayout(s, material);
     } catch (e) {
       schema.value = { nodes: [], edges: [] };
-      schemaError.value = '编排拓扑加载失败，请检查后端 /sh/report/graph/schema';
+      schemaError.value = '编排拓扑加载失败，请检查后端' + (material ? ' /sh/report/material-agent/schema' : ' /sh/report/graph/schema');
     }
   }
+
+  watch(
+    () => props.flowType,
+    async () => {
+      trace.value = { status: 'idle', events: [], batchNo: props.batchNo };
+      await loadSchema();
+      await loadTrace();
+    }
+  );
 
   async function loadTrace() {
     if (demoing.value || !props.batchNo) {
       return;
     }
     try {
-      const t = await getGraphTrace(props.batchNo);
+      const t = props.flowType === 'material' ? await getMaterialAgentTrace(props.batchNo) : await getGraphTrace(props.batchNo);
       if (!t || !t.status || t.status === 'idle') {
         return;
       }
@@ -536,7 +558,7 @@
     const handle = (event: string, data: string) => {
       if (event === 'schema') {
         try {
-          schema.value = applyLayout(JSON.parse(data));
+          schema.value = applyLayout(JSON.parse(data), props.flowType === 'material');
         } catch {
           // ignore
         }

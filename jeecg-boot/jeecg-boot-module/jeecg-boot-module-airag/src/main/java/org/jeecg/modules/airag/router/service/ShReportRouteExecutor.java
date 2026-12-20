@@ -22,6 +22,7 @@ import org.jeecg.modules.airag.shreport.service.ShReportGenerateService;
 import org.jeecg.modules.airag.shreport.service.ShReportMaterialService;
 import org.jeecg.modules.airag.shreport.service.ShReportOutlineService;
 import org.jeecg.modules.airag.shreport.component.ShReportUsageTracker;
+import org.jeecg.modules.airag.shreport.materialagent.MaterialReportAgentService;
 import org.jeecg.modules.airag.shreport.util.ReportWordBuilder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -55,6 +56,7 @@ public class ShReportRouteExecutor {
     public static final String EVENT_REPORT_REFRESH = "REPORT_REFRESH";
     public static final String EVENT_REPORT_DOWNLOAD = "REPORT_DOWNLOAD";
     public static final String EVENT_REPORT_KB_SOURCES = "REPORT_KB_SOURCES";
+    public static final String EVENT_REPORT_MATERIAL_ANALYSIS = "REPORT_MATERIAL_ANALYSIS";
     public static final String EVENT_AGENT_ACTION = "AGENT_ACTION";
     public static final String EVENT_USAGE = "USAGE";
     public static final String REPORT_ASSISTANT_PATH = "/super/airag/shreport/ShReportAssistant";
@@ -81,6 +83,9 @@ public class ShReportRouteExecutor {
     private ShReportUsageTracker usageTracker;
 
     @Autowired(required = false)
+    private MaterialReportAgentService materialReportAgentService;
+
+    @Autowired(required = false)
     private AiragAppMapper airagAppMapper;
 
     @Value("${airag.chat.deep-think-prompt-id:2099990000000000109}")
@@ -93,11 +98,17 @@ public class ShReportRouteExecutor {
         final String conversationId;
         final String batchNo;
         final String lybm;
+        final boolean materialAgent;
 
         RunHandle(String conversationId, String batchNo, String lybm) {
+            this(conversationId, batchNo, lybm, false);
+        }
+
+        RunHandle(String conversationId, String batchNo, String lybm, boolean materialAgent) {
             this.conversationId = conversationId;
             this.batchNo = batchNo;
             this.lybm = lybm;
+            this.materialAgent = materialAgent;
         }
     }
 
@@ -178,7 +189,11 @@ public class ShReportRouteExecutor {
         }
         try {
             reportSessionStore.setCancelled(handle.conversationId, true);
-            generateService.cancelGenerating(handle.batchNo, handle.lybm, "用户取消");
+            if (handle.materialAgent && materialReportAgentService != null) {
+                materialReportAgentService.markCancelled(handle.conversationId, handle.batchNo, handle.lybm);
+            } else {
+                generateService.cancelGenerating(handle.batchNo, handle.lybm, "用户取消");
+            }
             UnifiedChatEventSender.send(requestId, event(requestId, handle.conversationId, null, EventData.EVENT_MESSAGE,
                     EventMessageData.builder().message("已停止。已生成的章节会保留。").build()));
             sendRefresh(requestId, handle.conversationId, null, handle.batchNo);
@@ -237,6 +252,8 @@ public class ShReportRouteExecutor {
         switch (action) {
             case "generate":
                 return executeGenerate(sink, conversationId, ctx, args, false);
+            case "generate_from_materials":
+                return executeGenerateFromMaterials(sink, conversationId, ctx, args);
             case "modify":
                 return executeModify(sink, conversationId, ctx, args);
             case "outline":
@@ -280,6 +297,96 @@ public class ShReportRouteExecutor {
         reportSessionStore.save(conversationId, ctx);
         emitAgentAction(sink, "generate", conversationId, ctx);
         return startAsyncGenerate(sink, conversationId, ctx, requirement, null);
+    }
+
+    /**
+     * 根据上传资料生成报告：交给独立 MaterialReportAgent 流程执行（不经过 ai_flow）。
+     */
+    private ActionOutcome executeGenerateFromMaterials(ReportEventSink sink, String conversationId, JSONObject ctx,
+                                                       Map<String, Object> args) {
+        if (materialReportAgentService == null || !materialReportAgentService.isEnabled()) {
+            sink.text("资料报告 Agent 当前未启用。");
+            sink.done("ok");
+            return ActionOutcome.SYNC_DONE;
+        }
+        String requirement = augmentRequirement(ctx, str(args.get("requirement")));
+        if (!ensureWatershedForAction(sink, conversationId, ctx, "generate_from_materials", requirement, args)) {
+            sink.done("ok");
+            return ActionOutcome.SYNC_DONE;
+        }
+        String batchNo = ctx.getString("batchNo");
+        List<Map<String, Object>> materials;
+        try {
+            materials = materialService == null
+                    ? List.of()
+                    : materialService.list(conversationId, ctx.getString("lybm"), batchNo);
+        } catch (Exception e) {
+            sink.text("读取流域资料失败：" + e.getMessage());
+            sink.done("ok");
+            return ActionOutcome.SYNC_DONE;
+        }
+        long ready = materials.stream().filter(m -> "ready".equalsIgnoreCase(str(m.get("parseStatus")))).count();
+        long parsing = materials.stream().filter(m -> {
+            String s = str(m.get("parseStatus"));
+            return "pending".equalsIgnoreCase(s) || "parsing".equalsIgnoreCase(s);
+        }).count();
+        if (ready == 0) {
+            if (parsing > 0) {
+                sink.text("当前流域有 " + parsing + " 份资料仍在解析中，请稍后刷新「流域资料」面板，解析完成后再生成报告。");
+            } else {
+                sink.text("当前流域还没有已解析的资料。请先在报告工作台的「流域资料」面板上传资料，解析完成后我再根据资料生成报告。");
+            }
+            sink.done("ok");
+            return ActionOutcome.SYNC_DONE;
+        }
+        boolean planOnly = truthy(args.get("planOnly"));
+        if (!planOnly) {
+            ctx.remove("pendingAction");
+            ctx.remove("pendingOutline");
+        }
+        if (StringUtils.isBlank(ctx.getString("batchNo"))) {
+            ctx.put("batchNo", "BM" + System.currentTimeMillis());
+        }
+        String lymc = StringUtils.defaultIfBlank(ctx.getString("lymc"), ctx.getString("lybm"));
+        if (planOnly) {
+            sink.text("好的，先根据上传资料整理《" + lymc + "》的报告提纲与资料覆盖度评估。");
+        } else {
+            sink.text("好的，开始根据上传资料生成《" + lymc + "》的报告。");
+        }
+        reportSessionStore.save(conversationId, ctx);
+        if (!planOnly) {
+            emitAgentAction(sink, "generate_from_materials", conversationId, ctx);
+        }
+        String outline = str(args.get("outline"));
+        return startMaterialGenerate(sink, conversationId, ctx, requirement, planOnly, outline);
+    }
+
+    private ActionOutcome startMaterialGenerate(ReportEventSink sink, String conversationId, JSONObject ctx,
+                                                String requirement, boolean planOnly, String outline) {
+        String batchNo = ctx.getString("batchNo");
+        String lybm = ctx.getString("lybm");
+        RunHandle handle = new RunHandle(conversationId, batchNo, lybm, true);
+        String requestId = sink instanceof UnifiedReportSink unified ? unified.requestId : null;
+        if (StringUtils.isNotBlank(requestId)) {
+            runs.put(requestId, handle);
+        }
+        AtomicBoolean removed = new AtomicBoolean(false);
+        Runnable onFinished = () -> {
+            if (removed.compareAndSet(false, true)) {
+                if (StringUtils.isNotBlank(requestId)) {
+                    runs.remove(requestId, handle);
+                }
+                if (sink instanceof UnifiedReportSink unified) {
+                    unified.finish();
+                }
+            }
+        };
+        String runId = materialReportAgentService.start(conversationId, requestId, ctx, requirement,
+                outline == null || outline.isBlank() ? null : outline, planOnly, sink, onFinished);
+        if (runId == null) {
+            return ActionOutcome.SYNC_DONE;
+        }
+        return ActionOutcome.ASYNC_RUNNING;
     }
 
     private ActionOutcome executeModify(ReportEventSink sink, String conversationId, JSONObject ctx, Map<String, Object> args) {
@@ -748,6 +855,10 @@ public class ShReportRouteExecutor {
         if ("generate_all".equals(action) || "generate_all_report".equals(action) || "generate".equals(action)) {
             return "generate";
         }
+        if ("generate_from_materials".equals(action) || "generate_materials".equals(action)
+                || "material_generate".equals(action) || "generate_material_report".equals(action)) {
+            return "generate_from_materials";
+        }
         if ("generate_chapter".equals(action) || "modify".equals(action)) {
             return "modify";
         }
@@ -839,6 +950,17 @@ public class ShReportRouteExecutor {
 
     private static String str(Object raw) {
         return raw == null ? null : String.valueOf(raw);
+    }
+
+    private static boolean truthy(Object raw) {
+        if (raw == null) {
+            return false;
+        }
+        if (raw instanceof Boolean b) {
+            return b;
+        }
+        String s = String.valueOf(raw).trim();
+        return "true".equalsIgnoreCase(s) || "1".equals(s) || "yes".equalsIgnoreCase(s);
     }
 
     private static String firstNonBlank(String... values) {
@@ -1014,6 +1136,12 @@ public class ShReportRouteExecutor {
             JSONObject data = new JSONObject(true);
             data.put("sources", sources == null ? new JSONArray() : sources);
             UnifiedChatEventSender.send(requestId, event(requestId, conversationId, topicId, EVENT_REPORT_KB_SOURCES, data));
+        }
+
+        @Override
+        public void materialCoverage(JSONObject coverage) {
+            UnifiedChatEventSender.send(requestId, event(requestId, conversationId, topicId,
+                    EVENT_REPORT_MATERIAL_ANALYSIS, coverage == null ? new JSONObject() : coverage));
         }
 
         @Override

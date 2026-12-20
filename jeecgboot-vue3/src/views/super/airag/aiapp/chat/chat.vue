@@ -1244,6 +1244,10 @@
       triggerReportDownload(item.data || {});
       return { returnText: text, conversationId };
     }
+    if (item.event == 'REPORT_MATERIAL_ANALYSIS') {
+      emitReportEvent({ type: 'materialAnalysis', payload: item.data || {} });
+      return { returnText: text, conversationId };
+    }
     if (item.event == 'REPORT_KB_SOURCES') {
       const data = item.data || {};
       if (Array.isArray(data.sources) && data.sources.length) {

@@ -45,9 +45,16 @@
   @prefix-cls: ~'@{namespace}-layout-sider-wrapper';
 
   .@{prefix-cls} {
+    .ant-drawer-content {
+      background: #071327;
+      box-shadow: 12px 0 40px -20px rgba(2, 6, 23, 0.75);
+    }
+
     .ant-drawer-body {
       height: 100vh;
       padding: 0;
+      overflow: hidden;
+      background: #071327;
     }
 
     .ant-drawer-header-no-title {

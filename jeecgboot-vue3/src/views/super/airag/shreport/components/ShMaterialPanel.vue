@@ -19,6 +19,41 @@
         </a-button>
         <span class="mat-hint">Excel / PDF / Word / 图片，单文件 ≤ 50MB，解析完成后才会写入章节</span>
         <span v-if="rows.length" class="mat-count">共 {{ rows.length }} 份</span>
+        <a-button class="mat-analyze" :loading="analyzing" :disabled="!rows.some((r) => r.parseStatus === 'ready')" @click="runAnalyze">
+          <template #icon><ExperimentOutlined /></template>
+          分析资料
+        </a-button>
+        <a-button
+          type="primary"
+          class="mat-generate"
+          :loading="unifiedChatState.generating"
+          :disabled="!readyCount || unifiedChatState.generating"
+          @click="generateFromMaterials"
+        >
+          <template #icon><RobotOutlined /></template>
+          根据资料生成报告
+        </a-button>
+      </div>
+
+      <div v-if="analysis?.coverage" class="mat-analysis">
+        <div class="ma-head">
+          <span class="ma-title">资料覆盖度</span>
+          <span class="ma-sum">{{ analysis.coverage.summary }}</span>
+        </div>
+        <div class="ma-chapters">
+          <span
+            v-for="c in analysis.coverage.chapters || []"
+            :key="c.chapterNo"
+            class="ma-ch"
+            :class="{ gap: !c.evidenceCount }"
+            :title="c.gapText || (c.files || []).join('、')"
+          >
+            {{ c.chapterNo }}章 · {{ c.evidenceCount }}条
+          </span>
+        </div>
+        <div v-if="analysis.coverage.conflicts?.length" class="ma-conflict">
+          发现 {{ analysis.coverage.conflicts.length }} 处资料与实测数据包疑似冲突，写作时按「以此为准 / 数据包优先」规则处理。
+        </div>
       </div>
 
       <div v-if="!rows.length && !loading" class="mat-empty">
@@ -80,12 +115,14 @@
 </template>
 
 <script lang="ts" setup>
-  import { onMounted, onUnmounted, ref, watch } from 'vue';
+  import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
   import type { Component } from 'vue';
   import { message } from 'ant-design-vue';
   import {
     DeleteOutlined,
+    ExperimentOutlined,
     EyeOutlined,
+    RobotOutlined,
     FileExcelOutlined,
     FileImageOutlined,
     FilePdfOutlined,
@@ -98,8 +135,11 @@
     UploadOutlined,
   } from '@ant-design/icons-vue';
   import {
+    analyzeMaterials,
     deleteMaterial,
+    getMaterialAnalysis,
     IMaterial,
+    IMaterialAnalysis,
     listMaterials,
     materialAccept,
     previewMaterialBlob,
@@ -108,6 +148,8 @@
     uploadMaterial,
   } from '../ShReportAssistant.api';
   import { useReportSession } from '../useReportSession';
+  import { onReportEvent } from '../reportEventBus';
+  import { sendUnifiedRouteAction, unifiedChatState } from '../unifiedChatBridge';
 
   defineOptions({ name: 'ShMaterialPanel' });
 
@@ -115,8 +157,12 @@
   const rows = ref<IMaterial[]>([]);
   const loading = ref(false);
   const uploading = ref(false);
+  const analyzing = ref(false);
   const reparsing = ref<number | null>(null);
+  const analysis = ref<IMaterialAnalysis | null>(null);
+  const readyCount = computed(() => rows.value.filter((r) => r.parseStatus === 'ready').length);
   let timer: ReturnType<typeof setInterval> | null = null;
+  let stopBus: (() => void) | null = null;
 
   /** 按扩展名区分文件类型，给卡片一个可辨识的图标底色 */
   function fileKind(name?: string) {
@@ -161,6 +207,81 @@
     } finally {
       loading.value = false;
     }
+    reloadAnalysis();
+  }
+
+  async function reloadAnalysis() {
+    if (!boundWatershed.value?.lybm) {
+      analysis.value = null;
+      return;
+    }
+    try {
+      analysis.value = await getMaterialAnalysis(conversationId.value, boundWatershed.value.lybm, batchNo.value);
+    } catch {
+      // 分析快照失败不阻塞资料面板
+    }
+  }
+
+  async function runAnalyze() {
+    if (!boundWatershed.value?.lybm) {
+      message.warning('请先绑定流域');
+      return;
+    }
+    analyzing.value = true;
+    try {
+      const res = await analyzeMaterials({
+        conversationId: conversationId.value,
+        lybm: boundWatershed.value.lybm,
+        lymc: boundWatershed.value.lymc,
+        batchNo: batchNo.value,
+        modelId: unifiedChatState.modelId || undefined,
+        thought: unifiedChatState.thoughtLevel || undefined,
+      });
+      analysis.value = res;
+      message.success('资料分析完成');
+      await reload();
+    } catch (e: any) {
+      message.error(e?.message || '资料分析失败');
+    } finally {
+      analyzing.value = false;
+    }
+  }
+
+  function generateFromMaterials() {
+    if (!boundWatershed.value?.lybm) {
+      message.warning('请先绑定流域');
+      return;
+    }
+    if (!readyCount.value) {
+      message.warning('请先上传资料并等待解析完成');
+      return;
+    }
+    if (rows.value.some((r) => r.parseStatus === 'pending' || r.parseStatus === 'parsing')) {
+      message.info('部分资料仍在解析中，本次只使用已解析资料');
+    }
+    const run = async () => {
+      let cid = conversationId.value;
+      if (!cid) {
+        const { ensureUnifiedConversation } = await import('../unifiedChatBridge');
+        cid = await ensureUnifiedConversation();
+      }
+      const lymc = boundWatershed.value?.lymc || '';
+      message.success('已开始根据资料生成报告，正在分析资料与覆盖度…');
+      sendUnifiedRouteAction(
+        cid,
+        'flood_report_agent',
+        {
+          action: 'generate_from_materials',
+          watershed: lymc,
+          watershedCode: boundWatershed.value?.lybm,
+          batchNo: batchNo.value || undefined,
+        },
+        `根据上传的资料生成${lymc}的报告`
+      ).catch((e: any) => {
+        message.error(e?.message || '启动资料报告生成失败');
+      });
+    };
+    run().catch((e: any) => message.error(e?.message || '启动资料报告生成失败'));
   }
 
   async function onUpload(req: any) {
@@ -255,11 +376,25 @@
 
   watch(
     () => [boundWatershed.value?.lybm, conversationId.value],
-    () => reload()
+    () => {
+      reload();
+      reloadAnalysis();
+    }
   );
 
   onMounted(() => {
     reload();
+    reloadAnalysis();
+    stopBus = onReportEvent((evt) => {
+      if (!evt) {
+        return;
+      }
+      if (evt.type === 'materialAnalysis' && evt.payload) {
+        analysis.value = { ...(analysis.value || {}), coverage: evt.payload };
+      } else if (evt.type === 'refresh') {
+        reload();
+      }
+    });
     timer = setInterval(() => {
       if (rows.value.some((r) => r.parseStatus === 'pending' || r.parseStatus === 'parsing')) {
         reload();
@@ -268,6 +403,7 @@
   });
   onUnmounted(() => {
     if (timer) clearInterval(timer);
+    if (stopBus) stopBus();
   });
 </script>
 
@@ -304,6 +440,17 @@
       border-radius: 9px;
     }
 
+    .mat-analyze {
+      border-radius: 9px;
+    }
+
+    .mat-generate {
+      border: 0;
+      border-radius: 9px;
+      background: linear-gradient(135deg, #0f766e 0%, #14b8a6 100%);
+      box-shadow: 0 6px 14px -10px rgba(20, 184, 166, 0.8);
+    }
+
     .mat-hint {
       font-size: 12px;
       color: #98a2b3;
@@ -317,6 +464,63 @@
       background: fade(@primary-color, 8%);
       border-radius: 999px;
       white-space: nowrap;
+    }
+  }
+
+  .mat-analysis {
+    flex: 0 0 auto;
+    padding: 10px 14px;
+    margin-bottom: 12px;
+    background: rgba(255, 255, 255, 0.82);
+    border: 1px solid rgba(23, 43, 99, 0.08);
+    border-radius: 12px;
+
+    .ma-head {
+      display: flex;
+      gap: 10px;
+      align-items: baseline;
+    }
+
+    .ma-title {
+      flex: 0 0 auto;
+      font-size: 13px;
+      font-weight: 600;
+      color: rgba(0, 0, 0, 0.85);
+    }
+
+    .ma-sum {
+      font-size: 12px;
+      line-height: 1.6;
+      color: #667085;
+    }
+
+    .ma-chapters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .ma-ch {
+      padding: 1px 8px;
+      font-size: 11px;
+      line-height: 20px;
+      color: #0f766e;
+      background: #ecfdf5;
+      border: 1px solid #a7f3d0;
+      border-radius: 999px;
+
+      &.gap {
+        color: #b45309;
+        background: #fffbeb;
+        border-color: #fde68a;
+      }
+    }
+
+    .ma-conflict {
+      margin-top: 8px;
+      font-size: 12px;
+      color: #b45309;
     }
   }
 

@@ -202,6 +202,9 @@ function handleEventData(item: any, doneRef: { done: boolean }) {
     case 'REPORT_DOWNLOAD':
       triggerDownload(data);
       break;
+    case 'REPORT_MATERIAL_ANALYSIS':
+      emitReportEvent({ type: 'materialAnalysis', payload: data });
+      break;
     case 'AGENT_ACTION':
       if (data?.conversationId) {
         unifiedChatState.conversationId = data.conversationId;

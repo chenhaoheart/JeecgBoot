@@ -10,10 +10,12 @@
     <div v-show="!collapsed" class="lc-body" :style="{ height: bodyHeight + 'px' }">
       <div v-for="g in groups" :key="g.title" class="lc-group">
         <div class="lc-row group">
-          <a-checkbox
+          <a-switch
+            size="small"
+            class="layer-switch"
+            :class="{ 'is-partial': g.indeterminate }"
             :checked="g.checked"
-            :indeterminate="g.indeterminate"
-            @change="(e: any) => emit('toggleGroup', g.keys, e.target.checked)"
+            @change="(checked: any) => emit('toggleGroup', g.keys, !!checked)"
           />
           <span class="g-title" @click="toggleGroupCollapse(g.title)">{{ g.title }}</span>
           <span class="n">{{ g.onCount }}/{{ g.keys.length }}</span>
@@ -34,7 +36,17 @@
       <div v-if="legendGroups.length" class="lc-title sub">图例筛选</div>
       <div v-for="lg in legendGroups" :key="lg.title" class="lc-legend-group">
         <div class="lc-legend-title" @click="toggleLegendCollapse(lg.title)">
-          <span>{{ lg.title }}</span>
+          <span class="legend-switch" @click.stop>
+            <a-switch
+              size="small"
+              class="layer-switch"
+              :class="{ 'is-partial': lg.indeterminate }"
+              :checked="lg.checked"
+              @change="(checked: any) => emit('toggleTypeGroup', lg.layer, lg.values, !!checked)"
+            />
+          </span>
+          <span class="legend-name">{{ lg.title }}</span>
+          <span class="n">{{ lg.onCount }}/{{ lg.items.length }}</span>
           <span class="chev" :class="{ open: !collapsedLegend[lg.title] }">
             <DownOutlined />
           </span>
@@ -91,6 +103,7 @@
     (e: 'toggle', key: string, on: boolean): void;
     (e: 'toggleGroup', keys: string[], on: boolean): void;
     (e: 'toggleType', layer: 'section' | 'prevention' | 'hazard', value: string): void;
+    (e: 'toggleTypeGroup', layer: 'section' | 'prevention' | 'hazard', values: string[], on: boolean): void;
   }>();
 
   const collapsed = ref(false);
@@ -157,21 +170,37 @@
       if (!entries.length) {
         return null;
       }
+      const items = entries.map(([value, count]) => ({
+        layer,
+        value,
+        color: typeColor(layer, value, fallback),
+        count,
+      }));
+      const values = items.map((item) => item.value);
+      const onCount = values.filter((value) => isOn(layer, value)).length;
       return {
         title,
-        items: entries.map(([value, count]) => ({
-          layer,
-          value,
-          color: typeColor(layer, value, fallback),
-          count,
-        })),
+        layer,
+        values,
+        items,
+        onCount,
+        checked: onCount === values.length,
+        indeterminate: onCount > 0 && onCount < values.length,
       };
     };
     return [
       build('断面', 'section', props.sectionTypes, SECTION_TYPE_COLORS['横断面']),
       build('防治对象', 'prevention', props.preventionTypes, PREVENTION_TYPE_COLORS['其他']),
       build('隐患要素', 'hazard', props.hazardTypes, HAZARD_TYPE_COLORS['跨沟道路']),
-    ].filter(Boolean) as { title: string; items: { layer: 'section' | 'prevention' | 'hazard'; value: string; color: string; count: number }[] }[];
+    ].filter(Boolean) as {
+      title: string;
+      layer: 'section' | 'prevention' | 'hazard';
+      values: string[];
+      items: { layer: 'section' | 'prevention' | 'hazard'; value: string; color: string; count: number }[];
+      onCount: number;
+      checked: boolean;
+      indeterminate: boolean;
+    }[];
   });
 
   const legendItems = computed(() => legendGroups.value.flatMap((g) => g.items));
@@ -261,14 +290,32 @@
         display: flex;
         align-items: center;
         gap: 6px;
+        margin: 6px 0 3px;
         font-weight: 600;
         color: #0f172a;
-        margin: 6px 0 3px;
         cursor: pointer;
         user-select: none;
 
-        span:first-child {
+        .legend-switch {
+          display: inline-flex;
+          flex: none;
+          align-items: center;
+        }
+
+        .legend-name {
           flex: 1 1 auto;
+          min-width: 0;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+
+        .n {
+          flex: none;
+          color: #64748b;
+          font-size: 11px;
+          font-weight: 400;
+          white-space: nowrap;
         }
 
         &:hover {
@@ -276,6 +323,7 @@
         }
 
         .chev {
+          flex: none;
           color: #94a3b8;
           transition: transform 0.2s;
           line-height: 1;
@@ -330,6 +378,15 @@
 
       .lc-row.member {
         padding-left: 22px;
+      }
+    }
+
+    .layer-switch {
+      flex: none;
+      min-width: 26px;
+
+      &.is-partial {
+        background-color: #f59e0b !important;
       }
     }
 

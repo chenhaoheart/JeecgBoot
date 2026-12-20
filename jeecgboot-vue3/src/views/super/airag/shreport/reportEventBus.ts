@@ -10,7 +10,8 @@ export type ReportEventType =
   | 'watershed'
   | 'download'
   | 'error'
-  | 'generating';
+  | 'generating'
+  | 'materialAnalysis';
 
 export interface ReportEvent {
   type: ReportEventType;

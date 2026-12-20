@@ -15,6 +15,7 @@
       :batch-no="batchNo"
       :live-event="graphEvent"
       :chapters="chapters"
+      :flow-type="graphFlowType"
       @close="onToggleGraph(false)"
       @minimize="graphMinimized = !graphMinimized"
     />
@@ -56,6 +57,7 @@
   const chapterTab = ref<'chapters' | 'materials'>('chapters');
 
   const graphEvent = ref<Record<string, any> | null>(null);
+  const graphFlowType = ref<'chapter' | 'material'>('chapter');
   const graphOpen = ref(false);
   const graphMinimized = ref(false);
   /** 用户主动关掉后，这一轮不再自动弹出，下一轮生成再打开 */
@@ -82,6 +84,11 @@
 
   function onGraph(p: Record<string, any>) {
     graphEvent.value = p;
+    if (p?.runType === 'material_agent') {
+      graphFlowType.value = 'material';
+    } else if (p?.node && ['write', 'qc', 'rewrite', 'prepare'].includes(String(p.node)) && p?.runType !== 'material_agent') {
+      graphFlowType.value = 'chapter';
+    }
     if (p?.phase === 'enter' && (p.node === 'prepare' || p.node === 'start')) {
       graphDismissed.value = false;
     }
