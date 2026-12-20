@@ -49,6 +49,8 @@
           :usingContext="usingContext"
           :showContextButton="!isMultiSession"
           :sessionMeta="sessionMeta"
+          :hide-header="hideChatHeader"
+          @chat-title-change="handleChatTitleChange"
           @toggle-using-context="toggleUsingContext"
           @edit-settings="handleEditSettings"
           @agent-action="emit('agent-action', $event)"
@@ -100,9 +102,11 @@
     expand: { type: Boolean as PropType<boolean | undefined>, default: undefined },
     /** 是否把容器高度锁定为挂载时的像素高度；窗口尺寸会变的场景（悬浮窗）需关闭 */
     lockHeight: { type: Boolean, default: true },
+    /** 悬浮窗标题栏已展示会话标题时，隐藏聊天区自带的标题 */
+    hideChatHeader: { type: Boolean, default: false },
   });
   // agent-action：聊天里的动作类工具（打开页面、生成报告）执行成功后，交给宿主处理跳转
-  const emit = defineEmits(['update:expand', 'agent-action']);
+  const emit = defineEmits(['update:expand', 'agent-action', 'chat-title-change']);
 
   const router = useRouter();
   const userId = useUserStore().getUserInfo?.id;
@@ -126,6 +130,11 @@
   const chatContainerStyle = ref({});
   //左侧聊天信息
   const chatTitle = ref<string>('');
+  // 会话标题同步给外层容器（悬浮窗标题栏）
+  function handleChatTitleChange(title: string) {
+    emit('chat-title-change', title);
+  }
+  watch(chatTitle, (value) => emit('chat-title-change', value), { immediate: true });
   //左侧聊天点击的坐标
   const chatActiveKey = ref<number>(0);
   //预置开场白
@@ -153,6 +162,8 @@
   const flowInputs = ref<any[]>([]);
   //当前会话的设置
   const conversationSettings = ref<Record<string, Record<string, any>>>({});
+  //当前会话元数据（模型、思考模式等），作为 prop 传给 chat.vue 用于切换会话时恢复设置
+  const sessionMeta = ref<any>({});
   // 发送消息是否携带历史聊天记录，历史面板与会话区共用
   const usingContext = ref(true);
 

@@ -23,8 +23,11 @@
         <Icon icon="ant-design:history-outlined" :size="15" />
         <span>历史对话</span>
       </button>
-      <Icon icon="ant-design:robot-outlined" :size="16" :class="`${prefixCls}__logo`" />
-      <span :class="`${prefixCls}__title`">AI助手</span>
+      <div :class="`${prefixCls}__center`">
+        <Icon icon="ant-design:robot-outlined" :size="16" :class="`${prefixCls}__logo`" />
+        <span :class="`${prefixCls}__title`">AI助手</span>
+        <span v-if="conversationTitle" :class="`${prefixCls}__conversation`" :title="conversationTitle">{{ conversationTitle }}</span>
+      </div>
       <div :class="`${prefixCls}__actions`" @pointerdown.stop @dblclick.stop>
         <button
           type="button"
@@ -42,7 +45,14 @@
     </div>
     <div :class="`${prefixCls}__body`">
       <!-- ignoreRoute：固定为系统默认助手，不跟随当前路由；会话列表由标题栏的“历史对话”按钮开关 -->
-      <AiChat v-model:expand="sessionExpanded" ignoreRoute :lockHeight="false" @agent-action="handleAgentAction" />
+      <AiChat
+        v-model:expand="sessionExpanded"
+        ignoreRoute
+        :lockHeight="false"
+        :hide-chat-header="true"
+        @chat-title-change="conversationTitle = $event || ''"
+        @agent-action="handleAgentAction"
+      />
     </div>
     <template v-if="!maximized">
       <span :class="`${prefixCls}__resize`" data-dir="e" @pointerdown="handleResizeStart('e', $event)" />
@@ -70,6 +80,8 @@
   const winRef = ref<HTMLElement | null>(null);
   // 历史对话面板是否展开
   const sessionExpanded = ref(false);
+  // 悬浮窗标题栏展示的当前会话标题
+  const conversationTitle = ref('');
 
   /** 通用智能体打开了页面、或把生成报告交给报告工作台：收起悬浮窗，把屏幕让给目标页面（回复仍在后台继续） */
   function handleAgentAction(action: AgentAction) {
@@ -131,6 +143,7 @@
     }
 
     &__header {
+      position: relative;
       display: flex;
       flex-shrink: 0;
       gap: 8px;
@@ -138,12 +151,30 @@
       height: 46px;
       padding: 0 8px 0 10px;
       color: var(--ai-header-ink);
-      background: var(--ai-header);
+      background: var(--ai-header-glass);
       border-radius: 13px 13px 0 0;
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(var(--ai-header-blur)) saturate(170%);
+      -webkit-backdrop-filter: blur(var(--ai-header-blur)) saturate(170%);
       cursor: move;
       user-select: none;
       touch-action: none;
+
+      // 柔和高光，营造液态玻璃的层次感
+      &::before {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        border-radius: inherit;
+        content: '';
+        background: radial-gradient(circle at 12% 0%, rgba(255, 255, 255, 0.86), transparent 38%),
+          radial-gradient(circle at 82% 100%, rgba(24, 144, 255, 0.16), transparent 42%);
+      }
+
+      > * {
+        position: relative;
+        z-index: 1;
+      }
     }
 
     // 最大化时不支持拖动
@@ -178,7 +209,7 @@
       font-weight: 500;
       letter-spacing: 0.02em;
       white-space: nowrap;
-      background: rgba(255, 255, 255, 0.08);
+      background: rgba(255, 255, 255, 0.58);
       border: 1px solid var(--ai-header-line);
       border-radius: 8px;
 
@@ -186,27 +217,54 @@
         background: var(--ai-header-hover);
       }
 
-      // 面板展开时反白，状态不只靠颜色区分（底色由深变浅）
+      // 面板展开时用实心浅色卡片区分状态，文字始终留在深色墨色上
       &[aria-pressed='true'] {
-        color: var(--ai-header);
-        background: var(--ai-header-ink);
-        border-color: var(--ai-header-ink);
+        color: var(--ai-accent-text);
+        background: rgba(255, 255, 255, 0.94);
+        border-color: var(--ai-accent-border);
+        box-shadow: 0 2px 8px rgba(24, 144, 255, 0.12);
       }
     }
 
+    &__center {
+      display: flex;
+      flex: 1;
+      min-width: 0;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 0 4px;
+    }
+
     &__logo {
+      flex: none;
       margin-left: 4px;
       color: var(--ai-header-soft);
     }
 
     &__title {
-      flex: 1;
-      overflow: hidden;
+      flex: none;
       color: var(--ai-header-ink);
       font-size: 14px;
       font-weight: 500;
       letter-spacing: 0.02em;
       white-space: nowrap;
+    }
+
+    &__conversation {
+      min-width: 0;
+      overflow: hidden;
+      color: var(--ai-ink-2);
+      font-size: 13px;
+      font-weight: 400;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+
+      &::before {
+        margin-right: 6px;
+        color: var(--ai-line-strong);
+        content: '·';
+      }
     }
 
     &__actions {

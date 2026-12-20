@@ -22,12 +22,14 @@
   --ai-canvas-gradient: linear-gradient(168deg, #eef7ff 0%, #dfeeff 50%, #cfe0ff 100%);
   --ai-surface: #ffffff;
   --ai-surface-2: #f0f5fc;
-  // 标题栏：深海军蓝，呼应系统的深色侧栏
-  --ai-header: #0f2d5c;
-  --ai-header-ink: #f3f7ff;
-  --ai-header-soft: #9cc9ff;
-  --ai-header-line: rgba(255, 255, 255, 0.14);
-  --ai-header-hover: rgba(255, 255, 255, 0.14);
+  // 标题栏：浅色液态玻璃，保持深色文字以获得足够的对比度
+  --ai-header: rgba(255, 255, 255, 0.72);
+  --ai-header-glass: linear-gradient(135deg, rgba(255, 255, 255, 0.86) 0%, rgba(235, 245, 255, 0.7) 55%, rgba(243, 247, 253, 0.42) 100%);
+  --ai-header-blur: 18px;
+  --ai-header-ink: #172033;
+  --ai-header-soft: #0b5fd0;
+  --ai-header-line: rgba(23, 43, 99, 0.14);
+  --ai-header-hover: rgba(24, 144, 255, 0.12);
   --ai-focus: #8ec5ff;
   --ai-radius: 14px;
   --ai-shadow-card: 0 1px 2px rgba(16, 40, 80, 0.04), 0 6px 16px -10px rgba(16, 40, 80, 0.18);
@@ -610,7 +612,7 @@
     }
   }
 
-  // 窄窗口（悬浮窗未最大化）：历史面板以浮层盖在会话区上，输入区工具条放不下时换行
+  // 窄窗口（悬浮窗未最大化）：历史面板以浮层盖在会话区上，输入区工具条收成图标行
   &.ai-assistant-theme--compact {
     .chat-container {
       .rightArea.expand {
@@ -622,8 +624,8 @@
       }
 
       .textarea-action-bar {
-        flex-wrap: wrap;
-        row-gap: 8px;
+        flex-wrap: nowrap;
+        row-gap: 0;
       }
 
       .right-actions {

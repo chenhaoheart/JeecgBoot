@@ -3,6 +3,8 @@
     <LayoutFeatures />
     <!-- AI助手悬浮窗：挂在布局层而不是路由视图里，切换页面不卸载 -->
     <AiAssistantFloat v-if="getAiAssistantLoaded" />
+    <!-- 全站右下角 AI 入口：仅一个图标，点击打开/关闭悬浮窗 -->
+    <AiAssistantEntry />
     <LayoutHeader fixed v-if="getShowFullHeaderRef" />
     <Layout :class="[layoutClass]">
       <LayoutSideBar v-if="getShowSidebar || getIsMobile" />
@@ -41,6 +43,8 @@
       LayoutFooter: createAsyncComponent(() => import('/@/layouts/default/footer/index.vue')),
       // 首次打开才加载，不用 AI 助手的用户不产生开销
       AiAssistantFloat: createAsyncComponent(() => import('/@/views/dashboard/ai/components/float/AiAssistantFloat.vue')),
+      // 全站悬浮入口
+      AiAssistantEntry: createAsyncComponent(() => import('/@/views/dashboard/ai/components/float/AiAssistantEntry.vue')),
       LayoutHeader,
       LayoutContent,
       LayoutSideBar,

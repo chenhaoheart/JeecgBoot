@@ -1,9 +1,12 @@
 <template>
   <div class="chatWrap">
     <div class="content">
-      <div class="header-title" v-if="type === 'view' && headerTitle">
+      <div
+        class="header-title"
+        v-if="type === 'view' && ((headerTitle && !hideHeader) || hasExtraFlowInputs || showAdvertising)"
+      >
         <div class="title-content">
-          <span>{{headerTitle}}</span>
+          <span v-if="headerTitle && !hideHeader">{{headerTitle}}</span>
           <a-button 
             v-if="hasExtraFlowInputs" 
             type="text" 
@@ -92,7 +95,11 @@
               />
             </svg>
           </a-button>
-          <div class="chat-textarea" :class="textareaActive?'textarea-active':''">
+          <div
+            ref="chatTextareaRef"
+            class="chat-textarea"
+            :class="[textareaActive ? 'textarea-active' : '', compactToolbar && 'toolbar-compact']"
+          >
             <!--   begin 兼容文件显示   -->
             <div class="textarea-top" v-if="(uploadUrlList && uploadUrlList.length>0) || (fileList && fileList.length>0)">
               <!-- 只拥有图片 -->
@@ -213,7 +220,7 @@
                         :class="{ 'enabled': enableSearch }"
                         @click="toggleWebSearch">
                       <Icon size="16" icon="ant-design:global-outlined" :style="enableSearch ? { color: '#06f' } : { color: '#3d4353' }"></Icon>
-                      联网搜索
+                      <span class="action-label">联网搜索</span>
                     </a-button>
                   </a-tooltip>
                   <a-tooltip v-if="showDraw" :title="enableDraw ? '关闭图像生成' : '开启图像生成'">
@@ -222,8 +229,8 @@
                         type="text"
                         :class="{ 'enabled': enableDraw }"
                         @click="handleGenerateImage">
-                      <svg style="margin-right: 6px" :style="enableDraw ? { color: '#06f' } : { color: '#3d4353' }" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg" class=""><path d="M12 2.3584C14.1681 2.35841 16.1541 2.52965 17.7266 2.72754C19.9228 3.00409 21.6336 4.66074 21.9365 6.85352C22.1348 8.28975 22.2998 10.0677 22.2998 12L22.293 12.7168C22.2586 14.3712 22.1101 15.8897 21.9365 17.1465L21.9043 17.3496C21.5268 19.4411 19.8545 21.0045 17.7266 21.2725L17.1182 21.3457C15.655 21.511 13.8972 21.6416 12 21.6416L11.1963 21.6338C9.60724 21.6034 8.13686 21.4874 6.88281 21.3457L6.27441 21.2725C4.14635 21.0046 2.47428 19.4411 2.09668 17.3496L2.06445 17.1465C1.89093 15.8897 1.74239 14.3712 1.70801 12.7168L1.7002 12C1.7002 10.3092 1.82669 8.737 1.99121 7.4082L2.06445 6.85352C2.35801 4.72923 3.9719 3.10743 6.06934 2.75684L6.27441 2.72754C7.84674 2.52969 9.83219 2.35841 12 2.3584ZM11.9775 13.3496C11.4613 13.3496 10.9378 13.4818 10.2207 13.8066C9.48747 14.1388 8.61112 14.6435 7.37793 15.3555L3.76367 17.4424C4.13152 18.6436 5.16153 19.5204 6.47363 19.6855C7.99607 19.8771 9.91342 20.042 12 20.042C14.0865 20.042 16.0039 19.8771 17.5264 19.6855C18.8303 19.5214 19.8566 18.6546 20.2305 17.4648L16.5771 15.3555C15.344 14.6435 14.4676 14.1388 13.7344 13.8066C13.0173 13.4818 12.4938 13.3496 11.9775 13.3496ZM12 3.95801C9.91342 3.95802 7.99607 4.12286 6.47363 4.31445C4.98011 4.50243 3.85117 5.61215 3.64941 7.07324C3.45876 8.45412 3.2998 10.1566 3.2998 12C3.2998 13.3468 3.38385 14.6183 3.50391 15.7441L6.57715 13.9707C7.78367 13.2741 8.73894 12.7218 9.56055 12.3496C10.3981 11.9702 11.1542 11.75 11.9775 11.75C12.8008 11.75 13.557 11.9702 14.3945 12.3496C15.2161 12.7218 16.1714 13.2741 17.3779 13.9707L20.4922 15.7686C20.6134 14.6367 20.7002 13.3565 20.7002 12C20.7002 10.1566 20.5422 8.4541 20.3516 7.07324C20.1498 5.61218 19.0198 4.50249 17.5264 4.31445C16.0039 4.12287 14.0865 3.95802 12 3.95801ZM7.73438 7.0625C8.76128 7.0625 9.59375 7.89497 9.59375 8.92188C9.59375 9.94878 8.76128 10.7812 7.73438 10.7812C6.70747 10.7812 5.875 9.94878 5.875 8.92188C5.875 7.89497 6.70747 7.0625 7.73438 7.0625Z" fill="currentColor"></path></svg>
-                      <span style="font-size: 12px">图像生成</span>
+                      <svg style="margin-right: 6px" :style="enableDraw ? { color: '#06f' } : { color: '#3d4353' }" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg" class="draw-icon"><path d="M12 2.3584C14.1681 2.35841 16.1541 2.52965 17.7266 2.72754C19.9228 3.00409 21.6336 4.66074 21.9365 6.85352C22.1348 8.28975 22.2998 10.0677 22.2998 12L22.293 12.7168C22.2586 14.3712 22.1101 15.8897 21.9365 17.1465L21.9043 17.3496C21.5268 19.4411 19.8545 21.0045 17.7266 21.2725L17.1182 21.3457C15.655 21.511 13.8972 21.6416 12 21.6416L11.1963 21.6338C9.60724 21.6034 8.13686 21.4874 6.88281 21.3457L6.27441 21.2725C4.14635 21.0046 2.47428 19.4411 2.09668 17.3496L2.06445 17.1465C1.89093 15.8897 1.74239 14.3712 1.70801 12.7168L1.7002 12C1.7002 10.3092 1.82669 8.737 1.99121 7.4082L2.06445 6.85352C2.35801 4.72923 3.9719 3.10743 6.06934 2.75684L6.27441 2.72754C7.84674 2.52969 9.83219 2.35841 12 2.3584ZM11.9775 13.3496C11.4613 13.3496 10.9378 13.4818 10.2207 13.8066C9.48747 14.1388 8.61112 14.6435 7.37793 15.3555L3.76367 17.4424C4.13152 18.6436 5.16153 19.5204 6.47363 19.6855C7.99607 19.8771 9.91342 20.042 12 20.042C14.0865 20.042 16.0039 19.8771 17.5264 19.6855C18.8303 19.5214 19.8566 18.6546 20.2305 17.4648L16.5771 15.3555C15.344 14.6435 14.4676 14.1388 13.7344 13.8066C13.0173 13.4818 12.4938 13.3496 11.9775 13.3496ZM12 3.95801C9.91342 3.95802 7.99607 4.12286 6.47363 4.31445C4.98011 4.50243 3.85117 5.61215 3.64941 7.07324C3.45876 8.45412 3.2998 10.1566 3.2998 12C3.2998 13.3468 3.38385 14.6183 3.50391 15.7441L6.57715 13.9707C7.78367 13.2741 8.73894 12.7218 9.56055 12.3496C10.3981 11.9702 11.1542 11.75 11.9775 11.75C12.8008 11.75 13.557 11.9702 14.3945 12.3496C15.2161 12.7218 16.1714 13.2741 17.3779 13.9707L20.4922 15.7686C20.6134 14.6367 20.7002 13.3565 20.7002 12C20.7002 10.1566 20.5422 8.4541 20.3516 7.07324C20.1498 5.61218 19.0198 4.50249 17.5264 4.31445C16.0039 4.12287 14.0865 3.95802 12 3.95801ZM7.73438 7.0625C8.76128 7.0625 9.59375 7.89497 9.59375 8.92188C9.59375 9.94878 8.76128 10.7812 7.73438 10.7812C6.70747 10.7812 5.875 9.94878 5.875 8.92188C5.875 7.89497 6.70747 7.0625 7.73438 7.0625Z" fill="currentColor"></path></svg>
+                      <span class="action-label" style="font-size: 12px">图像生成</span>
                     </a-button>
                   </a-tooltip>
                 </div>
@@ -256,9 +263,14 @@
                       <div v-if="usageEstimated" class="usage-est">部分调用未返回用量，已按字符数估算</div>
                     </div>
                   </template>
-                  <a-button size="small" type="text" class="usage-chip">
-                    <Icon icon="ant-design:fund-outlined" style="margin-right:4px" />
-                    {{ formatTokens(usageData.totalTokens) }} tokens
+                  <a-button
+                    size="small"
+                    type="text"
+                    class="usage-chip"
+                    :title="`累计 ${formatTokens(usageData.totalTokens)} tokens，点击查看统计`"
+                  >
+                    <Icon icon="ant-design:fund-outlined" />
+                    <span class="action-label">{{ formatTokens(usageData.totalTokens) }} tokens</span>
                   </a-button>
                 </a-popover>
                 <!-- 思考模式（关闭/标准/深度）：通用问答与报告生成共用，按会话保存 -->
@@ -267,8 +279,13 @@
                   v-model:value="thoughtLevel"
                   size="small"
                   class="model-switch-select thought-switch-select"
+                  :title="`思考模式：${thoughtLabel}`"
+                  :dropdownMatchSelectWidth="false"
                   @change="handleThoughtChange"
                 >
+                  <template #suffixIcon>
+                    <Icon class="select-action-icon" icon="ant-design:bulb-outlined" :size="14" />
+                  </template>
                   <a-select-option value="off" label="关闭思考">关闭思考</a-select-option>
                   <a-select-option value="standard" label="标准思考">标准思考</a-select-option>
                   <a-select-option value="deep" label="深度思考">深度思考</a-select-option>
@@ -280,10 +297,15 @@
                   size="small"
                   class="model-switch-select"
                   :placeholder="isDefaultAssistant ? '系统默认模型' : '应用配置模型'"
+                  :title="`模型：${modelLabel}`"
+                  :dropdownMatchSelectWidth="false"
                   allow-clear
                   :loading="modelLoading"
                   @change="handleModelChange"
                 >
+                  <template #suffixIcon>
+                    <Icon class="select-action-icon" icon="ant-design:appstore-outlined" :size="14" />
+                  </template>
                   <a-select-option v-for="m in modelOptions" :key="m.id" :value="m.id" :label="m.name">
                     {{ m.name }}<span class="model-provider-text">（{{ m.modelName || m.provider }}）</span>
                   </a-select-option>
@@ -375,14 +397,20 @@
     prefixCls: 'ai-chat-message',
   });
 
-  const props = defineProps(['uuid', 'prologue', 'formState', 'url', 'type','historyData','chatTitle','presetQuestion','quickCommandData','showAdvertising','hasExtraFlowInputs','conversationSettings','sessionType','usingContext','showContextButton','sessionMeta']);
-  const emit = defineEmits(['save','reload-message-title','edit-settings','toggle-using-context','agent-action','conversation-change']);
+  const props = defineProps(['uuid', 'prologue', 'formState', 'url', 'type','historyData','chatTitle','presetQuestion','quickCommandData','showAdvertising','hasExtraFlowInputs','conversationSettings','sessionType','usingContext','showContextButton','sessionMeta','hideHeader']);
+  const emit = defineEmits(['save','reload-message-title','edit-settings','toggle-using-context','agent-action','conversation-change','chat-title-change']);
   //【LHZP-1351】AI生成过程中用户向上滚动时不再强制滚动到底部
   const { scrollRef, scrollToBottom, scrollToBottomIfAuto } = useScroll();
   const prompt = ref<string>('');
   const loading = ref<boolean>(false);
   const inputRef = ref<Ref | null>(null);
   const headerTitle = ref<string>(props.chatTitle);
+  // 标题可能在首次回复后生成，变化时同步给外层容器（悬浮窗标题栏）
+  watch(headerTitle, (value) => emit('chat-title-change', value), { immediate: true });
+  // 输入区宽度较窄时，底部工具栏只显示图标，文字通过 title 在悬停时展示
+  const chatTextareaRef = ref<HTMLElement | null>(null);
+  const compactToolbar = ref<boolean>(false);
+  let toolbarResizeObserver: ResizeObserver | null = null;
 
   //聊天数据
   const chatData = ref<any>([]);
@@ -497,6 +525,18 @@
   const enableThink = computed(() => thoughtLevel.value !== 'off');
   //思考模式：off 关闭 / standard 标准 / deep 深度（会话级保存）
   const thoughtLevel = ref<string>('off');
+  const thoughtLabel = computed(() => {
+    const labels: Record<string, string> = { off: '关闭思考', standard: '标准思考', deep: '深度思考' };
+    return labels[thoughtLevel.value] || labels.off;
+  });
+  const modelLabel = computed(() => {
+    const model = modelOptions.value.find((item) => item.id === selectedModelId.value);
+    if (model) {
+      const provider = model.modelName || model.provider;
+      return provider ? `${model.name}（${provider}）` : model.name;
+    }
+    return isDefaultAssistant.value ? '系统默认模型' : '应用配置模型';
+  });
   const showThoughtSwitch = computed(() => props.type === 'view' && (isDefaultAssistant.value || isChatSimpleApp.value || showModelSwitch.value));
   //模型名称
   const modelName = ref<string>('');
@@ -747,6 +787,8 @@
   }
 
   onUnmounted(() => {
+    toolbarResizeObserver?.disconnect();
+    toolbarResizeObserver = null;
     updateChatSome(uuid.value, chatData.value.length - 1, { loading: false });
   });
 
@@ -2079,6 +2121,13 @@
       initSelectedModel();
       loadModelOptions();
     }
+    // 按输入框实际宽度切换紧凑工具栏，避免悬浮窗被拖窄后控件换行
+    if (chatTextareaRef.value && typeof ResizeObserver !== 'undefined') {
+      toolbarResizeObserver = new ResizeObserver(([entry]) => {
+        compactToolbar.value = entry.contentRect.width < 620;
+      });
+      toolbarResizeObserver.observe(chatTextareaRef.value);
+    }
   });
 </script>
 
@@ -2433,6 +2482,9 @@
             color: #999;
             font-size: 12px;
           }
+          :deep(.select-action-icon) {
+            display: none;
+          }
         }
         .right-actions {
           display: flex;
@@ -2449,6 +2501,10 @@
           align-items: center;
           transition: color 0.2s, background-color 0.2s;
 
+          :deep(.anticon) {
+            margin-right: 4px;
+          }
+
           &:hover {
             color: #06f;
             background: #f2f3f7;
@@ -2461,6 +2517,67 @@
         }
       }
       /*end 底部样式*/
+    }
+  }
+  &.toolbar-compact {
+    .textarea-action-bar {
+      flex-wrap: nowrap !important;
+      row-gap: 0 !important;
+      gap: 2px;
+
+      .left-actions,
+      .right-actions {
+        gap: 2px;
+        min-width: 0;
+      }
+
+      .right-actions {
+        flex: 1 1 auto;
+        justify-content: flex-end;
+      }
+
+      .action-label,
+      :deep(.ant-select-selection-item),
+      :deep(.ant-select-selection-placeholder),
+      :deep(.ant-select-clear) {
+        display: none !important;
+      }
+
+      .webSearchBtn,
+      .usage-chip,
+      .model-switch-select,
+      .stopBtn,
+      .sendBtn {
+        width: 30px !important;
+        min-width: 30px !important;
+        max-width: 30px !important;
+        height: 30px !important;
+        padding: 0 !important;
+        flex: 0 0 auto;
+        justify-content: center;
+        overflow: hidden;
+      }
+
+      .webSearchBtn :deep(.anticon),
+      .usage-chip :deep(.anticon) {
+        margin-right: 0 !important;
+      }
+
+      .draw-icon {
+        margin-right: 0 !important;
+      }
+
+      .model-switch-select {
+        :deep(.ant-select-selector) {
+          padding: 0 !important;
+          justify-content: center;
+        }
+
+        :deep(.select-action-icon) {
+          display: inline-flex !important;
+          color: var(--ai-ink-2, #8a909c);
+        }
+      }
     }
   }
   .chat-textarea:hover{
