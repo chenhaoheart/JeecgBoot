@@ -428,6 +428,9 @@ public final class ReportWordBuilder {
         if (serialCol < 0) {
             header.add(0, "序号");
             serialCol = 0;
+            for (java.util.List<String> row : body) {
+                row.add(0, "");
+            }
         }
         for (int ri = 0; ri < body.size(); ri++) {
             java.util.List<String> row = body.get(ri);

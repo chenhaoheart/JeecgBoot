@@ -301,6 +301,9 @@
 
             // 左侧：上传入口
             .sendBtn:not(.webSearchBtn) {
+              display: inline-flex;
+              align-items: center;
+              justify-content: center;
               width: 30px;
               height: 30px;
               padding: 0;
@@ -333,11 +336,92 @@
               }
             }
 
+            // 语音输入：次级图标按钮（不要复用发送按钮的实心圆样式）
+            .voice-btn-wrap {
+              display: inline-flex;
+              flex: none;
+            }
+
+            .voice-btn {
+              display: inline-flex;
+              align-items: center;
+              justify-content: center;
+              width: 30px;
+              height: 30px;
+              padding: 0;
+              flex: none;
+              color: var(--ai-ink-2);
+              background: transparent;
+              border: 1px solid transparent;
+              border-radius: 8px;
+              cursor: pointer;
+              transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+
+              &:not(:disabled) {
+                &:hover {
+                  color: var(--ai-ink);
+                  background: linear-gradient(135deg, rgba(255, 255, 255, 0.78) 0%, rgba(235, 245, 255, 0.5) 100%);
+                  border-color: rgba(255, 255, 255, 0.85);
+                }
+              }
+
+              &:focus-visible {
+                outline: 2px solid var(--ai-accent);
+                outline-offset: 1px;
+              }
+
+              &:disabled {
+                color: var(--ai-ink-4);
+                cursor: not-allowed;
+                opacity: 0.75;
+              }
+
+              &.recording {
+                color: #fff;
+                background: #ff4d4f;
+                border-color: #ff4d4f;
+                box-shadow: 0 2px 8px -2px rgba(255, 77, 79, 0.55);
+                animation: ai-voice-pulse 1.4s ease-in-out infinite;
+              }
+            }
+
+            .voice-btn-spinner {
+              width: 16px;
+              height: 16px;
+              border: 2px solid rgba(26, 110, 240, 0.2);
+              border-top-color: var(--ai-accent-strong);
+              border-radius: 50%;
+              animation: ai-voice-spin 0.8s linear infinite;
+            }
+
+            @keyframes ai-voice-spin {
+              to {
+                transform: rotate(360deg);
+              }
+            }
+
+            @keyframes ai-voice-pulse {
+              0%,
+              100% {
+                box-shadow: 0 0 0 0 rgba(255, 77, 79, 0.45);
+              }
+              50% {
+                box-shadow: 0 0 0 6px rgba(255, 77, 79, 0);
+              }
+            }
+
             .model-chip {
+              // 液态玻璃底与悬停态：保持通透，不覆盖回实心底色
+              background: linear-gradient(135deg, rgba(255, 255, 255, 0.62) 0%, rgba(235, 245, 255, 0.4) 100%);
+              border-color: rgba(255, 255, 255, 0.72);
+              box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.82), 0 1px 2px rgba(16, 40, 80, 0.05);
+
               &:hover,
               &:focus-visible {
                 color: var(--ai-ink);
-                background: var(--ai-surface-2);
+                background: linear-gradient(135deg, rgba(255, 255, 255, 0.84) 0%, rgba(235, 245, 255, 0.54) 100%);
+                border-color: rgba(255, 255, 255, 0.9);
+                box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 2px 8px -2px rgba(24, 144, 255, 0.2);
               }
 
               .chip-model {
@@ -378,7 +462,8 @@
               }
 
               &:hover {
-                background: var(--ai-surface-2);
+                background: linear-gradient(135deg, rgba(255, 255, 255, 0.8) 0%, rgba(235, 245, 255, 0.5) 100%);
+                box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 2px 8px -2px rgba(24, 144, 255, 0.18);
 
                 circle.ring-bg {
                   stroke: var(--ai-ink-4);
@@ -391,8 +476,11 @@
             }
 
             .right-actions {
-              // 发送：全窗口唯一的实心主按钮
+              // 发送：全窗口唯一的实心主按钮（图标必须相对圆形按钮水平垂直居中）
               .sendBtn {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
                 width: 32px;
                 height: 32px;
                 min-width: 32px;
@@ -419,6 +507,9 @@
 
               // 生成中的停止按钮与发送同形
               .stopBtn {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
                 width: 32px;
                 height: 32px;
                 min-width: 32px;
@@ -428,6 +519,55 @@
             }
           }
         }
+      }
+    }
+
+    // 录音反馈条：液态玻璃浮层，浮于输入框上方，不挤压输入框高度
+    .voice-bar {
+      color: var(--ai-ink-2);
+      background: rgba(255, 255, 255, 0.86);
+      border-color: rgba(255, 255, 255, 0.78);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.86), 0 10px 26px -12px rgba(16, 40, 80, 0.32);
+      -webkit-backdrop-filter: blur(14px) saturate(160%);
+      backdrop-filter: blur(14px) saturate(160%);
+
+      .voice-time,
+      .voice-status {
+        color: var(--ai-ink);
+      }
+
+      .voice-session-time,
+      .voice-hint {
+        color: var(--ai-ink-3);
+      }
+
+      .voice-action-btn {
+        color: var(--ai-ink-2);
+        background: rgba(255, 255, 255, 0.72);
+        border-color: var(--ai-line-strong);
+
+        &:hover {
+          color: var(--ai-accent-text);
+          background: var(--ai-accent-tint);
+          border-color: var(--ai-accent-border);
+        }
+
+        &.primary {
+          color: #fff;
+          background: var(--ai-accent-strong);
+          border-color: var(--ai-accent-strong);
+
+          &:hover {
+            color: #fff;
+            background: var(--ai-accent-text);
+            border-color: var(--ai-accent-text);
+          }
+        }
+      }
+
+      &.is-recording {
+        background: rgba(255, 250, 250, 0.92);
+        border-color: rgba(255, 77, 79, 0.35);
       }
     }
 
@@ -670,6 +810,12 @@
         min-width: 0;
         max-width: 100%;
         margin-left: auto;
+      }
+
+      // 紧凑模式：语音按钮保持纯图标，尺寸与其它工具按钮一致
+      .voice-btn {
+        width: 28px;
+        height: 28px;
       }
     }
   }

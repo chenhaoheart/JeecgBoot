@@ -423,8 +423,25 @@
     .message {
       margin-right: 8px;
     }
+    // 归档与删除按钮之间留出间距，避免几个操作图标挤在一起；悬停时轻微放大并加一圈光晕
     .edit {
       margin-right: 8px;
+    }
+    .del {
+      margin-left: 8px;
+    }
+    .edit,
+    .arc,
+    .del {
+      border-radius: 4px;
+      transition: transform 0.15s ease, box-shadow 0.15s ease, color 0.15s ease;
+      &:hover {
+        transform: scale(1.12);
+        box-shadow: 0 0 0 4px fade(@primary-color, 12%);
+      }
+      &:active {
+        transform: scale(0.94);
+      }
     }
     .title {
       flex: 1;

@@ -52,6 +52,22 @@ public class AiragDefaultModelService {
     }
 
     /**
+     * 取指定类型下全部已激活模型（默认模型优先，其次按创建时间升序）
+     *
+     * @param modelType 模型类型：LLM/EMBED/IMAGE/VOICE/VIDEO
+     */
+    public List<AiragModel> listActiveByType(String modelType) {
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
+                "SELECT " + MODEL_COLUMNS + " FROM airag_model WHERE model_type=? AND activate_flag=1 ORDER BY iz_default DESC, create_time ASC",
+                modelType);
+        List<AiragModel> models = new java.util.ArrayList<>();
+        for (Map<String, Object> row : rows) {
+            models.add(toModel(row));
+        }
+        return models;
+    }
+
+    /**
      * 取指定类型的默认模型，取不到时抛业务提示
      *
      * @param modelType 模型类型

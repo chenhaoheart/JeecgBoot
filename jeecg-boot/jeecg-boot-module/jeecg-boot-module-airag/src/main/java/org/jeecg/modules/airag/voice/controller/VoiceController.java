@@ -4,12 +4,17 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.shiro.SecurityUtils;
 import org.jeecg.common.api.vo.Result;
 import org.jeecg.common.system.vo.LoginUser;
+import org.jeecg.modules.airag.voice.exception.VoiceAsrException;
 import org.jeecg.modules.airag.voice.service.IVoiceService;
+import org.jeecg.modules.airag.voice.vo.AsrStatusVo;
 import org.jeecg.modules.airag.voice.vo.VoiceGenerateVo;
+import org.jeecg.modules.airag.voice.vo.VoiceRecognizeResultVo;
+import org.jeecg.modules.airag.voice.vo.VoiceRecognizeVo;
 import org.jeecg.modules.airag.voice.vo.VoiceResultVo;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import com.alibaba.fastjson2.JSONObject;
 
@@ -91,5 +96,61 @@ public class VoiceController {
         String userId = ((LoginUser) SecurityUtils.getSubject().getPrincipal()).getId();
         boolean deleted = voiceService.deleteVoiceRecord(userId, recordId);
         return deleted ? Result.OK("删除成功") : Result.error("记录不存在");
+    }
+
+    /**
+     * 语音识别能力与限制探测
+     */
+    @GetMapping("/asr/status")
+    public Result<AsrStatusVo> asrStatus() {
+        return Result.OK(voiceService.getAsrStatus());
+    }
+
+    /**
+     * 整段语音识别（火山方舟 ASR）
+     *
+     * @param file 当前语音会话完整音频
+     */
+    @PostMapping("/recognize")
+    public Result<VoiceRecognizeResultVo> recognize(
+            @RequestParam(value = "file", required = false) MultipartFile file,
+            @RequestParam(value = "format", required = false) String format,
+            @RequestParam(value = "language", required = false) String language,
+            @RequestParam(value = "context", required = false) String context,
+            @RequestParam(value = "sessionId", required = false) String sessionId,
+            @RequestParam(value = "segmentIndex", required = false) Integer segmentIndex,
+            @RequestParam(value = "appId", required = false) String appId,
+            @RequestParam(value = "conversationId", required = false) String conversationId,
+            @RequestParam(value = "clientRequestId", required = false) String clientRequestId) {
+        String userId = null;
+        try {
+            Object principal = SecurityUtils.getSubject().getPrincipal();
+            if (principal instanceof LoginUser) {
+                userId = ((LoginUser) principal).getId();
+            }
+        } catch (Exception e) {
+            log.warn("语音识别获取登录用户失败", e);
+        }
+        if (userId == null) {
+            return Result.error(401, "登录已失效，请重新登录");
+        }
+        VoiceRecognizeVo vo = new VoiceRecognizeVo();
+        vo.setFormat(format);
+        vo.setLanguage(language);
+        vo.setContext(context);
+        vo.setSessionId(sessionId);
+        vo.setSegmentIndex(segmentIndex);
+        vo.setAppId(appId);
+        vo.setConversationId(conversationId);
+        vo.setClientRequestId(clientRequestId);
+        try {
+            VoiceRecognizeResultVo result = voiceService.recognizeSpeech(file, vo, userId);
+            return Result.OK(result);
+        } catch (VoiceAsrException e) {
+            return Result.error(e.getCode(), e.getMessage());
+        } catch (Exception e) {
+            log.error("语音识别失败", e);
+            return Result.error(50201, "语音识别服务暂不可用，请重试或文字输入");
+        }
     }
 }

@@ -72,6 +72,7 @@
           <presetQuestion @out-question="handleOutQuestion" :quickCommandData="quickCommandData"></presetQuestion>
         </div>
         <div class="bottomArea">
+          <span class="sr-only" aria-live="polite">{{ voice.liveMessage.value }}</span>
           <!-- 有历史对话面板时，该开关渲染在历史面板标题栏；只有无面板（手机端/单会话）时才留在输入区 -->
           <a-button
             v-if="type === 'view' && showContextButton"
@@ -151,6 +152,49 @@
               <!--   end 兼容文件显示   -->
             </div>
             <div class="textarea-bottom">
+              <!-- 语音输入反馈条：浮于输入框上方，不挤压输入框高度 -->
+              <div
+                v-if="voice.showVoiceBar.value"
+                class="voice-bar"
+                :class="{
+                  'is-recording': voice.state.value === 'recording',
+                  'is-processing': voice.state.value === 'processing' || voice.state.value === 'requesting',
+                }"
+                role="region"
+                aria-label="语音输入状态"
+                @keydown.esc.stop.prevent="voice.cancel"
+              >
+                <template v-if="voice.state.value === 'recording'">
+                  <span class="voice-rec-dot" aria-hidden="true"></span>
+                  <span class="voice-wave" aria-hidden="true">
+                    <i v-for="n in 5" :key="n" :style="{ transform: `scaleY(${(0.35 + Math.min(1, voice.volume.value) * (0.35 + n * 0.16)).toFixed(2)})` }"></i>
+                  </span>
+                  <span class="voice-time">{{ voice.elapsedText.value }} / {{ voice.maxDurationText.value }}</span>
+                  <span v-if="voice.sessionTotalSec.value > 0" class="voice-session-time">
+                    本次会话已录 {{ voice.sessionTotalSec.value }} 秒 / {{ voice.limits.maxSessionSec }} 秒
+                  </span>
+                  <span class="voice-hint">点击停止，Esc 取消</span>
+                  <span class="voice-actions">
+                    <button type="button" class="voice-action-btn" @click="voice.cancel">取消</button>
+                    <button type="button" class="voice-action-btn primary" @click="voice.stop">停止并识别</button>
+                  </span>
+                </template>
+                <template v-else-if="voice.state.value === 'requesting' || voice.state.value === 'processing'">
+                  <span class="voice-spinner" aria-hidden="true"></span>
+                  <span class="voice-status">{{ voice.processingText.value }}</span>
+                  <span v-if="voice.state.value === 'requesting'" class="voice-actions">
+                    <button type="button" class="voice-action-btn" @click="voice.cancel">取消</button>
+                  </span>
+                </template>
+                <template v-else>
+                  <span v-if="voice.sessionTotalSec.value > 0" class="voice-session-time">语音输入已录 {{ voice.sessionTotalSec.value }} 秒</span>
+                  <span v-if="voice.degradedMode.value" class="voice-hint">当前浏览器仅支持单段语音识别</span>
+                  <span class="voice-actions">
+                    <button v-if="voice.retryable.value" type="button" class="voice-action-btn" @click="voice.retry">重试</button>
+                    <button v-if="voice.canCorrectAll.value" type="button" class="voice-action-btn" @click="voice.correctAll">整段纠错</button>
+                  </span>
+                </template>
+              </div>
               <a-textarea
                   ref="inputRef"
                   v-model:value="prompt"
@@ -163,6 +207,8 @@
                   :readonly="loading"
                   style="border-color: #ffffff !important;box-shadow:none"
                   @paste="paste"
+                  @compositionstart="voice.handleCompositionStart"
+                  @compositionend="voice.handleCompositionEnd"
               >
               </a-textarea>
               <div class="textarea-action-bar">
@@ -239,66 +285,10 @@
                   </a-tooltip>
                 </div>
                 <div class="right-actions">
-                <!-- 模型 + 思考强度合并面板（仿 ZCode）：窄宽度下模型名截断显示前 4 个字，避免只剩图标看不清模型 -->
-                <a-popover
-                  v-if="showModelSwitch || showThoughtSwitch"
-                  v-model:open="modelPanelOpen"
-                  trigger="click"
-                  placement="topRight"
-                  :arrow="{ pointAtCenter: true }"
-                  overlayClassName="ai-model-panel"
-                >
-                  <template #content>
-                    <div class="model-panel">
-                      <div v-if="showModelSwitch" class="mp-section">
-                        <div class="mp-title">模型</div>
-                        <div class="mp-list">
-                          <div class="mp-row" :class="{ active: !selectedModelId }" @click="handleModelSelect(undefined)">
-                            <span class="mp-name">{{ isDefaultAssistant ? '系统默认模型' : '应用配置模型' }}</span>
-                            <CheckOutlined v-if="!selectedModelId" class="mp-check" />
-                          </div>
-                          <div
-                            v-for="m in modelOptions"
-                            :key="m.id"
-                            class="mp-row"
-                            :class="{ active: m.id === selectedModelId }"
-                            @click="handleModelSelect(m.id)"
-                          >
-                            <span class="mp-name">{{ m.name }}</span>
-                            <span class="mp-provider">{{ m.modelName || m.provider }}</span>
-                            <CheckOutlined v-if="m.id === selectedModelId" class="mp-check" />
-                          </div>
-                          <div v-if="!modelOptions.length" class="mp-empty">{{ modelLoading ? '加载中...' : '暂无可用模型' }}</div>
-                        </div>
-                      </div>
-                      <div v-if="showThoughtSwitch" class="mp-section">
-                        <div class="mp-title">思考强度</div>
-                        <div class="mp-thoughts">
-                          <button
-                            v-for="opt in thoughtOptions"
-                            :key="opt.value"
-                            type="button"
-                            class="mp-thought-btn"
-                            :class="{ active: thoughtLevel === opt.value }"
-                            @click="handleThoughtChange(opt.value)"
-                          >
-                            {{ opt.label }}
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  </template>
-                  <button type="button" class="model-chip" :title="modelChipTitle">
-                    <span v-if="showModelSwitch" class="chip-model">{{ modelChipLabel }}</span>
-                    <span v-if="showModelSwitch && showThoughtSwitch" class="chip-sep">·</span>
-                    <span v-if="showThoughtSwitch" class="chip-thought" :class="'lv-' + thoughtLevel">{{ thoughtLabel }}</span>
-                    <DownOutlined class="chip-caret" />
-                  </button>
-                </a-popover>
-                <!-- Token 消耗圆环（Agent 上下文圆环样式）：点击弹出用量明细 -->
+                <!-- Token 消耗圆环（Agent 上下文圆环样式）：点击弹出用量明细，放在模型芯片左侧 -->
                 <a-popover
                   trigger="click"
-                  placement="topRight"
+                  placement="top"
                   :arrow="{ pointAtCenter: true }"
                   overlayClassName="ai-usage-popover"
                 >
@@ -342,6 +332,62 @@
                     </svg>
                   </button>
                 </a-popover>
+                <!-- 模型 + 思考强度合并面板（仿 ZCode）：窄宽度下模型名截断显示前 4 个字，避免只剩图标看不清模型 -->
+                <a-popover
+                  v-if="showModelSwitch || showThoughtSwitch"
+                  v-model:open="modelPanelOpen"
+                  trigger="click"
+                  placement="top"
+                  :arrow="{ pointAtCenter: true }"
+                  overlayClassName="ai-model-panel"
+                >
+                  <template #content>
+                    <div class="model-panel">
+                      <div v-if="showModelSwitch" class="mp-section">
+                        <div class="mp-title">模型</div>
+                        <div class="mp-list">
+                          <div class="mp-row" :class="{ active: !selectedModelId }" @click="handleModelSelect(undefined)">
+                            <span class="mp-name">默认</span>
+                            <CheckOutlined v-if="!selectedModelId" class="mp-check" />
+                          </div>
+                          <div
+                            v-for="m in modelOptions"
+                            :key="m.id"
+                            class="mp-row"
+                            :class="{ active: m.id === selectedModelId }"
+                            @click="handleModelSelect(m.id)"
+                          >
+                            <span class="mp-name">{{ m.name }}</span>
+                            <span class="mp-provider">{{ m.modelName || m.provider }}</span>
+                            <CheckOutlined v-if="m.id === selectedModelId" class="mp-check" />
+                          </div>
+                          <div v-if="!modelOptions.length" class="mp-empty">{{ modelLoading ? '加载中...' : '暂无可用模型' }}</div>
+                        </div>
+                      </div>
+                      <div v-if="showThoughtSwitch" class="mp-section">
+                        <div class="mp-title">思考强度</div>
+                        <div class="mp-thoughts">
+                          <button
+                            v-for="opt in thoughtOptions"
+                            :key="opt.value"
+                            type="button"
+                            class="mp-thought-btn"
+                            :class="{ active: thoughtLevel === opt.value }"
+                            @click="handleThoughtChange(opt.value)"
+                          >
+                            {{ opt.label }}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </template>
+                  <button type="button" class="model-chip" :title="modelChipTitle">
+                    <span v-if="showModelSwitch" class="chip-model">{{ modelChipLabel }}</span>
+                    <span v-if="showModelSwitch && showThoughtSwitch" class="chip-sep">·</span>
+                    <span v-if="showThoughtSwitch" class="chip-thought" :class="'lv-' + thoughtLevel">{{ thoughtLabel }}</span>
+                    <DownOutlined class="chip-caret" />
+                  </button>
+                </a-popover>
                 <a-button v-if="loading" type="primary" danger @click="handleStopChat" class="stopBtn">
                   <svg
                       t="1706148514627"
@@ -361,13 +407,49 @@
                     <path d="M341.333333 341.333333h341.333334v341.333334H341.333333z" fill="currentColor" p-id="5216"/>
                   </svg>
                 </a-button>
+                <a-tooltip :title="voice.voiceTooltip.value">
+                  <span class="voice-btn-wrap">
+                    <button
+                      type="button"
+                      class="voice-btn"
+                      :class="{
+                        recording: voice.state.value === 'recording',
+                        processing: voice.state.value === 'processing' || voice.state.value === 'requesting',
+                      }"
+                      :disabled="voice.voiceDisabled.value"
+                      :aria-label="voice.voiceTooltip.value"
+                      :aria-pressed="voice.state.value === 'recording'"
+                      @click="voice.toggle"
+                    >
+                      <span v-if="voice.state.value === 'requesting' || voice.state.value === 'processing'" class="voice-btn-spinner" aria-hidden="true"></span>
+                      <svg
+                        v-else
+                        width="18"
+                        height="18"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.9"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <rect x="9" y="3" width="6" height="11" rx="3"></rect>
+                        <path d="M5 11a7 7 0 0 0 14 0"></path>
+                        <path d="M12 18v3"></path>
+                        <path d="M8.5 21h7"></path>
+                      </svg>
+                    </button>
+                  </span>
+                </a-tooltip>
                 <a-button
                     @click="
               () => {
                 handleSubmit();
               }
             "
-                    :disabled="!prompt"
+                    :disabled="!prompt || voice.state.value === 'recording'"
+                    :title="voice.state.value === 'recording' ? '请先结束录音' : undefined"
                     class="sendBtn"
                     type="text"
                     v-if="!loading"
@@ -422,6 +504,7 @@
   import { useGlobSetting } from "@/hooks/setting";
   import { Icon } from '/@/components/Icon';
   import { getChatErrorMessage } from './chatError';
+  import { useVoiceInput } from './useVoiceInput';
   import { buildFlowOutputSegments } from '@jeecg/aiflow';
   import { downloadReport } from '/@/views/super/airag/shreport/ShReportAssistant.api';
   import { emitReportEvent } from '/@/views/super/airag/shreport/reportEventBus';
@@ -495,6 +578,33 @@
   const requestId = ref<string>('');
   const { getIsMobile } = useAppInject();
   const route = useRoute();
+
+  // ---------- 语音输入（录音、整段识别、回填、撤销、整段纠错） ----------
+  function getTextareaEl(): HTMLTextAreaElement | null {
+    const anyRef: any = inputRef.value as any;
+    return (
+      anyRef?.resizableTextArea?.textArea ||
+      anyRef?.textArea ||
+      (anyRef?.$el?.querySelector?.('textarea') as HTMLTextAreaElement | null) ||
+      (chatTextareaRef.value?.querySelector('textarea') as HTMLTextAreaElement | null) ||
+      null
+    );
+  }
+  const voice = useVoiceInput({
+    prompt,
+    loading,
+    getInputEl: getTextareaEl,
+    getContext: () => ({ appId: appData.value?.id, conversationId: uuid.value }),
+  });
+  // 切换会话时结束/冻结当前语音会话，释放麦克风并丢弃在途请求
+  watch(
+    () => uuid.value,
+    () => {
+      voice.resetAll();
+      void voice.probeStatus();
+    }
+  );
+
   const conversationList = computed(() => chatData.value.filter((item) => item.inversion != 'user' && !!item.conversationOptions));
   const placeholder = computed(() => {
     if(getIsMobile.value){
@@ -617,12 +727,12 @@
       const provider = model.modelName || model.provider;
       return provider ? `${model.name}（${provider}）` : model.name;
     }
-    return isDefaultAssistant.value ? '系统默认模型' : '应用配置模型';
+    return '默认';
   });
   // 模型芯片文案：宽屏展示完整模型名，窄宽度只展示前 4 个字，避免完全被图标替代后看不清模型
   const modelDisplayName = computed(() => {
     const model = modelOptions.value.find((item) => item.id === selectedModelId.value);
-    return model?.name || (isDefaultAssistant.value ? '系统默认模型' : '应用配置模型');
+    return model?.name || '默认';
   });
   const modelChipLabel = computed(() => {
     if (!compactToolbar.value) {
@@ -665,6 +775,10 @@
   //update-end---author:wangshuai---date:20260827---for：【LHZP-1614】【AI】思考中的工具名称翻译为流程名并显示工具调用---
 
   function handleSubmit() {
+    if (voice.state.value === 'recording' || voice.state.value === 'requesting') {
+      message.info('请先结束录音');
+      return;
+    }
     let userMessage = prompt.value;
     if (!userMessage || userMessage.trim() === '') return;
     prompt.value = '';
@@ -895,6 +1009,7 @@
   }
 
   onUnmounted(() => {
+    voice.dispose();
     toolbarResizeObserver?.disconnect();
     toolbarResizeObserver = null;
     updateChatSome(uuid.value, chatData.value.length - 1, { loading: false });
@@ -2226,6 +2341,8 @@
   //update-end---author:zcode---date:20261219---for:【对话融合】会话级思考模式/模型/用量恢复----------
 
   onMounted(() => {
+    // 语音输入：能力检测、ASR 状态探测、页面可见性监听
+    voice.init();
     // 首屏/切换会话直接定位到底部，不播放长距离滚动动画
     scrollToBottom(false);
     uploadUrlList.value = [];
@@ -2575,29 +2692,37 @@
           gap: 4px;
           min-width: 0;
         }
-        /* 模型 + 思考强度合并芯片（点击弹出统一面板） */
+        /* 模型 + 思考强度合并芯片（点击弹出统一面板）：液态玻璃质感 */
         .model-chip {
+          position: relative;
           display: inline-flex;
           align-items: center;
+          justify-content: center;
           gap: 4px;
+          box-sizing: border-box;
           height: 26px;
-          max-width: 240px;
-          min-width: 0;
-          padding: 0 6px 0 8px;
-          border: none;
-          border-radius: 6px;
-          background: transparent;
+          max-width: 220px;
+          min-width: 96px;
+          padding: 0 16px;
           color: #8a909c;
           font-size: 12px;
           line-height: 1;
           cursor: pointer;
           flex: 0 1 auto;
-          transition: background-color 0.2s, color 0.2s;
+          background: linear-gradient(135deg, rgba(255, 255, 255, 0.58) 0%, rgba(235, 245, 255, 0.36) 100%);
+          border: 1px solid rgba(255, 255, 255, 0.68);
+          border-radius: 8px;
+          box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 1px 2px rgba(16, 40, 80, 0.05);
+          backdrop-filter: blur(10px) saturate(160%);
+          -webkit-backdrop-filter: blur(10px) saturate(160%);
+          transition: background-color 0.2s, color 0.2s, border-color 0.2s, box-shadow 0.2s;
 
           &:hover,
           &:focus-visible {
-            background: #f2f3f7;
             color: #4b5563;
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.82) 0%, rgba(235, 245, 255, 0.52) 100%);
+            border-color: rgba(255, 255, 255, 0.88);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 2px 8px -2px rgba(24, 144, 255, 0.2);
           }
 
           &:focus-visible {
@@ -2641,9 +2766,14 @@
           }
 
           .chip-caret {
+            position: absolute;
+            top: 50%;
+            right: 6px;
             flex: none;
+            margin: 0;
             font-size: 9px;
             color: #a8adb8;
+            transform: translateY(-50%);
           }
         }
         /* Token 用量圆环：填充比例 = 会话累计 / 128k 上下文估算 */
@@ -2702,6 +2832,9 @@
           }
         }
         .sendBtn {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
           width: auto;
           padding: 4px 6px;
           height: 30px;
@@ -2755,8 +2888,8 @@
       // 窄宽度下模型芯片保留“前 4 个字 + 思考强度”，不再缩成单独图标
       .model-chip {
         height: 26px;
-        max-width: 132px;
-        padding: 0 4px 0 6px;
+        max-width: 124px;
+        padding: 0 16px;
         gap: 3px;
 
         .chip-model {
@@ -2772,6 +2905,246 @@
   }
   .chat-textarea:hover{
     border-color: #9dc1fb;
+  }
+  /* ---------- 语音输入按钮与反馈条 ---------- */
+  .voice-btn-wrap {
+    display: inline-flex;
+    flex: none;
+  }
+  .voice-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    flex: none;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent;
+    color: #3d4353;
+    cursor: pointer;
+    transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+
+    &:not(:disabled):hover {
+      color: #0a66ff;
+      background: #f7f9fc;
+      border-color: #d2d7e5;
+    }
+
+    &:focus-visible {
+      outline: 2px solid rgba(10, 102, 255, 0.35);
+      outline-offset: 1px;
+    }
+
+    &:disabled {
+      color: #c3c9d4;
+      cursor: not-allowed;
+      opacity: 0.75;
+    }
+
+    &.recording {
+      color: #fff;
+      background: #ff4d4f;
+      border-color: #ff4d4f;
+      animation: voice-pulse 1.4s ease-in-out infinite;
+    }
+  }
+  .voice-btn-spinner {
+    width: 16px;
+    height: 16px;
+    border: 2px solid rgba(10, 102, 255, 0.2);
+    border-top-color: #0a66ff;
+    border-radius: 50%;
+    animation: voice-spin 0.8s linear infinite;
+  }
+  @keyframes voice-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  @keyframes voice-pulse {
+    0%,
+    100% {
+      box-shadow: 0 0 0 0 rgba(255, 77, 79, 0.45);
+    }
+    50% {
+      box-shadow: 0 0 0 6px rgba(255, 77, 79, 0);
+    }
+  }
+  @keyframes voice-blink {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.35;
+    }
+  }
+  .voice-bar {
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: calc(100% + 8px);
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 38px;
+    padding: 6px 10px;
+    box-sizing: border-box;
+    background: #fff;
+    border: 1px solid #d2d7e5;
+    border-radius: 10px;
+    box-shadow: 0 8px 22px -8px rgba(16, 40, 80, 0.26);
+    color: #3d4353;
+    font-size: 12px;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+
+    .voice-rec-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #ff4d4f;
+      flex: none;
+      animation: voice-blink 1s ease-in-out infinite;
+    }
+
+    .voice-wave {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      height: 18px;
+      flex: none;
+
+      i {
+        display: block;
+        width: 2.5px;
+        height: 16px;
+        border-radius: 2px;
+        background: #ff7875;
+        transform-origin: center;
+        transition: transform 0.1s linear;
+      }
+    }
+
+    .voice-time {
+      flex: none;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: #1f2430;
+    }
+
+    .voice-session-time,
+    .voice-hint {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: #6b7280;
+    }
+
+    .voice-status {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-weight: 500;
+      color: #1f2430;
+    }
+
+    .voice-spinner {
+      width: 14px;
+      height: 14px;
+      flex: none;
+      border: 2px solid rgba(10, 102, 255, 0.2);
+      border-top-color: #0a66ff;
+      border-radius: 50%;
+      animation: voice-spin 0.8s linear infinite;
+    }
+
+    .voice-actions {
+      margin-left: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex: none;
+    }
+
+    .voice-action-btn {
+      height: 26px;
+      padding: 0 10px;
+      border: 1px solid #d2d7e5;
+      border-radius: 6px;
+      background: #fff;
+      color: #3d4353;
+      font-size: 12px;
+      line-height: 24px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+
+      &:hover {
+        color: #0a66ff;
+        border-color: #9dc1fb;
+        background: #f5f9ff;
+      }
+
+      &:focus-visible {
+        outline: 2px solid rgba(10, 102, 255, 0.35);
+        outline-offset: 1px;
+      }
+
+      &.primary {
+        color: #fff;
+        background: #0a66ff;
+        border-color: #0a66ff;
+
+        &:hover {
+          color: #fff;
+          background: #0958d9;
+          border-color: #0958d9;
+        }
+      }
+    }
+
+    &.is-recording {
+      border-color: #ffccc7;
+      background: #fffafa;
+    }
+  }
+  .chat-textarea.toolbar-compact {
+    .voice-btn {
+      width: 30px;
+      height: 30px;
+    }
+    .voice-bar {
+      left: 6px;
+      right: 6px;
+      gap: 6px;
+      padding: 5px 8px;
+      .voice-hint {
+        display: none;
+      }
+    }
+  }
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .voice-btn.recording,
+    .voice-rec-dot,
+    .voice-btn-spinner,
+    .voice-spinner {
+      animation: none;
+    }
   }
   .textarea-active{
     border-color: #98bdfa !important;
@@ -2825,11 +3198,54 @@
    background-color: #f0f6ff;
  }
 
+ /* 液态玻璃弹层：模型面板与 Token 用量面板共用（popover 挂载在 body 下，这里用固定颜色不依赖主题变量） */
+ .ai-model-panel,
+ .ai-usage-popover {
+   --antd-arrow-background-color: rgba(244, 249, 255, 0.82);
+
+   .ant-popover-inner {
+     position: relative;
+     overflow: hidden;
+     background-color: rgba(255, 255, 255, 0.42);
+     background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.68) 0%, rgba(235, 245, 255, 0.56) 55%, rgba(243, 247, 253, 0.42) 100%);
+     border: 1px solid rgba(255, 255, 255, 0.72);
+     border-radius: 14px;
+     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), inset 0 -1px 0 rgba(255, 255, 255, 0.35),
+       0 0 0 1px rgba(23, 43, 99, 0.06), 0 2px 6px rgba(10, 30, 70, 0.08), 0 18px 42px -16px rgba(10, 30, 70, 0.34);
+     backdrop-filter: blur(22px) saturate(180%);
+     -webkit-backdrop-filter: blur(22px) saturate(180%);
+
+     // 顶部高光 + 底部折射色，增强液态玻璃的通透与层次
+     &::before {
+       content: '';
+       position: absolute;
+       inset: 0;
+       pointer-events: none;
+       border-radius: inherit;
+       background: radial-gradient(120% 80% at 12% 0%, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0) 46%),
+         radial-gradient(90% 70% at 100% 100%, rgba(24, 144, 255, 0.16) 0%, rgba(24, 144, 255, 0) 60%);
+     }
+
+     > * {
+       position: relative;
+       z-index: 1;
+     }
+   }
+
+   .ant-popover-inner-content {
+     padding: 10px 12px;
+   }
+
+   .ant-popover-arrow::before {
+     background: rgba(244, 249, 255, 0.82);
+   }
+ }
+
  /* 模型 + 思考强度合并面板（popover 渲染在组件外，必须用非 scoped 全局样式） */
  .ai-model-panel {
    .model-panel {
-     min-width: 248px;
-     max-width: 300px;
+     min-width: 216px;
+     max-width: ~"min(288px, calc(100vw - 24px))";
      font-size: 13px;
 
      .mp-section {
@@ -2947,7 +3363,8 @@
  /* Token 消耗统计弹层（popover 渲染在组件外，必须用非 scoped 全局样式） */
  .ai-usage-popover {
    .usage-panel {
-     min-width: 240px;
+     min-width: 216px;
+     max-width: ~"min(272px, calc(100vw - 24px))";
      font-size: 12px;
 
      .usage-head {
