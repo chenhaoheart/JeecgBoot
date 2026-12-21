@@ -91,6 +91,11 @@ public interface IAiragChatService {
     Result<?> updateConversationSettings(com.alibaba.fastjson.JSONObject params);
 
     /**
+     * 归档/取消归档统一会话（归档后仍在统一历史列表的已归档分组可见）
+     */
+    Result<?> updateConversationArchive(String conversationId, Boolean archived);
+
+    /**
      * 清空消息
      * @param conversationId
      * @param sessionType

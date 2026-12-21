@@ -393,9 +393,17 @@
       .then((res) => {
         if (res.success && res.result && res.result.length > 0) {
           dataSource.value.history = res.result;
-          dataSource.value.active = res.result[0].id;
-          chatTitle.value = res.result[0].title;
-          chatActiveKey.value = 0;
+          // 默认打开最近的非归档会话；已归档会话保留在“已归档”分组中可恢复
+          const firstActive = res.result.find((item: any) => !item.archived);
+          if (firstActive) {
+            dataSource.value.active = firstActive.id;
+            chatTitle.value = firstActive.title;
+            chatActiveKey.value = res.result.indexOf(firstActive);
+          } else {
+            dataSource.value.active = '1002';
+            chatTitle.value = '新建聊天';
+            chatActiveKey.value = 0;
+          }
         } else {
           priming();
         }

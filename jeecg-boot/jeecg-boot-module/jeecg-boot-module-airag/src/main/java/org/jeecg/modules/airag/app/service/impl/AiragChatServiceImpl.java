@@ -260,6 +260,11 @@ public class AiragChatServiceImpl implements IAiragChatService {
             long nextRunId = sessionJson.getLongValue("runId") + 1;
             sessionJson.put("runId", nextRunId);
             sessionJson.put("cancelled", false);
+            // 继续已归档会话：自动恢复到主会话列表（与原报告助手行为一致）
+            if (Boolean.TRUE.equals(sessionJson.getBoolean("archived"))) {
+                sessionJson.put("archived", false);
+                chatConversation.setArchived(false);
+            }
             JSONObject rc = sessionJson.getJSONObject("reportContext");
             if (rc != null) {
                 rc.put("runId", nextRunId);
@@ -929,6 +934,19 @@ public class AiragChatServiceImpl implements IAiragChatService {
             }
         }
         unifiedChatSessionStore.save(user, session, false);
+        return Result.ok();
+    }
+
+    @Override
+    public Result<?> updateConversationArchive(String conversationId, Boolean archived) {
+        AssertUtils.assertNotEmpty("请选择会话", conversationId);
+        String user = currentChatUserKey();
+        JSONObject session = loadUnifiedSession(user, conversationId, null);
+        if (session == null) {
+            return Result.error("会话不存在或已删除");
+        }
+        session.put("archived", Boolean.TRUE.equals(archived));
+        unifiedChatSessionStore.save(user, session);
         return Result.ok();
     }
 

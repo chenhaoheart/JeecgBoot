@@ -245,6 +245,20 @@ public class AiragChatController {
     }
 
     /**
+     * 归档/取消归档统一会话
+     */
+    @IgnoreAuth
+    @PostMapping(value = "/conversation/archive")
+    public Result<?> updateConversationArchive(@RequestBody JSONObject params) {
+        String conversationId = params == null ? null : params.getString("conversationId");
+        if (conversationId == null || conversationId.isEmpty()) {
+            conversationId = params == null ? null : params.getString("id");
+        }
+        boolean archived = params != null && Boolean.TRUE.equals(params.getBoolean("archived"));
+        return chatService.updateConversationArchive(conversationId, archived);
+    }
+
+    /**
      * 获取消息
      *
      * @return 返回一个Result对象，包含消息的信息

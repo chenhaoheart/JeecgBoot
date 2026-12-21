@@ -32,13 +32,21 @@
     <div class="createArea">
       <a-button type="dashed" @click="handleCreate">新建聊天</a-button>
     </div>
+    <div class="session-tabs">
+      <span class="session-tab" :class="{ active: view === 'active' }" @click="view = 'active'">
+        会话<span v-if="activeList.length" class="tab-count">{{ activeList.length }}</span>
+      </span>
+      <span class="session-tab" :class="{ active: view === 'archived' }" @click="view = 'archived'">
+        已归档<span v-if="archivedList.length" class="tab-count">{{ archivedList.length }}</span>
+      </span>
+    </div>
     <div class="historyArea">
       <ul>
         <li
-          v-for="(item, index) in dataSource.history"
+          v-for="(item, index) in visibleList"
           :key="item.id"
           class="list"
-          :class="[item.id == dataSource.active ? 'active' : 'normal', dataSource.history.length == 1 ? 'last' : '']"
+          :class="[item.id == dataSource.active ? 'active' : 'normal', visibleList.length == 1 ? 'last' : '']"
           @click="handleToggleChat(item, index)"
         >
           <i class="icon message">
@@ -77,6 +85,20 @@
               ></path>
             </svg>
           </span>
+          <span
+            class="icon arc"
+            :title="item.archived ? '取消归档' : '归档（保留数据，可在已归档中恢复）'"
+            @click.stop="handleArchive(item, !item.archived)"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" role="img" class="iconify iconify--ri" width="1em" height="1em" viewBox="0 0 24 24">
+              <path
+                fill="currentColor"
+                :d="item.archived
+                  ? 'M12 5l-5 5h3v5h4v-5h3l-5-5zm-7-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm0 2v12h14V5H5z'
+                  : 'M4 3h16v4H4V3zm2 2v0h12V5H6zm-1 15V9h2v9h10V9h2v11H5zm4-7h6v2H9v-2z'"
+              ></path>
+            </svg>
+          </span>
           <span class="icon del">
             <a-popconfirm
               :overlayStyle="{ 'z-index': 9999 }"
@@ -96,6 +118,9 @@
           </span>
         </li>
       </ul>
+      <div v-if="!visibleList.length" class="session-empty">
+        {{ view === 'archived' ? '暂无归档会话' : '暂无会话' }}
+      </div>
     </div>
     <div class="left-footer" v-if="source!='chatJs'">
       AI客服由
@@ -108,7 +133,7 @@
 </template>
 
 <script setup lang="ts">
-  import { ref, watch } from 'vue';
+  import { computed, ref, watch } from 'vue';
   import { useRouter } from 'vue-router';
   import { defHttp } from '@/utils/http/axios';
   import { getFileAccessHttpUrl } from '@/utils/common/compUtils';
@@ -118,8 +143,13 @@
   const inputRef = ref(null);
   const router = useRouter();
   let inputValue = '';
+  const view = ref<'active' | 'archived'>('active');
+  const activeList = computed(() => (props.dataSource.history || []).filter((item: any) => !item.archived));
+  const archivedList = computed(() => (props.dataSource.history || []).filter((item: any) => !!item.archived));
+  const visibleList = computed(() => (view.value === 'archived' ? archivedList.value : activeList.value));
   //新建聊天
   const handleCreate = () => {
+    view.value = 'active';
     const uuid = getUuid();
     props.dataSource.history.unshift({ title: '新建聊天', id: uuid, isEdit: false, disabled: true });
     // 新建第一个(需要高亮选中)
@@ -198,6 +228,49 @@
     },{ isTransformResponse: false });
   }
 
+  /** 归档/取消归档统一会话（归档后进入“已归档”列表，数据与报告上下文完整保留） */
+  function handleArchive(item: any, archived: boolean) {
+    if (!item?.id) {
+      return;
+    }
+    defHttp
+      .post(
+        {
+          url: '/airag/chat/conversation/archive',
+          params: { conversationId: item.id, archived },
+        },
+        { isTransformResponse: false }
+      )
+      .then((res: any) => {
+        if (res && res.success === false) {
+          return;
+        }
+        item.archived = archived;
+        if (archived && item.id === props.dataSource.active) {
+          const next = (props.dataSource.history || []).find((x: any) => !x.archived && x.id !== item.id);
+          if (next) {
+            props.dataSource.active = next.id;
+            emit('click', next.title, 0);
+          } else {
+            handleCreate();
+          }
+        }
+      });
+  }
+
+  // 当前选中的会话被切到归档态时，自动切到对应分组
+  watch(
+    () => props.dataSource.active,
+    (id) => {
+      const hit = (props.dataSource.history || []).find((item: any) => item.id === id);
+      if (hit && hit.archived) {
+        view.value = 'archived';
+      } else if (hit && !hit.archived) {
+        view.value = 'active';
+      }
+    }
+  );
+
   /**
    * 获取图片
    */
@@ -258,9 +331,44 @@
       }
     }
     .historyArea ul li:hover {
-      .del {
+      .del,
+      .arc {
         display: block;
       }
+    }
+    .session-tabs {
+      display: flex;
+      gap: 4px;
+      padding: 0 20px 10px;
+      .session-tab {
+        flex: 1;
+        text-align: center;
+        padding: 5px 0;
+        font-size: 13px;
+        color: #98a2b3;
+        cursor: pointer;
+        border-bottom: 2px solid transparent;
+        transition: color 0.2s, border-color 0.2s;
+        &:hover {
+          color: rgba(0, 0, 0, 0.85);
+        }
+        &.active {
+          color: @primary-color;
+          font-weight: 500;
+          border-bottom-color: @primary-color;
+        }
+        .tab-count {
+          margin-left: 4px;
+          font-size: 10px;
+          color: #b8c0cc;
+        }
+      }
+    }
+    .session-empty {
+      padding: 24px 0;
+      font-size: 12px;
+      color: #b8c0cc;
+      text-align: center;
     }
     .createArea {
       padding: 20px;
@@ -295,13 +403,15 @@
     }
     .edit,
     .save,
-    .del {
+    .del,
+    .arc {
       display: none;
     }
     &.active {
       .edit,
       .save,
-      .del {
+      .del,
+      .arc {
         display: block;
       }
       &.last {
