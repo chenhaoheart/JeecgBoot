@@ -68,4 +68,10 @@ public final class RouteConstants {
     public static final String CFG_LLM_THRESHOLD = "llm_threshold";
     public static final String CFG_LLM_MAX_RETRIES = "llm_max_retries";
     public static final String CFG_ROUTE_ARGS_TEMPLATE = "route_args_system_template";
+
+    /** 通用智能体新建对话导航配置键（值存在 ai_agent_route_config） */
+    public static final String CFG_GUIDE_ENABLED = "agent_guide_enabled";
+    public static final String CFG_GUIDE_TITLE = "agent_guide_title";
+    public static final String CFG_GUIDE_SUBTITLE = "agent_guide_subtitle";
+    public static final String CFG_GUIDE_TIPS = "agent_guide_tips";
 }
