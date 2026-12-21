@@ -81,14 +81,20 @@ describe('AgentGuidePanel', () => {
     const groups = wrapper.findAll('.agent-guide-group');
     expect(groups.length).toBe(2);
     expect(groups[0].find('.agent-guide-group-title').text()).toBe('页面导航');
-    expect(groups[0].find('.agent-guide-group-desc').text()).toBe('打开系统功能页面');
+    // 分组说明不再作为可见文字展示，仅保留为标题 tooltip
+    expect(groups[0].find('.agent-guide-group-desc').exists()).toBe(false);
+    expect(groups[0].find('.agent-guide-group-head').attributes('title')).toBe('打开系统功能页面');
     expect(groups[0].find('.agent-guide-group-icon').attributes('data-icon')).toBe('ant-design:compass-outlined');
     expect(groups[1].find('.agent-guide-group-title').text()).toBe('普通问答');
 
     const items = groups[0].findAll('.agent-guide-item');
     expect(items.length).toBe(2);
     expect(items[0].find('.agent-guide-item-title').text()).toBe('打开一张图');
-    expect(items[0].find('.agent-guide-item-desc').text()).toBe('进入山洪灾害一张图');
+    // 卡片只展示关键 keyword（标题），说明只作为 tooltip
+    expect(items[0].find('.agent-guide-item-desc').exists()).toBe(false);
+    expect(items[0].text()).toBe('打开一张图');
+    expect(items[0].attributes('title')).toBe('进入山洪灾害一张图');
+    expect(items[1].attributes('title')).toBe('无结构化参数');
     expect(items[0].attributes('data-item-id')).toBe('g1');
   });
 
@@ -145,6 +151,7 @@ describe('AgentGuidePanel', () => {
     expect(item.exists()).toBe(true);
     expect(item.find('.agent-guide-item-icon').exists()).toBe(false);
     expect(item.find('.agent-guide-item-desc').exists()).toBe(false);
+    expect(item.attributes('title')).toBe('纯文本命令');
     expect(item.find('.agent-guide-item-title').text()).toBe('纯文本命令');
   });
 });
