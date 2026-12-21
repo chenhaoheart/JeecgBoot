@@ -61,10 +61,14 @@
               ></chatMessage>
             </div>
           </template>
+          <!-- 通用智能体新建对话导航：仅通用助手新建空会话且 guide 可用时展示 -->
+          <div v-if="showAgentGuide && agentGuide" class="agentGuideArea">
+            <AgentGuidePanel :guide="agentGuide" @select="handleAgentGuideSelect" />
+          </div>
         </div>
       </div>
       <div class="footer">
-        <div class="topArea">
+        <div class="topArea" v-if="!showAgentGuide">
           <presetQuestion @out-question="handleOutQuestion" :quickCommandData="quickCommandData"></presetQuestion>
         </div>
         <div class="bottomArea">
@@ -402,6 +406,8 @@
   import { useScroll } from './js/useScroll';
   import chatMessage from './chatMessage.vue';
   import presetQuestion from './presetQuestion.vue';
+  import AgentGuidePanel from './components/AgentGuidePanel.vue';
+  import type { AgentGuide, AgentGuideItem } from './generalAgent.api';
   import { CheckOutlined, DownOutlined } from '@ant-design/icons-vue';
   import { message, Tabs } from 'ant-design-vue';
   import './style/github-markdown.less';
@@ -425,7 +431,7 @@
     prefixCls: 'ai-chat-message',
   });
 
-  const props = defineProps(['uuid', 'prologue', 'formState', 'url', 'type','historyData','chatTitle','presetQuestion','quickCommandData','showAdvertising','hasExtraFlowInputs','conversationSettings','sessionType','usingContext','showContextButton','sessionMeta','hideHeader']);
+  const props = defineProps(['uuid', 'prologue', 'formState', 'url', 'type','historyData','chatTitle','presetQuestion','quickCommandData','showAdvertising','hasExtraFlowInputs','conversationSettings','sessionType','usingContext','showContextButton','sessionMeta','hideHeader','agentGuide']);
   const emit = defineEmits(['save','reload-message-title','edit-settings','toggle-using-context','agent-action','conversation-change','chat-title-change']);
   //【LHZP-1351】AI生成过程中用户向上滚动时不再强制滚动到底部
   const { scrollRef, scrollToBottom, scrollToBottomIfAuto } = useScroll();
@@ -442,6 +448,32 @@
 
   //聊天数据
   const chatData = ref<any>([]);
+  // ---------- 通用智能体新建对话导航（仅通用助手路径传入；普通应用为 null，不展示） ----------
+  const agentGuide = computed<AgentGuide | null>(() => (props.agentGuide as AgentGuide) || null);
+  // 是否有真实对话消息（topChat(prologue) 会插入 key='prologue' 的欢迎语，不能算作已有消息）
+  const hasConversationMessages = computed(() => {
+    const list = chatData.value || [];
+    return list.some((m: any) => m?.key !== 'prologue' && (m?.inversion === 'user' || m?.role === 'user' || m?.content || m?.role));
+  });
+  const showAgentGuide = computed(
+    () =>
+      !!agentGuide.value?.enabled &&
+      Array.isArray(agentGuide.value?.groups) &&
+      agentGuide.value.groups.length > 0 &&
+      !loading.value &&
+      !hasConversationMessages.value
+  );
+  function handleAgentGuideSelect(item: AgentGuideItem) {
+    const prompt = (item?.prompt || item?.title || '').trim();
+    if (!prompt) return;
+    if (item.routeCode && item.routeArgs && typeof item.routeArgs === 'object' && Object.keys(item.routeArgs).length > 0) {
+      // 复用现有结构化发送：走 routeDirect，仍然做权限/参数校验
+      onConversation(prompt, prompt, { routeCode: item.routeCode, routeArgs: item.routeArgs });
+    } else {
+      // 普通自然语言发送，走完整路由漏斗
+      onConversation(prompt);
+    }
+  }
   //应用数据
   const appData = ref<any>({});
   // 是否为系统默认助手页（/ai，未绑定具体AI应用）
@@ -2257,6 +2289,10 @@
     }
     .chatContentArea {
       padding: 10px;
+    }
+    .agentGuideArea {
+      padding: 4px 10px 18px;
+      box-sizing: border-box;
     }
   }
   .emptyArea {

@@ -19,7 +19,7 @@ export default {
     '^.+\\.vue$': '@vue/vue3-jest',
     '^.+\\.tsx?$': 'ts-jest',
   },
-  transformIgnorePatterns: ['<rootDir>/tests/__mocks__/', '/node_modules/'],
+  transformIgnorePatterns: ['/node_modules/'],
   // A map from regular expressions to module names that allow to stub out resources with a single module
   moduleNameMapper: {
     '\\.(vs|fs|vert|frag|glsl|jpg|jpeg|png|gif|eot|otf|webp|svg|ttf|woff|woff2|mp4|webm|wav|mp3|m4a|aac|oga)$':
@@ -27,6 +27,7 @@ export default {
     '\\.(sass|s?css|less)$': '<rootDir>/tests/__mocks__/styleMock.ts',
     '\\?worker$': '<rootDir>/tests/__mocks__/workerMock.ts',
     '^/@/(.*)$': '<rootDir>/src/$1',
+    '^@/(.*)$': '<rootDir>/src/$1',
   },
   testEnvironment: 'jsdom',
   verbose: true,

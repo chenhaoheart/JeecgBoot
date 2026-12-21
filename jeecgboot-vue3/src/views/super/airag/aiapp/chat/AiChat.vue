@@ -50,6 +50,7 @@
           :showContextButton="!isMultiSession"
           :sessionMeta="sessionMeta"
           :hide-header="hideChatHeader"
+          :agentGuide="agentGuide"
           @chat-title-change="handleChatTitleChange"
           @toggle-using-context="toggleUsingContext"
           @edit-settings="handleEditSettings"
@@ -87,7 +88,8 @@
   import { useAppInject } from "@/hooks/web/useAppInject";
   import Loading from '@/components/Loading/src/Loading.vue';
   import { getChatErrorMessage } from './chatError';
-  import { getGeneralAgentInfo } from './generalAgent.api';
+  import { getGeneralAgentInfo, getGeneralAgentGuide } from './generalAgent.api';
+  import type { AgentGuide } from './generalAgent.api';
   import {
     applyReportContext,
     applySessionMeta,
@@ -154,6 +156,8 @@
   const prologue = ref<string>('');
   //快捷指令
   const quickCommandData = ref<any>([]);
+  //通用智能体新建对话导航（仅通用助手路径加载，普通AI应用/分享页不加载）
+  const agentGuide = ref<AgentGuide | null>(null);
   //是否显示广告位
   const showAdvertising = ref<boolean>(false);
   //对话设置弹窗ref
@@ -436,6 +440,7 @@
     } else {
       //update-begin---author:zcode---date:20261219---for:【通用智能体】默认助手使用被标记为“通用智能体”的AI应用（提示词、模型、开场白在应用里配置）-----------
       loadGeneralAgent();
+      loadGeneralAgentGuide();
       //update-end---author:zcode---date:20261219---for:【通用智能体】默认助手使用被标记为“通用智能体”的AI应用（提示词、模型、开场白在应用里配置）-----------
     }
   });
@@ -463,12 +468,21 @@
   }
   //update-end---author:zcode---date:20261219---for:【通用智能体】默认助手使用被标记为“通用智能体”的AI应用（提示词、模型、开场白在应用里配置）-----------
 
+  /**
+   * 加载通用智能体新建对话导航（配置化命令）；失败/未登录时静默降级不展示。
+   */
+  async function loadGeneralAgentGuide() {
+    const guide = await getGeneralAgentGuide().catch(() => null);
+    agentGuide.value = guide?.enabled ? guide : null;
+  }
+
   onUnmounted(() => {
     chatData.value = [];
     chatTitle.value = "";
     prologue.value = ""
     presetQuestion.value = "";
     quickCommandData.value = [];
+    agentGuide.value = null;
   })
   
   /**
