@@ -157,11 +157,66 @@
         </div>
       </div>
     </div>
+
+    <!-- 文件预览：Word / Excel 弹窗内在线渲染，PDF / 图片 / 文本内嵌查看 -->
+    <a-modal
+      v-model:open="previewOpen"
+      :title="previewTitle"
+      :footer="null"
+      :width="1080"
+      centered
+      destroy-on-close
+      @cancel="closePreview"
+    >
+      <div class="pv-wrap">
+        <div class="pv-bar">
+          <a-spin v-if="previewLoading" size="small" />
+          <span v-if="previewLoading" class="pv-status">正在解析文件，请稍候…</span>
+          <template v-else-if="previewKind === 'sheet' && previewSheets.length > 1">
+            <div class="pv-tabs">
+              <button
+                v-for="(s, i) in previewSheets"
+                :key="s.name"
+                type="button"
+                class="pv-tab"
+                :class="{ active: previewSheetIndex === i }"
+                @click="previewSheetIndex = i"
+              >
+                {{ s.name }}
+              </button>
+            </div>
+          </template>
+          <span v-if="!previewLoading && previewSheetNote" class="pv-status">{{ previewSheetNote }}</span>
+          <span class="pv-grow"></span>
+          <a-button size="small" :disabled="!previewBlob" @click="downloadCurrent">下载原文件</a-button>
+        </div>
+        <div class="pv-body">
+          <div v-if="previewKind === 'docx'" ref="docxRef" class="pv-docx"></div>
+          <div v-else-if="previewKind === 'sheet' && !previewLoading" class="pv-sheet">
+            <table v-if="currentSheetRows.length" class="pv-table">
+              <tbody>
+                <tr v-for="(r, ri) in currentSheetRows" :key="ri">
+                  <td v-for="(c, ci) in r" :key="ci">{{ c }}</td>
+                </tr>
+              </tbody>
+            </table>
+            <a-empty v-else description="该工作表没有内容" />
+          </div>
+          <iframe v-else-if="previewKind === 'pdf' && !previewLoading" :src="previewUrl" class="pv-frame"></iframe>
+          <img v-else-if="previewKind === 'image' && !previewLoading" :src="previewUrl" class="pv-img" alt="预览图片" />
+          <pre v-else-if="previewKind === 'text' && !previewLoading" class="pv-text">{{ previewText }}</pre>
+          <div v-else-if="previewKind === 'unsupported' && !previewLoading" class="pv-unsupported">
+            <FileTextOutlined />
+            <div>{{ previewNote }}</div>
+          </div>
+        </div>
+      </div>
+    </a-modal>
   </div>
 </template>
 
 <script lang="ts" setup>
-  import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+  import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
   import type { Component } from 'vue';
   import { message, Modal } from 'ant-design-vue';
   import {
@@ -509,29 +564,180 @@
     await reload();
   }
 
+  // ---------- 文件预览（弹窗内在线渲染） ----------
+  const PREVIEW_MAX_ROWS = 300;
+  const PREVIEW_MAX_COLS = 60;
+  const previewOpen = ref(false);
+  const previewLoading = ref(false);
+  const previewTitle = ref('');
+  const previewKind = ref<'' | 'docx' | 'sheet' | 'pdf' | 'image' | 'text' | 'unsupported'>('');
+  const previewSheets = ref<Array<{ name: string; rows: string[][]; note: string }>>([]);
+  const previewSheetIndex = ref(0);
+  const previewUrl = ref('');
+  const previewText = ref('');
+  const previewNote = ref('');
+  const previewBlob = shallowRef<Blob | null>(null);
+  const docxRef = ref<HTMLElement>();
+  let previewSeq = 0;
+
+  const currentSheetRows = computed(() => previewSheets.value[previewSheetIndex.value]?.rows || []);
+  const previewSheetNote = computed(() => {
+    const list = previewSheets.value;
+    if (previewKind.value !== 'sheet' || !list.length) {
+      return '';
+    }
+    const cur = list[previewSheetIndex.value];
+    const total = list.length > 1 ? `共 ${list.length} 个工作表；` : '';
+    return total + (cur?.note || '');
+  });
+
+  function resetPreview() {
+    if (previewUrl.value) {
+      URL.revokeObjectURL(previewUrl.value);
+      previewUrl.value = '';
+    }
+    previewKind.value = '';
+    previewSheets.value = [];
+    previewSheetIndex.value = 0;
+    previewText.value = '';
+    previewNote.value = '';
+    previewLoading.value = false;
+    if (docxRef.value) {
+      docxRef.value.innerHTML = '';
+    }
+  }
+
+  function closePreview() {
+    previewSeq++;
+    resetPreview();
+    previewBlob.value = null;
+  }
+
+  function downloadCurrent() {
+    const blob = previewBlob.value;
+    if (!blob) {
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = previewTitle.value || 'material';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  }
+
   async function preview(row: IMaterial) {
+    let blob: Blob;
     try {
-      const blob = (await previewMaterialBlob(row.id, conversationId.value, reportId.value || undefined)) as Blob;
-      const url = URL.createObjectURL(blob);
-      const ext = (row.ext || '').toLowerCase();
-      // Office 文档浏览器无法内联预览，直接用 <a download> 打开/下载；
-      // 该方式在内置浏览器中也可靠，避免 window.open 被拦截导致“无反应”。
-      const inlineExt = ['pdf', 'txt', 'md', 'jpg', 'jpeg', 'png', 'webp', 'bmp', 'gif'];
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = row.fileName || `material.${ext || 'bin'}`;
-      if (inlineExt.includes(ext)) {
-        // 图片/PDF/文本尝试新标签预览
-        link.target = '_blank';
-        link.removeAttribute('download');
-      }
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      blob = (await previewMaterialBlob(row.id, conversationId.value, reportId.value || undefined)) as Blob;
     } catch {
       message.error('预览失败');
+      return;
     }
+    const ext = (row.ext || row.fileName?.split('.').pop() || '').toLowerCase();
+    closePreview();
+    const seq = ++previewSeq;
+    previewBlob.value = blob;
+    previewTitle.value = row.fileName || '文件预览';
+    previewOpen.value = true;
+
+    if (['doc', 'docx'].includes(ext)) {
+      if (ext === 'doc') {
+        previewKind.value = 'unsupported';
+        previewNote.value = '旧版 .doc 暂不支持在线预览，请下载原文件查看';
+        return;
+      }
+      previewKind.value = 'docx';
+      previewLoading.value = true;
+      try {
+        const { renderAsync } = await import('docx-preview');
+        await nextTick();
+        if (seq !== previewSeq) return;
+        const container = docxRef.value;
+        if (!container) throw new Error('preview container not found');
+        container.innerHTML = '';
+        await renderAsync(blob, container, null, {
+          className: 'docx',
+          inWrapper: true,
+          ignoreWidth: false,
+          ignoreHeight: true,
+          ignoreFonts: false,
+          breakPages: true,
+          useBase64URL: true,
+        } as any);
+      } catch (e) {
+        console.warn('[material preview] docx render failed', e);
+        if (seq === previewSeq) {
+          previewKind.value = 'unsupported';
+          previewNote.value = 'Word 在线渲染失败，请下载原文件查看';
+        }
+      } finally {
+        if (seq === previewSeq) previewLoading.value = false;
+      }
+      return;
+    }
+
+    if (['xls', 'xlsx'].includes(ext)) {
+      previewKind.value = 'sheet';
+      previewLoading.value = true;
+      try {
+        const XLSX: any = await import('xlsx');
+        const wb = XLSX.read(await blob.arrayBuffer(), { type: 'array', cellDates: true });
+        if (seq !== previewSeq) return;
+        previewSheets.value = wb.SheetNames.map((name: string) => {
+          const ws = wb.Sheets[name];
+          const all: any[][] = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: false }) || [];
+          const rowsCut = all.length > PREVIEW_MAX_ROWS;
+          const maxCols = all.reduce((m: number, r: any) => Math.max(m, Array.isArray(r) ? r.length : 0), 0);
+          const colsCut = maxCols > PREVIEW_MAX_COLS;
+          const rows = all.slice(0, PREVIEW_MAX_ROWS).map((r: any) =>
+            (Array.isArray(r) ? r : [])
+              .slice(0, PREVIEW_MAX_COLS)
+              .map((c: any) => (c == null ? '' : String(c)))
+          );
+          const notes: string[] = [];
+          if (rowsCut) notes.push(`仅预览前 ${PREVIEW_MAX_ROWS} 行`);
+          if (colsCut) notes.push(`仅预览前 ${PREVIEW_MAX_COLS} 列`);
+          return { name, rows, note: notes.join('，') };
+        });
+        previewSheetIndex.value = 0;
+      } catch (e) {
+        console.warn('[material preview] excel parse failed', e);
+        if (seq === previewSeq) {
+          previewKind.value = 'unsupported';
+          previewNote.value = 'Excel 在线解析失败，请下载原文件查看';
+        }
+      } finally {
+        if (seq === previewSeq) previewLoading.value = false;
+      }
+      return;
+    }
+
+    if (ext === 'pdf') {
+      previewKind.value = 'pdf';
+      previewUrl.value = URL.createObjectURL(blob);
+      return;
+    }
+    if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'].includes(ext)) {
+      previewKind.value = 'image';
+      previewUrl.value = URL.createObjectURL(blob);
+      return;
+    }
+    if (['txt', 'md', 'csv', 'log'].includes(ext)) {
+      previewKind.value = 'text';
+      try {
+        previewText.value = await blob.text();
+        previewNote.value = `共 ${previewText.value.length} 字符`;
+      } catch {
+        previewKind.value = 'unsupported';
+        previewNote.value = '文本读取失败，请下载原文件查看';
+      }
+      return;
+    }
+    previewKind.value = 'unsupported';
+    previewNote.value = '该类型文件暂不支持在线预览，请下载原文件查看';
   }
 
   async function saveTaskMeta() {
@@ -718,6 +924,7 @@
   onUnmounted(() => {
     if (timer) clearInterval(timer);
     if (stopBus) stopBus();
+    closePreview();
   });
 </script>
 
@@ -1136,5 +1343,150 @@
     .ant-btn {
       border-radius: 8px;
     }
+  }
+
+  /* 资料文件预览弹窗 */
+  .pv-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .pv-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    align-items: center;
+    min-height: 28px;
+  }
+
+  .pv-status {
+    font-size: 12px;
+    color: #667085;
+  }
+
+  .pv-grow {
+    flex: 1;
+  }
+
+  .pv-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    max-width: 800px;
+    max-height: 64px;
+    overflow-y: auto;
+  }
+
+  .pv-tab {
+    padding: 2px 10px;
+    font-size: 12px;
+    line-height: 20px;
+    color: #475467;
+    white-space: nowrap;
+    cursor: pointer;
+    background: #f5f7fa;
+    border: 1px solid #e4e7ec;
+    border-radius: 999px;
+    transition:
+      color 0.15s,
+      background-color 0.15s,
+      border-color 0.15s;
+
+    &:hover {
+      color: @primary-color;
+      border-color: fade(@primary-color, 40%);
+    }
+
+    &.active {
+      color: #fff;
+      background: @primary-color;
+      border-color: @primary-color;
+    }
+  }
+
+  .pv-body {
+    height: 68vh;
+    padding: 10px;
+    overflow: auto;
+    background: #f6f8fb;
+    border: 1px solid #eaecf0;
+    border-radius: 10px;
+  }
+
+  .pv-docx {
+    min-height: 100%;
+
+    :deep(.docx-wrapper) {
+      padding: 12px 0;
+      background: #eef1f5;
+    }
+
+    :deep(.docx-wrapper > section.docx) {
+      margin-bottom: 14px;
+      box-shadow: 0 2px 10px rgba(16, 33, 61, 0.12);
+    }
+  }
+
+  .pv-sheet {
+    display: inline-block;
+    min-width: 100%;
+    background: #fff;
+    border-radius: 6px;
+  }
+
+  .pv-table {
+    font-size: 12px;
+    color: #1f2937;
+    white-space: nowrap;
+    border-collapse: collapse;
+    background: #fff;
+
+    td {
+      max-width: 320px;
+      padding: 4px 8px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      vertical-align: middle;
+      border: 1px solid #e5e7eb;
+    }
+
+    tr:first-child td {
+      font-weight: 600;
+      background: #f5f8ff;
+    }
+  }
+
+  .pv-frame {
+    display: block;
+    width: 100%;
+    height: 66vh;
+    border: 0;
+  }
+
+  .pv-img {
+    display: block;
+    max-width: 100%;
+    margin: 0 auto;
+  }
+
+  .pv-text {
+    margin: 0;
+    font-family: Consolas, 'Courier New', monospace;
+    font-size: 12px;
+    line-height: 1.7;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  .pv-unsupported {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    font-size: 13px;
+    color: #667085;
   }
 </style>

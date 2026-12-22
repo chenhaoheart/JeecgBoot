@@ -47,15 +47,17 @@ public class ShReportDashboardService {
         out.put("byStatus", List.of());
         out.put("recent", List.of());
         try {
+            // 报告身份统一键：资料独立任务按 report_id，旧流域报告按 lybm，兜底 batch_no
+            String taskKey = "COALESCE(NULLIF(report_id, ''), NULLIF(lybm, ''), batch_no)";
             int full = pgQueryService.queryInt(
                     "SELECT COUNT(*) FROM ("
-                            + " SELECT lybm FROM sh_report_chapter"
+                            + " SELECT " + taskKey + " AS task_key FROM sh_report_chapter"
                             + " WHERE status IN ('" + ShReportConstants.STATUS_PENDING + "','"
                             + ShReportConstants.STATUS_PASS + "','" + ShReportConstants.STATUS_REJECT + "')"
-                            + " GROUP BY lybm HAVING COUNT(DISTINCT chapter_no) >= " + ShReportConstants.CHAPTER_COUNT
+                            + " GROUP BY 1 HAVING COUNT(DISTINCT chapter_no) >= " + ShReportConstants.CHAPTER_COUNT
                             + ") t");
             int watersheds = pgQueryService.queryInt(
-                    "SELECT COUNT(DISTINCT lybm) FROM sh_report_chapter"
+                    "SELECT COUNT(DISTINCT " + taskKey + ") FROM sh_report_chapter"
                             + " WHERE content IS NOT NULL AND btrim(content) <> ''");
             int chapters = pgQueryService.queryInt("SELECT COUNT(*) FROM sh_report_chapter");
             List<Map<String, Object>> byStatus = new ArrayList<>();
@@ -69,14 +71,15 @@ public class ShReportDashboardService {
             }
             List<Map<String, Object>> recent = new ArrayList<>();
             for (Map<String, Object> row : pgQueryService.queryForList(
-                    "SELECT batch_no, lybm, MAX(lymc) AS lymc, COUNT(DISTINCT chapter_no) AS chapters,"
+                    "SELECT batch_no, lybm, report_id, MAX(lymc) AS lymc, COUNT(DISTINCT chapter_no) AS chapters,"
                             + " SUM(CASE WHEN status='" + ShReportConstants.STATUS_PASS + "' THEN 1 ELSE 0 END) AS passed,"
                             + " SUM(CASE WHEN status='" + ShReportConstants.STATUS_PENDING + "' THEN 1 ELSE 0 END) AS pending,"
                             + " SUM(CASE WHEN status='" + ShReportConstants.STATUS_FAILED + "' THEN 1 ELSE 0 END) AS failed,"
                             + " MAX(update_time) AS update_time"
-                            + " FROM sh_report_chapter GROUP BY batch_no, lybm"
+                            + " FROM sh_report_chapter GROUP BY batch_no, lybm, report_id"
                             + " ORDER BY MAX(update_time) DESC NULLS LAST")) {
                 Map<String, Object> item = new LinkedHashMap<>();
+                item.put("reportId", str(row.get("report_id")));
                 item.put("batchNo", str(row.get("batch_no")));
                 item.put("lybm", str(row.get("lybm")));
                 item.put("lymc", str(row.get("lymc")));

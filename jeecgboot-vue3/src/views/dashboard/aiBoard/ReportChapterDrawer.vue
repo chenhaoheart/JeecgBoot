@@ -15,16 +15,19 @@
     <a-spin :spinning="loading">
       <a-empty v-if="!loading && !chapters.length" description="这一批还没有章节" />
       <div v-for="ch in chapters" :key="ch.id || ch.chapterNo" class="ch">
-        <div class="ch-head">
+        <div class="ch-head" :class="{ open: expanded[ch.id || ch.chapterNo] }" @click="toggle(ch)">
           <span class="ch-no">{{ ch.chapterNo }}</span>
           <span class="ch-name">{{ ch.chapterName }}</span>
           <span class="st" :style="{ color: statusMeta(ch.status).color, background: statusMeta(ch.status).bg }">{{ ch.status }}</span>
           <span class="ch-time">{{ shortTime(ch.updateTime) }}</span>
+          <CaretDownOutlined class="ch-caret" :class="{ open: expanded[ch.id || ch.chapterNo] }" />
         </div>
-        <div v-if="ch.status === '失败' && ch.failReason" class="fail">失败原因：{{ ch.failReason }}</div>
-        <div class="ch-body">
-          <MarkdownViewer :value="ch.content || '（暂无内容）'" />
-        </div>
+        <template v-if="expanded[ch.id || ch.chapterNo]">
+          <div v-if="ch.status === '失败' && ch.failReason" class="fail">失败原因：{{ ch.failReason }}</div>
+          <div class="ch-body">
+            <MarkdownViewer :value="ch.content || '（暂无内容）'" />
+          </div>
+        </template>
       </div>
     </a-spin>
 
@@ -42,8 +45,9 @@
 </template>
 
 <script lang="ts" setup>
-  import { computed, ref, watch } from 'vue';
+  import { computed, reactive, ref, watch } from 'vue';
   import { message } from 'ant-design-vue';
+  import { CaretDownOutlined } from '@ant-design/icons-vue';
   import { MarkdownViewer } from '/@/components/Markdown';
   import { downloadReport, getChapterList, IChapter } from '/@/views/super/airag/shreport/ShReportAssistant.api';
   import { shortTime, statusMeta } from '/@/views/super/airag/shreport/components/reportStatus';
@@ -57,6 +61,13 @@
   const chapters = ref<IChapter[]>([]);
   const pickerOpen = ref(false);
   const picked = ref<number[]>([]);
+  /** 章节折叠状态：默认收起，点击标题展开 */
+  const expanded = reactive<Record<string, boolean>>({});
+
+  function toggle(ch: IChapter) {
+    const key = ch.id || String(ch.chapterNo);
+    expanded[key] = !expanded[key];
+  }
 
   const title = computed(() => props.report?.lymc || props.report?.lybm || '报告章节');
   const exportable = computed(() => chapters.value.filter(canExport));
@@ -67,15 +78,16 @@
 
   async function load() {
     const report = props.report;
-    if (!report?.batchNo || !report.lybm) {
+    if (!report?.batchNo && !report?.reportId) {
       chapters.value = [];
       return;
     }
     loading.value = true;
     try {
-      chapters.value = (await getChapterList(report.batchNo, report.lybm)) || [];
+      chapters.value = (await getChapterList(report.batchNo, report.lybm || undefined, report.reportId || undefined)) || [];
       chapters.value.sort((a, b) => a.chapterNo - b.chapterNo);
       picked.value = exportable.value.map((ch) => ch.chapterNo);
+      Object.keys(expanded).forEach((k) => delete expanded[k]);
     } finally {
       loading.value = false;
     }
@@ -83,12 +95,12 @@
 
   async function saveWord(nos?: number[]) {
     const report = props.report;
-    if (!report?.batchNo || !report.lybm) {
+    if (!report?.batchNo && !report?.reportId) {
       return;
     }
     exporting.value = true;
     try {
-      const blob = await downloadReport(report.batchNo, report.lybm, nos);
+      const blob = await downloadReport(report.batchNo, report.lybm || undefined, nos, report.reportId || undefined);
       const url = window.URL.createObjectURL(new Blob([blob as BlobPart]));
       const link = document.createElement('a');
       const name = report.lymc || report.lybm;
@@ -119,7 +131,7 @@
   }
 
   watch(
-    () => [props.open, props.report?.batchNo, props.report?.lybm],
+    () => [props.open, props.report?.batchNo, props.report?.lybm, props.report?.reportId],
     () => {
       if (props.open) {
         load();
@@ -152,6 +164,24 @@
     gap: 8px;
     padding: 10px 12px;
     background: #fafafa;
+    cursor: pointer;
+    user-select: none;
+    transition: background-color 0.18s;
+
+    &:hover,
+    &.open {
+      background: #f0f6ff;
+    }
+  }
+  .ch-caret {
+    flex: none;
+    color: rgba(0, 0, 0, 0.45);
+    font-size: 12px;
+    transition: transform 0.2s;
+
+    &.open {
+      transform: rotate(180deg);
+    }
   }
   .ch-no {
     width: 22px;

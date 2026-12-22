@@ -45,6 +45,7 @@
     "cropperjs": "^1.6.2",
     "crypto-js": "^4.2.0",
     "dayjs": "^1.11.21",
+    "docx-preview": "0.4.1",
     "dom-align": "^1.12.4",
     "echarts": "^5.6.0",
     "emoji-mart-vue-fast": "^15.0.5",
@@ -89,6 +90,7 @@
     "vxe-table": "4.13.31",
     "vxe-table-plugin-antd": "4.0.8",
     "xe-utils": "3.5.26",
+    "xlsx": "0.18.5",
     "xss": "^1.0.15"
   },
   "devDependencies": {

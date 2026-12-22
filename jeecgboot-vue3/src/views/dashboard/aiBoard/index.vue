@@ -56,12 +56,15 @@
           <a-table
             :columns="reportColumns"
             :data-source="filteredReports"
-            :pagination="{ pageSize: 8, showSizeChanger: false }"
+            :pagination="reportPagination"
+            :scroll="{ x: 760 }"
             size="small"
             :row-key="reportKey"
+            @change="onReportTableChange"
           >
-            <template #bodyCell="{ column, record }">
-              <template v-if="column.key === 'lymc'">{{ record.lymc || record.lybm }}</template>
+            <template #bodyCell="{ column, record, index }">
+              <template v-if="column.key === 'index'">{{ (reportPagination.current - 1) * reportPagination.pageSize + index + 1 }}</template>
+              <template v-else-if="column.key === 'lymc'">{{ record.lymc || record.lybm }}</template>
               <template v-else-if="column.key === 'action'">
                 <a @click="openReport(record)">预览</a>
                 <a-divider type="vertical" />
@@ -135,7 +138,7 @@
 </template>
 
 <script lang="ts" setup>
-  import { computed, onMounted, ref } from 'vue';
+  import { computed, onMounted, reactive, ref, watch } from 'vue';
   import { useRouter } from 'vue-router';
   import Pie from '/@/components/chart/Pie.vue';
   import Bar from '/@/components/chart/Bar.vue';
@@ -247,15 +250,17 @@
   const keyword = ref('');
   const drawerOpen = ref(false);
   const activeReport = ref<ReportRecent | null>(null);
+  const reportPagination = reactive({ current: 1, pageSize: 8, showSizeChanger: false });
   const reportColumns = [
+    { title: '序号', key: 'index', width: 50, align: 'center', fixed: 'left' },
     { title: '流域', key: 'lymc', ellipsis: true },
-    { title: '批次', dataIndex: 'batchNo', width: 150, ellipsis: true },
-    { title: '章节', dataIndex: 'chapters', width: 60 },
-    { title: '已通过', dataIndex: 'passed', width: 70 },
-    { title: '待审核', dataIndex: 'pending', width: 70 },
-    { title: '失败', dataIndex: 'failed', width: 60 },
-    { title: '更新时间', dataIndex: 'updateTime', width: 140 },
-    { title: '操作', key: 'action', width: 110 },
+    { title: '批次', dataIndex: 'batchNo', width: 130, ellipsis: true },
+    { title: '章节', dataIndex: 'chapters', width: 54, align: 'center' },
+    { title: '已通过', dataIndex: 'passed', width: 60, align: 'center' },
+    { title: '待审核', dataIndex: 'pending', width: 60, align: 'center' },
+    { title: '失败', dataIndex: 'failed', width: 50, align: 'center' },
+    { title: '更新时间', dataIndex: 'updateTime', width: 130, ellipsis: true },
+    { title: '操作', key: 'action', width: 100, align: 'center', fixed: 'right' },
   ];
   const kbColumns = [
     { title: '知识库', dataIndex: 'name', ellipsis: true },
@@ -307,8 +312,18 @@
     return recent.value.filter((item) => `${item.lymc || ''} ${item.lybm || ''} ${item.batchNo || ''}`.includes(q));
   });
 
+  // 搜索条件变化时回到第一页，避免停留在空页
+  watch(keyword, () => {
+    reportPagination.current = 1;
+  });
+
+  function onReportTableChange(pagination: any) {
+    reportPagination.current = pagination?.current || 1;
+  }
+
   function reportKey(row: ReportRecent) {
-    return `${row.batchNo || ''}-${row.lybm || ''}`;
+    // 资料独立报告任务以 reportId 为主键；旧流域报告继续用批次+流域
+    return row.reportId || `${row.batchNo || ''}-${row.lybm || ''}`;
   }
 
   function openReport(row: ReportRecent) {
@@ -321,12 +336,12 @@
   }
 
   async function exportReport(row: ReportRecent) {
-    if (!row.batchNo || !row.lybm) {
-      message.warning('这条记录缺少批次或流域，无法导出');
+    if (!row.batchNo && !row.reportId) {
+      message.warning('这条记录缺少批次或报告任务，无法导出');
       return;
     }
     try {
-      const blob = await downloadReport(row.batchNo, row.lybm);
+      const blob = await downloadReport(row.batchNo, row.lybm || undefined, undefined, row.reportId || undefined);
       const url = window.URL.createObjectURL(new Blob([blob as BlobPart]));
       const link = document.createElement('a');
       link.href = url;

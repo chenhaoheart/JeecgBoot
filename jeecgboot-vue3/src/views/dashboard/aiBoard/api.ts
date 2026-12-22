@@ -6,6 +6,8 @@ export interface NameValue {
 }
 
 export interface ReportRecent {
+  /** 资料独立报告任务主键（旧流域模式为空） */
+  reportId?: string;
   batchNo: string;
   lybm: string;
   lymc: string;
