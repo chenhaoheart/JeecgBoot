@@ -19,6 +19,9 @@ import org.jeecg.modules.airag.shreport.component.ShReportSessionStore;
 import org.jeecg.modules.airag.shreport.material.MaterialChapterTagger;
 import org.jeecg.modules.airag.shreport.material.MaterialDocExtractor;
 import org.jeecg.modules.airag.shreport.material.MaterialExcelExtractor;
+import org.jeecg.modules.airag.shreport.materialagent.ReportMetaInferenceService;
+import org.jeecg.modules.airag.shreport.task.ReportTask;
+import org.jeecg.modules.airag.shreport.task.ReportTaskService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -83,6 +86,12 @@ public class ShReportMaterialService {
     @Autowired
     private ShReportConcurrencyLimiter concurrencyLimiter;
 
+    @Autowired(required = false)
+    private ReportTaskService reportTaskService;
+
+    @Autowired(required = false)
+    private ReportMetaInferenceService metaInferenceService;
+
     @Value("${jeecg.path.upload:}")
     private String uploadPath;
 
@@ -129,6 +138,7 @@ public class ShReportMaterialService {
         try {
             pgQuery.execute("CREATE TABLE IF NOT EXISTS sh_report_material ("
                     + "id BIGSERIAL PRIMARY KEY, "
+                    + "report_id TEXT, "
                     + "lybm TEXT, "
                     + "lymc TEXT, "
                     + "batch_no TEXT, "
@@ -162,6 +172,9 @@ public class ShReportMaterialService {
                 pgQuery.execute("ALTER TABLE sh_report_material ADD COLUMN IF NOT EXISTS analysis_status TEXT DEFAULT 'pending'");
                 pgQuery.execute("ALTER TABLE sh_report_material ADD COLUMN IF NOT EXISTS analysis_version TEXT");
                 pgQuery.execute("ALTER TABLE sh_report_material ADD COLUMN IF NOT EXISTS analyzed_at TIMESTAMP");
+                pgQuery.execute("ALTER TABLE sh_report_material ADD COLUMN IF NOT EXISTS report_id TEXT");
+                pgQuery.execute("CREATE INDEX IF NOT EXISTS idx_sh_report_material_report "
+                        + "ON sh_report_material (report_id)");
             } catch (Exception ignore) {
                 // 新表已含该列
             }
@@ -192,6 +205,16 @@ public class ShReportMaterialService {
 
     public Map<String, Object> upload(MultipartFile file, String conversationId, String lybmParam,
                                       String lymcParam, String batchNoParam, String category, String chapterNos) {
+        return upload(file, conversationId, null, lybmParam, lymcParam, batchNoParam, category, chapterNos);
+    }
+
+    /**
+     * 上传资料（支持资料独立报告任务 reportId；旧接口只传 lybm 仍兼容）。
+     * 未传 reportId 且未传 lybm 时，按 conversationId 自动确保当前资料报告任务。
+     */
+    public Map<String, Object> upload(MultipartFile file, String conversationId, String reportIdParam,
+                                      String lybmParam, String lymcParam, String batchNoParam,
+                                      String category, String chapterNos) {
         ensureEnabled();
         if (file == null || file.isEmpty()) {
             throw new IllegalArgumentException("请选择文件");
@@ -210,17 +233,53 @@ public class ShReportMaterialService {
             throw new IllegalArgumentException("文件超过 " + maxSizeMb + "MB");
         }
         JSONObject ctx = conversationId == null ? null : sessionStore.get(conversationId);
-        String lybm = firstNonBlank(lybmParam, ctx == null ? null : ctx.getString("lybm"));
-        String lymc = firstNonBlank(lymcParam, ctx == null ? null : ctx.getString("lymc"));
+        String reportId = blankToNull(reportIdParam);
+        String ctxLybm = ctx == null ? null : ctx.getString("lybm");
+        String ctxReportId = ctx == null ? null : ctx.getString("reportId");
+        // 未显式指定报告任务且当前会话未绑定旧流域 -> 走资料独立任务（首次上传自动创建）
+        if (reportId == null && blankToNull(lybmParam) == null && blankToNull(ctxLybm) == null
+                && reportTaskService != null && conversationId != null && !conversationId.isBlank()) {
+            if (blankToNull(ctxReportId) != null) {
+                reportId = ctxReportId;
+            } else {
+                String userId = null;
+                try {
+                    userId = sessionStore.resolveUser(conversationId);
+                } catch (Exception ignore) {
+                }
+                ReportTask task = reportTaskService.ensureForConversation(conversationId, userId, null);
+                if (task != null) {
+                    reportId = task.getReportId();
+                }
+            }
+        }
+        String lybm = firstNonBlank(lybmParam, reportId == null ? ctxLybm : null);
+        String lymc = firstNonBlank(lymcParam, reportId == null ? (ctx == null ? null : ctx.getString("lymc")) : null);
+        ReportTask task = null;
+        if (reportId != null && reportTaskService != null) {
+            task = reportTaskService.get(reportId);
+            if (task == null) {
+                throw new IllegalArgumentException("资料报告任务不存在：" + reportId);
+            }
+            if (task.isHybrid()) {
+                lybm = firstNonBlank(lybm, task.getLybm());
+                lymc = firstNonBlank(lymc, task.getLymc());
+            }
+        }
         // 流域资料默认按流域沉淀（batch_no 为空），可跨批次/跨会话复用；只有显式传 batchNo 才绑定批次
         String batchNo = blankToNull(batchNoParam);
-        if (lybm == null || lybm.isBlank()) {
+        if (reportId == null && (lybm == null || lybm.isBlank())) {
             throw new IllegalArgumentException("请先绑定流域再上传资料");
         }
-        if (lybm.contains("..") || lybm.contains("/") || lybm.contains("\\")) {
+        if (lybm != null && (lybm.contains("..") || lybm.contains("/") || lybm.contains("\\"))) {
             throw new IllegalArgumentException("流域编码非法");
         }
-        String bizPath = "shreport/material/" + lybm.trim();
+        if (reportId != null && (reportId.contains("..") || reportId.contains("/") || reportId.contains("\\"))) {
+            throw new IllegalArgumentException("报告任务 ID 非法");
+        }
+        String bizPath = reportId != null
+                ? "shreport/material/task/" + reportId.trim()
+                : "shreport/material/" + lybm.trim();
         try {
             SsrfFileTypeFilter.checkUploadFileType(file, bizPath);
         } catch (Exception e) {
@@ -240,26 +299,65 @@ public class ShReportMaterialService {
         String user = currentUser();
         String modelId = ctx == null ? null : ctx.getString("modelId");
         Long id = pgQuery.queryForObject(
-                "INSERT INTO sh_report_material (lybm,lymc,batch_no,file_name,file_path,file_type,ext,file_size,"
+                "INSERT INTO sh_report_material (report_id,lybm,lymc,batch_no,file_name,file_path,file_type,ext,file_size,"
                         + "category,chapter_nos,auto_tagged,parse_status,model_id,create_by,create_time,update_time,deleted) "
-                        + "VALUES (?,?,?,?,?,?,?,?,?,?,0,'pending',?,?,NOW(),NOW(),0) RETURNING id",
+                        + "VALUES (?,?,?,?,?,?,?,?,?,?,?,0,'pending',?,?,NOW(),NOW(),0) RETURNING id",
                 Long.class,
-                lybm, lymc, blankToNull(batchNo), orig.replace('\\', '/'), saved, fileType, ext, file.getSize(),
+                blankToNull(reportId), blankToNull(lybm), blankToNull(lymc), batchNo,
+                orig.replace('\\', '/'), saved, fileType, ext, file.getSize(),
                 blankToNull(category), blankToNull(chapterNos), blankToNull(modelId), user);
         submitParse(id);
         return getPublic(id);
     }
 
     public List<Map<String, Object>> list(String conversationId, String lybmParam, String batchNoParam) {
+        return list(conversationId, null, lybmParam, batchNoParam);
+    }
+
+    /** 资料列表：reportId 优先；未传时按会话当前任务/旧流域兼容查询 */
+    public List<Map<String, Object>> list(String conversationId, String reportIdParam,
+                                          String lybmParam, String batchNoParam) {
         ensureEnabled();
         JSONObject ctx = conversationId == null ? null : sessionStore.get(conversationId);
+        String reportId = blankToNull(reportIdParam);
+        if (reportId == null && blankToNull(lybmParam) == null && ctx != null) {
+            reportId = blankToNull(ctx.getString("reportId"));
+        }
+        if (reportId == null && blankToNull(lybmParam) == null && ctx != null
+                && blankToNull(ctx.getString("lybm")) == null && reportTaskService != null) {
+            // 新会话尚无任务：不自动建任务，只返回空
+        }
+        if (reportId != null) {
+            List<Map<String, Object>> rows = pgQuery.queryForList(
+                    "SELECT id, report_id, lybm, lymc, batch_no, file_name, file_path, file_type, ext, file_size, category, "
+                            + "chapter_nos, auto_tagged, data_override, parse_status, analysis_status, analyzed_at, "
+                            + "content_summary, fail_reason, create_by, create_time, update_time "
+                            + "FROM sh_report_material WHERE deleted=0 AND report_id=? ORDER BY create_time DESC",
+                    reportId);
+            List<Map<String, Object>> out = new ArrayList<>();
+            String reportName = null;
+            if (reportTaskService != null) {
+                ReportTask task = reportTaskService.get(reportId);
+                if (task != null) {
+                    reportName = ReportTaskService.displayName(task);
+                }
+            }
+            for (Map<String, Object> r : rows) {
+                Map<String, Object> m = toPublic(r);
+                if (reportName != null) {
+                    m.put("reportName", reportName);
+                }
+                out.add(m);
+            }
+            return out;
+        }
         String lybm = firstNonBlank(lybmParam, ctx == null ? null : ctx.getString("lybm"));
         String batchNo = firstNonBlank(batchNoParam, ctx == null ? null : ctx.getString("batchNo"));
         if (lybm == null || lybm.isBlank()) {
             return List.of();
         }
         List<Map<String, Object>> rows = pgQuery.queryForList(
-                "SELECT id, lybm, lymc, batch_no, file_name, file_path, file_type, ext, file_size, category, "
+                "SELECT id, report_id, lybm, lymc, batch_no, file_name, file_path, file_type, ext, file_size, category, "
                         + "chapter_nos, auto_tagged, data_override, parse_status, analysis_status, analyzed_at, "
                         + "content_summary, fail_reason, create_by, create_time, update_time "
                         + "FROM sh_report_material WHERE deleted=0 AND COALESCE(lybm,'')=COALESCE(?,'') "
@@ -275,8 +373,13 @@ public class ShReportMaterialService {
 
     public Map<String, Object> updateTags(Long id, String conversationId, String category,
                                           String chapterNos, Boolean dataOverride) {
+        return updateTags(id, conversationId, null, category, chapterNos, dataOverride);
+    }
+
+    public Map<String, Object> updateTags(Long id, String conversationId, String reportId, String category,
+                                          String chapterNos, Boolean dataOverride) {
         ensureEnabled();
-        Map<String, Object> row = requireOwned(id, conversationId);
+        Map<String, Object> row = requireOwned(id, conversationId, reportId);
         pgQuery.update(
                 "UPDATE sh_report_material SET category=COALESCE(?,category), chapter_nos=COALESCE(?,chapter_nos), "
                         + "auto_tagged=CASE WHEN ? IS NULL THEN auto_tagged ELSE 0 END, "
@@ -287,14 +390,22 @@ public class ShReportMaterialService {
     }
 
     public void delete(Long id, String conversationId) {
+        delete(id, conversationId, null);
+    }
+
+    public void delete(Long id, String conversationId, String reportId) {
         ensureEnabled();
-        requireOwned(id, conversationId);
+        requireOwned(id, conversationId, reportId);
         pgQuery.update("UPDATE sh_report_material SET deleted=1, update_time=NOW() WHERE id=?", id);
     }
 
     public Map<String, Object> reparse(Long id, String conversationId) {
+        return reparse(id, conversationId, null);
+    }
+
+    public Map<String, Object> reparse(Long id, String conversationId, String reportId) {
         ensureEnabled();
-        requireOwned(id, conversationId);
+        requireOwned(id, conversationId, reportId);
         pgQuery.update("UPDATE sh_report_material SET parse_status='pending', analysis_status='pending', "
                         + "analysis_version=NULL, analyzed_at=NULL, fail_reason=NULL, update_time=NOW() WHERE id=?",
                 id);
@@ -302,27 +413,39 @@ public class ShReportMaterialService {
         return getPublic(id);
     }
 
-    /** 资料报告 Agent 读取原始资料字节（校验流域归属，供 Excel 原表抽取） */
-    public byte[] readMaterialBytes(Long id, String lybm) {
+    /**
+     * 资料报告 Agent 读取原始资料字节：identity 可为 reportId 或旧流域编码 lybm，
+     * 资料需与其一匹配（防止跨任务/跨流域读取）。
+     */
+    public byte[] readMaterialBytes(Long id, String identity) {
         ensureEnabled();
         if (id == null) {
             throw new IllegalArgumentException("id 不能为空");
         }
         List<Map<String, Object>> rows = pgQuery.queryForList(
-                "SELECT lybm, file_path FROM sh_report_material WHERE id=? AND deleted=0", id);
+                "SELECT report_id, lybm, file_path FROM sh_report_material WHERE id=? AND deleted=0", id);
         if (rows.isEmpty()) {
             throw new IllegalArgumentException("资料不存在");
         }
         Map<String, Object> row = rows.get(0);
-        if (lybm != null && !lybm.isBlank() && !lybm.equals(str(row.get("lybm")))) {
-            throw new IllegalArgumentException("不能读取其它流域的资料");
+        if (identity != null && !identity.isBlank()) {
+            String rid = str(row.get("report_id"));
+            String lybm = str(row.get("lybm"));
+            if (!identity.equals(rid) && !identity.equals(lybm)) {
+                throw new IllegalArgumentException("不能读取其它流域/报告任务的资料");
+            }
         }
         return readBytes(str(row.get("file_path")));
     }
 
     public byte[] previewBytes(Long id, String conversationId, String[] fileNameOut, String[] mediaOut) {
+        return previewBytes(id, conversationId, null, fileNameOut, mediaOut);
+    }
+
+    public byte[] previewBytes(Long id, String conversationId, String reportId,
+                               String[] fileNameOut, String[] mediaOut) {
         ensureEnabled();
-        Map<String, Object> row = requireOwned(id, conversationId);
+        Map<String, Object> row = requireOwned(id, conversationId, reportId);
         String ext = str(row.get("ext")).toLowerCase(Locale.ROOT);
         if (!ALLOWED_EXT.contains(ext)) {
             throw new IllegalArgumentException("不允许预览该类型");
@@ -339,8 +462,23 @@ public class ShReportMaterialService {
     }
 
     public int countUnready(String lybm, String batchNo) {
-        if (!enabled || lybm == null || lybm.isBlank()) {
+        return countUnreadyFor(null, lybm, batchNo);
+    }
+
+    public int countUnreadyByReport(String reportId, String batchNo) {
+        return countUnreadyFor(reportId, null, batchNo);
+    }
+
+    public int countUnreadyFor(String reportId, String lybm, String batchNo) {
+        if (!enabled || ((reportId == null || reportId.isBlank()) && (lybm == null || lybm.isBlank()))) {
             return 0;
+        }
+        if (reportId != null && !reportId.isBlank()) {
+            Integer n = pgQuery.queryForObject(
+                    "SELECT COUNT(*) FROM sh_report_material WHERE deleted=0 AND report_id=? "
+                            + "AND parse_status IN ('pending','parsing')",
+                    Integer.class, reportId);
+            return n == null ? 0 : n;
         }
         Integer n = pgQuery.queryForObject(
                 "SELECT COUNT(*) FROM sh_report_material WHERE deleted=0 AND COALESCE(lybm,'')=COALESCE(?,'') "
@@ -351,8 +489,19 @@ public class ShReportMaterialService {
     }
 
     public boolean hasHistoryMaterials(String lybm, String batchNo) {
-        if (!enabled || lybm == null || lybm.isBlank()) {
+        return hasHistoryMaterialsFor(null, lybm, batchNo);
+    }
+
+    public boolean hasHistoryMaterialsFor(String reportId, String lybm, String batchNo) {
+        if (!enabled || ((reportId == null || reportId.isBlank()) && (lybm == null || lybm.isBlank()))) {
             return false;
+        }
+        if (reportId != null && !reportId.isBlank()) {
+            Integer n = pgQuery.queryForObject(
+                    "SELECT COUNT(*) FROM sh_report_material WHERE deleted=0 AND report_id=? AND parse_status='ready' "
+                            + "AND (category='历史山洪调查' OR COALESCE(chapter_nos,'') LIKE '%5%')",
+                    Integer.class, reportId);
+            return n != null && n > 0;
         }
         Integer n = pgQuery.queryForObject(
                 "SELECT COUNT(*) FROM sh_report_material WHERE deleted=0 AND parse_status='ready' "
@@ -508,6 +657,13 @@ public class ShReportMaterialService {
                     "UPDATE sh_report_material SET parse_status='ready', extracted_text=?, content_summary=?, "
                             + "chapter_nos=?, category=?, auto_tagged=?, fail_reason=NULL, update_time=NOW() WHERE id=?",
                     text, summary, chapterNos, category, auto, id);
+            String reportId = str(row.get("report_id"));
+            if (!reportId.isBlank() && metaInferenceService != null) {
+                try {
+                    metaInferenceService.inferAsync(reportId);
+                } catch (Exception ignore) {
+                }
+            }
         } catch (Exception e) {
             log.warn("资料解析失败 id={}: {}", id, e.getMessage());
             fail(id, clip(e.getMessage(), 400));
@@ -552,6 +708,10 @@ public class ShReportMaterialService {
     }
 
     private Map<String, Object> requireOwned(Long id, String conversationId) {
+        return requireOwned(id, conversationId, null);
+    }
+
+    private Map<String, Object> requireOwned(Long id, String conversationId, String reportId) {
         if (id == null) {
             throw new IllegalArgumentException("id 不能为空");
         }
@@ -561,11 +721,37 @@ public class ShReportMaterialService {
             throw new IllegalArgumentException("资料不存在");
         }
         Map<String, Object> row = rows.get(0);
+        String rowReportId = blankToNull(str(row.get("report_id")));
+        if (reportId != null && !reportId.isBlank()) {
+            if (rowReportId == null || !reportId.equals(rowReportId)) {
+                throw new IllegalArgumentException("不能操作其它报告任务的资料");
+            }
+            if (reportTaskService != null) {
+                ReportTask task = reportTaskService.get(reportId);
+                if (task != null && conversationId != null && !conversationId.isBlank()
+                        && task.getConversationId() != null && !task.getConversationId().equals(conversationId)) {
+                    throw new IllegalArgumentException("无权操作其它会话的报告任务资料");
+                }
+            }
+        }
         if (conversationId != null && !conversationId.isBlank()) {
             JSONObject ctx = sessionStore.get(conversationId);
+            String ctxReportId = ctx == null ? null : blankToNull(ctx.getString("reportId"));
+            if (ctxReportId != null && rowReportId != null && !ctxReportId.equals(rowReportId)) {
+                throw new IllegalArgumentException("不能操作其它报告任务的资料");
+            }
             String lybm = ctx == null ? null : ctx.getString("lybm");
-            if (lybm != null && !lybm.isBlank() && !lybm.equals(str(row.get("lybm")))) {
+            if (lybm != null && !lybm.isBlank() && row.get("lybm") != null
+                    && !lybm.equals(str(row.get("lybm")))) {
                 throw new IllegalArgumentException("不能操作其它流域的资料");
+            }
+        }
+        // 任务资料归属校验（旧流域资料无 report_id 时保持原兼容行为）
+        if (rowReportId != null) {
+            String owner = blankToNull(str(row.get("create_by")));
+            String user = currentUser();
+            if (owner != null && user != null && !owner.equals(user)) {
+                throw new IllegalArgumentException("无权操作他人上传的资料");
             }
         }
         return row;
@@ -573,17 +759,33 @@ public class ShReportMaterialService {
 
     private Map<String, Object> getPublic(Long id) {
         List<Map<String, Object>> rows = pgQuery.queryForList(
-                "SELECT id, lybm, lymc, batch_no, file_name, file_path, file_type, ext, file_size, category, "
+                "SELECT id, report_id, lybm, lymc, batch_no, file_name, file_path, file_type, ext, file_size, category, "
                         + "chapter_nos, auto_tagged, data_override, parse_status, analysis_status, analyzed_at, "
                         + "content_summary, fail_reason, create_by, create_time, update_time "
                         + "FROM sh_report_material WHERE id=?",
                 id);
-        return rows.isEmpty() ? Map.of() : toPublic(rows.get(0));
+        if (rows.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, Object> m = toPublic(rows.get(0));
+        String reportId = blankToNull(str(rows.get(0).get("report_id")));
+        if (reportId != null && reportTaskService != null) {
+            try {
+                ReportTask task = reportTaskService.get(reportId);
+                if (task != null) {
+                    m.put("reportName", ReportTaskService.displayName(task));
+                    m.put("reportMode", task.isHybrid() ? ReportTask.MODE_HYBRID : ReportTask.MODE_MATERIAL);
+                }
+            } catch (Exception ignore) {
+            }
+        }
+        return m;
     }
 
     private Map<String, Object> toPublic(Map<String, Object> r) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", r.get("id"));
+        m.put("reportId", r.get("report_id"));
         m.put("lybm", r.get("lybm"));
         m.put("lymc", r.get("lymc"));
         m.put("batchNo", r.get("batch_no"));

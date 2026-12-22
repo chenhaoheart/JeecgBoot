@@ -66,17 +66,23 @@ public class MaterialChapterWriter {
     public Result write(MaterialReportAgentState state, int chapterNo, String requirement,
                         String prevDraft, Consumer<JSONObject> usageSink) {
         Result result = new Result();
+        String reportId = state.reportId();
+        boolean materialOnly = state.materialOnly();
+        String reportName = state.reportName();
         MaterialEvidenceService.EvidenceBundle bundle =
-                evidenceService.bundleForChapter(state.lybm(), state.batchNo(), chapterNo);
+                evidenceService.bundleForChapterFor(reportId, state.lybm(), state.batchNo(), chapterNo);
         result.citations = bundle.citations;
         result.materialVer = bundle.materialVer;
         result.evidenceCount = bundle.count;
 
         String packet = "";
-        if (useDataPacket && dataPacketService != null) {
+        // 资料独立模式不构建实测数据包；仅 hybrid / 旧流域模式允许叠加
+        if (useDataPacket && dataPacketService != null && !materialOnly
+                && state.lybm() != null && !state.lybm().isBlank()) {
             try {
-                boolean hasHistory = evidenceService.hasHistoryMaterials(state.lybm(), state.batchNo());
-                packet = dataPacketService.buildPacket(chapterNo, state.lybm(), state.lymc(), hasHistory);
+                boolean hasHistory = evidenceService.hasHistoryMaterialsFor(reportId, state.lybm(), state.batchNo());
+                packet = dataPacketService.buildPacket(chapterNo, state.lybm(),
+                        reportName.isBlank() ? state.lymc() : reportName, hasHistory);
             } catch (Exception e) {
                 log.debug("资料 Agent 构建实测数据包失败 chapter={}：{}", chapterNo, e.getMessage());
             }
@@ -84,7 +90,16 @@ public class MaterialChapterWriter {
         String outlinePrompt = ShReportOutlineService.toChapterPrompt(state.outline(), chapterNo);
 
         StringBuilder user = new StringBuilder();
-        user.append("流域：").append(state.lymc()).append("（").append(state.lybm()).append("）\n");
+        if (materialOnly) {
+            user.append("报告：").append(reportName.isBlank() ? "资料报告" : reportName)
+                    .append("（资料独立模式）\n");
+            user.append("模式说明：本报告为资料独立模式，无一张图实测数据包；所有事实必须来自上传资料，"
+                    + "资料中没有的数据统一写「暂无调查数据」，严禁编造或引用其它流域数据。\n");
+        } else {
+            user.append("流域：").append(reportName.isBlank() ? state.lymc() : reportName)
+                    .append(state.lybm().isBlank() ? "" : "（" + state.lybm() + "）").append("\n");
+            user.append("模式说明：资料 + 关联一张图流域实测数据包（hybrid），冲突时以此为准资料优先，否则以数据包为准。\n");
+        }
         user.append("章节：").append(chapterNo).append(". ").append(ShReportConstants.chapterName(chapterNo)).append("\n");
         if (requirement != null && !requirement.isBlank()) {
             user.append("用户要求：").append(requirement).append("\n");
@@ -93,22 +108,28 @@ public class MaterialChapterWriter {
             user.append("\n").append(outlinePrompt).append("\n");
         }
         if (chapterNo == 3) {
-            String tableGuide = tableService.promptGuidance(state.lybm(), state.batchNo());
+            String tableGuide = reportId.isBlank()
+                    ? tableService.promptGuidance(state.lybm(), state.batchNo())
+                    : tableService.promptGuidanceForTask(reportId, state.batchNo());
             if (tableGuide != null && !tableGuide.isBlank()) {
                 user.append("\n").append(tableGuide).append("\n");
             }
         }
         user.append("\n【资料证据】\n");
         user.append(bundle.block.isBlank()
-                ? "（本流域上传资料中暂无本章可用证据；涉及资料数据的表述一律写「暂无调查数据」，严禁编造。）"
+                ? "（本报告上传资料中暂无本章可用证据；涉及资料数据的表述一律写「暂无调查数据」，严禁编造。）"
                 : bundle.block);
-        user.append("\n\n【实测数据包】\n");
-        user.append(packet == null || packet.isBlank() ? "（无实测数据包）" : packet);
+        if (materialOnly) {
+            user.append("\n\n【实测数据包】\n（资料独立模式：无一张图实测数据包，禁止写入数据包中不存在的实测数据。）");
+        } else {
+            user.append("\n\n【实测数据包】\n");
+            user.append(packet == null || packet.isBlank() ? "（无实测数据包）" : packet);
+        }
         if (chapterNo == 7) {
             Map<Integer, String> chapters = state.chapters();
             if (chapters.size() < 6) {
                 chapters = new LinkedHashMap<>(chapters);
-                chapters.putAll(evidenceService.loadChapterContentsForPrompt(state.batchNo(), state.lybm()));
+                chapters.putAll(evidenceService.loadChapterContentsForPromptFor(reportId, state.batchNo(), state.lybm()));
             }
             user.append("\n\n【前六章正文（第七章汇总依据，请据此撰写成果与建议）】\n");
             for (int i = 1; i <= 6; i++) {
@@ -172,7 +193,9 @@ public class MaterialChapterWriter {
             result.content = MaterialTextSupport.trimToChapter(cleaned, chapterNo);
             if (chapterNo == 3 && !ShReportTextChecker.isPlaceholder(result.content)) {
                 // 外业调查成果表格按上传 Excel 原表确定性写入，避免模型漏表/漏行/改列
-                result.content = tableService.appendTables(result.content, state.lybm(), state.batchNo());
+                result.content = reportId.isBlank()
+                        ? tableService.appendTables(result.content, state.lybm(), state.batchNo())
+                        : tableService.appendTablesForTask(result.content, reportId, state.batchNo());
             }
             return result;
         } catch (Exception e) {

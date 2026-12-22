@@ -40,31 +40,33 @@ public class MaterialTableService {
     public static final String PHOTO_COLUMN = "现场照片";
     public static final String PHOTO_PLACEHOLDER = "（待粘贴照片）";
 
-    /** 第 3 章必须包含的 Excel 原表定义（按报告展示顺序） */
+    /** 第 3 章必须包含的 Excel 原表定义（按报告展示顺序）；通用表注册表扩展其他章节表识别 */
     private static final List<TableSpec> CHAPTER3_SPECS = List.of(
-            new TableSpec("3.2-2", "表3.2-2 小流域前期排查潜在隐患清单",
+            new TableSpec("3.2-2", "表3.2-2 小流域前期排查潜在隐患清单", 3, true, true,
                     List.of("3.2-2"), List.of("前期排查", "潜在隐患清单"),
                     List.of("序号", "类型", "类号", "名称", "所处防治对象", "所在沟道", "经度（°）", "纬度（°）", "类型备注", "区域备注")),
-            new TableSpec("4.1-1", "表4.1-1 跨沟道路、桥涵和塘（堰）坝调查成果表",
+            new TableSpec("4.1-1", "表4.1-1 跨沟道路、桥涵和塘（堰）坝调查成果表", 4, true, true,
                     List.of("4.1-1"), List.of("跨沟道路", "桥涵"),
                     List.of("序号", "隐患名称", "所处防治对象", "河流水系", "经度（°）", "纬度（°）", "沟宽（m）", "沟深（m）",
                             "涵洞/桥长（m）", "涵洞/桥宽（m）", "涵洞/桥高（m）", "阻水面积比（%）", "阻水库容（万m³）",
                             "类型", "备注", "是否需进行隐患分析", "隐患分析意见")),
-            new TableSpec("4.2-1", "表4.2-1 沟滩占地情况汇总表",
+            new TableSpec("4.2-1", "表4.2-1 沟滩占地情况汇总表", 4, true, true,
                     List.of("4.2-1"), List.of("沟滩占地", "汇总"),
                     List.of("编号", "沟滩占地名称", "河道名称", "所处防治对象", "经度（°）", "纬度（°）", "沟宽（m）", "沟深（m）",
                             "阻水面积比（%）", "是否新增", "现场判断", "是否列为隐患", "备注")),
-            new TableSpec("4.3-1", "表4.3-1 多支齐汇情况调查表",
+            new TableSpec("4.3-1", "表4.3-1 多支齐汇情况调查表", 4, true, true,
                     List.of("4.3-1"), List.of("多支齐汇"),
                     List.of("编号", "防治对象名称", "多支齐汇调查名称", "经度", "纬度", "复核情况", "现场判断", "是否列为隐患")),
-            new TableSpec("4.4-1", "表4.4-1 其他隐患类型调查成果表",
+            new TableSpec("4.4-1", "表4.4-1 其他隐患类型调查成果表", 4, true, true,
                     List.of("4.4-1"), List.of("其他隐患类型"),
                     List.of("编号", "隐患名称", "所处防治对象", "河道名称", "类型", "经度", "纬度", "复核情况", "是否列为风险隐患", "备注")),
-            new TableSpec("4.5-1", "表4.5-1 潜在隐患点外业调查成果",
+            new TableSpec("4.5-1", "表4.5-1 潜在隐患点外业调查成果", 4, true, true,
                     List.of("4.5-1"), List.of("潜在隐患点", "外业调查成果"),
                     List.of("序号", "类型", "类号", "名称", "所处防治对象", "所在沟道", "经度（°）", "纬度（°）", "备注")));
 
     private static final Pattern TABLE_NO = Pattern.compile("^(表\\s*\\d+(?:\\.\\d+)?(?:-\\d+)?)\\s*(.*)$");
+    /** 通用表号识别（如 2.1-1、3.1-1、5.2-1） */
+    private static final Pattern GENERIC_TABLE_NO = Pattern.compile("表?\\s*(\\d+)\\.(\\d+)(?:-(\\d+))?");
 
     @Autowired
     private MaterialEvidenceService evidenceService;
@@ -76,6 +78,8 @@ public class MaterialTableService {
 
     public static class MaterialTable {
         public String key;
+        public String tableNo;
+        public int chapterNo;
         public String title;
         public List<String> headers = new ArrayList<>();
         public List<List<String>> rows = new ArrayList<>();
@@ -124,13 +128,20 @@ public class MaterialTableService {
     private static final class TableSpec {
         final String key;
         final String title;
+        final int chapterNo;
+        final boolean autoAppend;
+        final boolean photoColumn;
         final List<String> numberTokens;
         final List<String> keywords;
         final List<String> fallbackHeaders;
 
-        TableSpec(String key, String title, List<String> numberTokens, List<String> keywords, List<String> fallbackHeaders) {
+        TableSpec(String key, String title, int chapterNo, boolean autoAppend, boolean photoColumn,
+                  List<String> numberTokens, List<String> keywords, List<String> fallbackHeaders) {
             this.key = key;
             this.title = title;
+            this.chapterNo = chapterNo;
+            this.autoAppend = autoAppend;
+            this.photoColumn = photoColumn;
             this.numberTokens = numberTokens;
             this.keywords = keywords;
             this.fallbackHeaders = fallbackHeaders;
@@ -139,14 +150,47 @@ public class MaterialTableService {
 
     // ==================================================== 对外接口
 
-    /** 第 3 章需写入报告的 Excel 表格（未封口的表格用标准表头占位，确保类别不遗漏） */
+    /** 第 3 章需写入报告的 Excel 表格（旧流域模式兼容；未匹配类别用标准表头占位） */
     public List<MaterialTable> tablesForChapter3(String lybm, String batchNo) {
-        if (lybm == null || lybm.isBlank()) {
+        return chapter3TablesFor(null, lybm, batchNo);
+    }
+
+    /** 资料独立任务：按 reportId 读取第 3 章 Excel 原表 */
+    public List<MaterialTable> tablesForChapter3For(String reportId, String batchNo) {
+        return chapter3TablesFor(reportId, null, batchNo);
+    }
+
+    /** 任务全量表格（第 3 章原表 + 其他章节识别到的表），供资料面板/提纲展示 */
+    public List<MaterialTable> tablesForTask(String reportId, String batchNo) {
+        List<MaterialTable> out = new ArrayList<>(chapter3TablesFor(reportId, null, batchNo));
+        String cacheKey = "ALL|" + (reportId == null ? "" : reportId) + '|' + (batchNo == null ? "" : batchNo);
+        List<MaterialTable> others = cache.get(cacheKey);
+        if (others == null) {
+            others = discoverOtherTables(reportId, null, batchNo);
+            if (cache.size() > 30) {
+                cache.clear();
+            }
+            cache.put(cacheKey, others);
+        }
+        out.addAll(others);
+        out.sort((a, b) -> {
+            if (a.chapterNo != b.chapterNo) {
+                return Integer.compare(a.chapterNo, b.chapterNo);
+            }
+            return String.valueOf(a.key).compareTo(String.valueOf(b.key));
+        });
+        return out;
+    }
+
+    private List<MaterialTable> chapter3TablesFor(String reportId, String lybm, String batchNo) {
+        boolean byReport = reportId != null && !reportId.isBlank();
+        if (!byReport && (lybm == null || lybm.isBlank())) {
             return List.of();
         }
-        List<Map<String, Object>> materials = evidenceService.readyMaterials(lybm, batchNo);
+        List<Map<String, Object>> materials = evidenceService.readyMaterialsFor(reportId, lybm, batchNo);
         List<Map<String, Object>> excelMaterials = new ArrayList<>();
-        StringBuilder cacheKey = new StringBuilder(lybm).append('|').append(batchNo == null ? "" : batchNo);
+        StringBuilder cacheKey = new StringBuilder(byReport ? "R|" + reportId : "L|" + lybm)
+                .append('|').append(batchNo == null ? "" : batchNo);
         for (Map<String, Object> m : materials) {
             if (isExcel(m)) {
                 excelMaterials.add(m);
@@ -169,7 +213,7 @@ public class MaterialTableService {
                 continue;
             }
             try {
-                byte[] bytes = materialService.readMaterialBytes(id, lybm);
+                byte[] bytes = materialService.readMaterialBytes(id, byReport ? reportId : lybm);
                 Map<String, TableCandidate> candidates = readWorkbookCandidates(bytes, String.valueOf(m.get("file_name")));
                 for (TableSpec spec : CHAPTER3_SPECS) {
                     TableCandidate cand = candidates.get(spec.key);
@@ -201,11 +245,43 @@ public class MaterialTableService {
             }
             out.add(t);
         }
-        if (cache.size() > 20) {
+        if (cache.size() > 30) {
             cache.clear();
         }
         cache.put(key, out);
         return out;
+    }
+
+    /** 其他章节识别到的表：保留表号/标题/表头摘要，不整表自动追加 */
+    private List<MaterialTable> discoverOtherTables(String reportId, String lybm, String batchNo) {
+        boolean byReport = reportId != null && !reportId.isBlank();
+        if (!byReport && (lybm == null || lybm.isBlank())) {
+            return List.of();
+        }
+        List<Map<String, Object>> materials = evidenceService.readyMaterialsFor(reportId, lybm, batchNo);
+        Map<String, MaterialTable> found = new LinkedHashMap<>();
+        for (Map<String, Object> m : materials) {
+            if (!isExcel(m)) {
+                continue;
+            }
+            Long id = toLong(m.get("id"));
+            if (id == null) {
+                continue;
+            }
+            try {
+                byte[] bytes = materialService.readMaterialBytes(id, byReport ? reportId : lybm);
+                Map<String, TableCandidate> candidates = readWorkbookCandidates(bytes, str(m.get("file_name")));
+                for (Map.Entry<String, TableCandidate> e : candidates.entrySet()) {
+                    boolean chapter3 = CHAPTER3_SPECS.stream().anyMatch(s -> s.key.equals(e.getKey()));
+                    if (!chapter3 && e.getValue() != null && e.getValue().table.chapterNo != 3) {
+                        found.putIfAbsent(e.getKey(), e.getValue().table);
+                    }
+                }
+            } catch (Exception e) {
+                log.debug("解析 Excel 其他章节表失败 id={}: {}", id, e.getMessage());
+            }
+        }
+        return new ArrayList<>(found.values());
     }
 
     /** 纯解析入口（单测/诊断用）：从工作簿字节中抽取匹配第3章的目标表（按规范顺序） */
@@ -221,9 +297,17 @@ public class MaterialTableService {
         return out;
     }
 
-    /** 供写作提示词使用：列出将自动写入的表格及行数（不把整表塞进提示词，避免超长/漏行） */
+    /** 供写作提示词使用（旧流域模式）：列出将自动写入的表格及行数 */
     public String promptGuidance(String lybm, String batchNo) {
-        List<MaterialTable> tables = tablesForChapter3(lybm, batchNo);
+        return guidanceFor(tablesForChapter3(lybm, batchNo));
+    }
+
+    /** 供写作提示词使用（资料任务）：按 reportId 列出第3章将自动写入的表格 */
+    public String promptGuidanceForTask(String reportId, String batchNo) {
+        return guidanceFor(tablesForChapter3For(reportId, batchNo));
+    }
+
+    private String guidanceFor(List<MaterialTable> tables) {
         if (tables.isEmpty()) {
             return "";
         }
@@ -242,9 +326,17 @@ public class MaterialTableService {
         return sb.toString();
     }
 
-    /** 将全部表追加到第 3 章正文末尾（幂等：若已含系统标记则不重复） */
+    /** 将全部表追加到第 3 章正文末尾（旧流域模式，幂等） */
     public String appendTables(String content, String lybm, String batchNo) {
-        List<MaterialTable> tables = tablesForChapter3(lybm, batchNo);
+        return appendTablesInternal(content, tablesForChapter3(lybm, batchNo));
+    }
+
+    /** 将全部表追加到第 3 章正文末尾（资料任务，幂等） */
+    public String appendTablesForTask(String content, String reportId, String batchNo) {
+        return appendTablesInternal(content, tablesForChapter3For(reportId, batchNo));
+    }
+
+    private String appendTablesInternal(String content, List<MaterialTable> tables) {
         if (tables.isEmpty()) {
             return content;
         }
@@ -261,17 +353,36 @@ public class MaterialTableService {
         return sb.toString();
     }
 
-    /** 覆盖度/资料面板用：第3章匹配到的表摘要 */
+    /** 覆盖度/资料面板用：第3章匹配到的表摘要（旧流域模式） */
     public JSONArray tableSummaries(String lybm, String batchNo) {
+        return summariesOf(tablesForChapter3(lybm, batchNo));
+    }
+
+    /** 覆盖度/资料面板用：资料任务全量表格摘要（含其他章节表头摘要） */
+    public JSONArray tableSummariesForTask(String reportId, String batchNo) {
+        return summariesOf(tablesForTask(reportId, batchNo));
+    }
+
+    /** 第3章表格摘要（资料任务） */
+    public JSONArray tableSummariesForChapter3Task(String reportId, String batchNo) {
+        return summariesOf(tablesForChapter3For(reportId, batchNo));
+    }
+
+    private JSONArray summariesOf(List<MaterialTable> tables) {
         JSONArray arr = new JSONArray();
-        for (MaterialTable t : tablesForChapter3(lybm, batchNo)) {
+        for (MaterialTable t : tables) {
             JSONObject o = new JSONObject(true);
             o.put("key", t.key);
+            o.put("tableNo", t.tableNo == null ? t.key : t.tableNo);
+            o.put("chapterNo", t.chapterNo);
             o.put("title", t.title);
             o.put("columns", t.headers.size());
             o.put("rows", t.rows.size());
             o.put("fromExcel", t.fromExcel);
             o.put("sourceFile", t.sourceFile);
+            if (t.headers != null && !t.headers.isEmpty()) {
+                o.put("headers", t.headers);
+            }
             arr.add(o);
         }
         return arr;
@@ -307,11 +418,13 @@ public class MaterialTableService {
                     continue;
                 }
                 String name = sheet.getSheetName() == null ? "" : sheet.getSheetName().trim();
+                boolean matchedChapter3 = false;
                 for (TableSpec spec : CHAPTER3_SPECS) {
                     int score = matchScore(name, spec);
                     if (score <= 0) {
                         continue;
                     }
+                    matchedChapter3 = true;
                     TableCandidate existing = out.get(spec.key);
                     if (existing != null && existing.score >= score) {
                         continue;
@@ -323,6 +436,29 @@ public class MaterialTableService {
                         }
                     } catch (Exception e) {
                         log.warn("解析工作表失败 sheet={} file={}: {}", name, fileName, e.getMessage());
+                    }
+                }
+                // 通用表注册：识别其他章节表（如 2.1-1、3.1-1、5.2-1），仅用于表清单/表头摘要
+                if (!matchedChapter3) {
+                    Matcher gm = GENERIC_TABLE_NO.matcher(name);
+                    if (gm.find()) {
+                        int chapter = Integer.parseInt(gm.group(1));
+                        if (chapter >= 1 && chapter <= 7) {
+                            String tableNo = gm.group(1) + "." + gm.group(2)
+                                    + (gm.group(3) == null ? "" : "-" + gm.group(3));
+                            if (!out.containsKey(tableNo)) {
+                                TableSpec dyn = new TableSpec(tableNo, "表" + tableNo + " " + name, chapter,
+                                        false, false, List.of(), List.of(), List.of());
+                                try {
+                                    MaterialTable table = parseSheet(sheet, fmt, dyn, name, fileName);
+                                    if (table != null && !table.headers.isEmpty()) {
+                                        out.put(tableNo, new TableCandidate(table, 1));
+                                    }
+                                } catch (Exception e) {
+                                    log.debug("解析其他章节工作表失败 sheet={}: {}", name, e.getMessage());
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -399,6 +535,8 @@ public class MaterialTableService {
         int headerRows = Math.max(1, dataStart);
         MaterialTable table = new MaterialTable();
         table.key = spec.key;
+        table.tableNo = spec.key;
+        table.chapterNo = spec.chapterNo;
         table.title = formatTitle(sheetName, spec.title);
         table.fromExcel = true;
         table.sourceFile = fileName;
@@ -463,7 +601,7 @@ public class MaterialTableService {
         if (table.rows.isEmpty()) {
             table.rows.add(emptyRow(table.headers.size()));
         }
-        if (table.headers.stream().noneMatch(PHOTO_COLUMN::equals)) {
+        if (spec.photoColumn && table.headers.stream().noneMatch(PHOTO_COLUMN::equals)) {
             table.headers.add(PHOTO_COLUMN);
             for (List<String> row : table.rows) {
                 row.add(PHOTO_PLACEHOLDER);
@@ -580,6 +718,8 @@ public class MaterialTableService {
     private MaterialTable placeholderTable(TableSpec spec) {
         MaterialTable t = new MaterialTable();
         t.key = spec.key;
+        t.tableNo = spec.key;
+        t.chapterNo = spec.chapterNo;
         t.title = spec.title;
         t.fromExcel = false;
         t.headers.addAll(spec.fallbackHeaders);

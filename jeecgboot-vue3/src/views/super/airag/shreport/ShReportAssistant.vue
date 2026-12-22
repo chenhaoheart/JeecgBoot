@@ -47,6 +47,7 @@
     refreshChapters,
     setProgress,
     conversationId,
+    reportId,
     consumePendingGenerate,
     init,
   } = useReportSession();
@@ -137,6 +138,8 @@
         {
           action: 'confirm_outline',
           outline,
+          reportId: reportId.value || undefined,
+          reportName: unifiedChatState.reportName || undefined,
           watershed: unifiedChatState.lymc || undefined,
           watershedCode: unifiedChatState.lybm || undefined,
           batchNo: unifiedChatState.batchNo || undefined,
@@ -195,6 +198,8 @@
     } else if (evt.type === 'progress' && evt.payload) {
       onProgress(evt.payload);
     } else if (evt.type === 'refresh') {
+      refreshChapters({ silent: true });
+    } else if (evt.type === 'task') {
       refreshChapters({ silent: true });
     } else if (evt.type === 'error' && evt.payload?.message) {
       message.error(evt.payload.message);

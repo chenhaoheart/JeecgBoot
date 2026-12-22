@@ -40,13 +40,14 @@ public class ShReportMaterialController {
     @PostMapping("/upload")
     public Result<?> upload(@RequestParam("file") MultipartFile file,
                             @RequestParam(required = false) String conversationId,
+                            @RequestParam(required = false) String reportId,
                             @RequestParam(required = false) String lybm,
                             @RequestParam(required = false) String lymc,
                             @RequestParam(required = false) String batchNo,
                             @RequestParam(required = false) String category,
                             @RequestParam(required = false) String chapterNos) {
         try {
-            return Result.OK(materialService.upload(file, conversationId, lybm, lymc, batchNo, category, chapterNos));
+            return Result.OK(materialService.upload(file, conversationId, reportId, lybm, lymc, batchNo, category, chapterNos));
         } catch (IllegalArgumentException e) {
             return Result.error(e.getMessage());
         } catch (Exception e) {
@@ -58,10 +59,11 @@ public class ShReportMaterialController {
     @Operation(summary = "资料列表（不含解析全文）")
     @GetMapping("/list")
     public Result<List<Map<String, Object>>> list(@RequestParam(required = false) String conversationId,
+                                                  @RequestParam(required = false) String reportId,
                                                   @RequestParam(required = false) String lybm,
                                                   @RequestParam(required = false) String batchNo) {
         try {
-            return Result.OK(materialService.list(conversationId, lybm, batchNo));
+            return Result.OK(materialService.list(conversationId, reportId, lybm, batchNo));
         } catch (IllegalArgumentException e) {
             return Result.error(e.getMessage());
         } catch (Exception e) {
@@ -76,6 +78,7 @@ public class ShReportMaterialController {
         try {
             Long id = body.getLong("id");
             return Result.OK(materialService.updateTags(id, body.getString("conversationId"),
+                    body.getString("reportId"),
                     body.getString("category"), body.getString("chapterNos"),
                     body.getBoolean("dataOverride")));
         } catch (IllegalArgumentException e) {
@@ -90,7 +93,7 @@ public class ShReportMaterialController {
     @PostMapping("/delete")
     public Result<String> delete(@RequestBody JSONObject body) {
         try {
-            materialService.delete(body.getLong("id"), body.getString("conversationId"));
+            materialService.delete(body.getLong("id"), body.getString("conversationId"), body.getString("reportId"));
             return Result.OK("ok");
         } catch (IllegalArgumentException e) {
             return Result.error(e.getMessage());
@@ -104,7 +107,8 @@ public class ShReportMaterialController {
     @PostMapping("/reparse")
     public Result<?> reparse(@RequestBody JSONObject body) {
         try {
-            return Result.OK(materialService.reparse(body.getLong("id"), body.getString("conversationId")));
+            return Result.OK(materialService.reparse(body.getLong("id"), body.getString("conversationId"),
+                    body.getString("reportId")));
         } catch (IllegalArgumentException e) {
             return Result.error(e.getMessage());
         } catch (Exception e) {
@@ -116,11 +120,12 @@ public class ShReportMaterialController {
     @Operation(summary = "登录态预览/下载")
     @GetMapping("/preview")
     public ResponseEntity<ByteArrayResource> preview(@RequestParam Long id,
-                                                     @RequestParam(required = false) String conversationId) {
+                                                     @RequestParam(required = false) String conversationId,
+                                                     @RequestParam(required = false) String reportId) {
         try {
             String[] name = new String[1];
             String[] media = new String[1];
-            byte[] bytes = materialService.previewBytes(id, conversationId, name, media);
+            byte[] bytes = materialService.previewBytes(id, conversationId, reportId, name, media);
             String filename = name[0] == null ? "file" : name[0];
             String encoded = URLEncoder.encode(filename, StandardCharsets.UTF_8).replace("+", "%20");
             return ResponseEntity.ok()

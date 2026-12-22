@@ -5,17 +5,26 @@ import {
   bindModel,
   bindWatershed,
   createConversation,
+  createReportTask,
   downloadReport,
+  ensureReportTask,
   getAgentModels,
   getChapterList,
   getContext,
+  getCurrentReportTask,
   getQcIssues,
   getWatersheds,
   IAgentModel,
   IChapter,
   IQcIssue,
+  IReportTask,
   IUsage,
   IWatershed,
+  linkReportTaskWatershed,
+  listReportTasks,
+  switchReportTask,
+  unlinkReportTaskWatershed,
+  updateReportTask,
 } from './ShReportAssistant.api';
 import { emitReportEvent, onReportEvent } from './reportEventBus';
 import { applyReportContext, normalizeThoughtLevel, unifiedChatState } from './unifiedChatBridge';
@@ -42,12 +51,37 @@ function createReportSession() {
       unifiedChatState.batchNo = v || '';
     },
   });
+  const reportId = computed({
+    get: () => unifiedChatState.reportId || '',
+    set: (v: string) => {
+      unifiedChatState.reportId = v || '';
+    },
+  });
+  const reportName = computed({
+    get: () => unifiedChatState.reportName || '',
+    set: (v: string) => {
+      unifiedChatState.reportName = v || '';
+    },
+  });
+  const reportMode = computed(() => unifiedChatState.reportMode || '');
+  const activeBatchNo = computed({
+    get: () => unifiedChatState.activeBatchNo || '',
+    set: (v: string) => {
+      unifiedChatState.activeBatchNo = v || '';
+    },
+  });
+  const reportTask = ref<IReportTask | null>(null);
+  const reportTasks = ref<IReportTask[]>([]);
   const boundWatershed = computed(() => {
     if (!unifiedChatState.lybm) {
       return null;
     }
     return { lybm: unifiedChatState.lybm, lymc: unifiedChatState.lymc || unifiedChatState.lybm };
   });
+  /** 当前是否资料独立报告任务（material/hybrid） */
+  const isMaterialTask = computed(
+    () => !!reportId.value || reportMode.value === 'material' || reportMode.value === 'hybrid'
+  );
 
   const modelOptions = ref<IAgentModel[]>([]);
   const currentModelId = computed({
@@ -94,7 +128,10 @@ function createReportSession() {
     () => chapters.value.length >= 7 && chapters.value.every((c) => c.status === '已通过')
   );
 
-  const canExport = computed(() => !!boundWatershed.value?.lybm && exportableChapters.value.length > 0);
+  const canExport = computed(
+    () =>
+      !!(reportId.value || boundWatershed.value?.lybm || batchNo.value) && exportableChapters.value.length > 0
+  );
 
   const passedCount = computed(() => chapters.value.filter((c) => c.status === '已通过').length);
 
@@ -115,19 +152,20 @@ function createReportSession() {
     return `山洪灾害风险隐患调查评价报告_${lymc}${bn}.docx`;
   }
 
-  async function downloadWord(bn: string, lybm: string, fileName?: string, chapterNos?: number[]) {
-    const blob = await downloadReport(bn || undefined, lybm, chapterNos);
+  async function downloadWord(bn: string, lybm: string | undefined, fileName?: string, chapterNos?: number[], rid?: string) {
+    const useReportId = rid !== undefined ? rid : reportId.value || undefined;
+    const blob = await downloadReport(bn || undefined, lybm || undefined, chapterNos, useReportId);
     const url = window.URL.createObjectURL(new Blob([blob as any]));
     const link = document.createElement('a');
     link.href = url;
-    link.download = fileName || `山洪灾害风险隐患调查评价报告_${bn}.docx`;
+    link.download = fileName || `山洪灾害风险隐患调查评价报告_${bn || useReportId || lybm}.docx`;
     link.click();
     window.URL.revokeObjectURL(url);
   }
 
   function openExportPicker() {
-    if (!boundWatershed.value?.lybm) {
-      message.warning('请先选择流域');
+    if (!boundWatershed.value?.lybm && !reportId.value && !batchNo.value) {
+      message.warning('请先选择流域或创建资料报告');
       return;
     }
     if (!exportableChapters.value.length) {
@@ -139,8 +177,8 @@ function createReportSession() {
   }
 
   async function exportReport(chapterNos?: number[]) {
-    if (!boundWatershed.value?.lybm) {
-      message.warning('请先选择流域');
+    if (!boundWatershed.value?.lybm && !reportId.value && !batchNo.value) {
+      message.warning('请先选择流域或创建资料报告');
       return;
     }
     const nos = chapterNos && chapterNos.length ? chapterNos : exportableChapters.value.map((c) => c.chapterNo);
@@ -150,7 +188,13 @@ function createReportSession() {
     }
     exporting.value = true;
     try {
-      await downloadWord(batchNo.value || '', boundWatershed.value.lybm, exportFileName(nos), nos);
+      await downloadWord(
+        batchNo.value || activeBatchNo.value || '',
+        boundWatershed.value?.lybm,
+        exportFileName(nos),
+        nos,
+        reportId.value || undefined
+      );
       exportPickerOpen.value = false;
     } catch (e: any) {
       const text = await e?.response?.text?.();
@@ -181,7 +225,7 @@ function createReportSession() {
     return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
   }
 
-  /** 从统一会话上下文恢复批次/流域/模型/思考模式/用量（切会话/刷新后保持面板联动） */
+  /** 从统一会话上下文恢复批次/流域/资料任务/模型/思考模式/用量（切会话/刷新后保持面板联动） */
   async function restoreContext(convId: string) {
     if (!convId) {
       return;
@@ -191,12 +235,43 @@ function createReportSession() {
       if (ctx?.batchNo) {
         unifiedChatState.batchNo = ctx.batchNo;
       }
-      if (ctx?.lybm) {
-        applyReportContext({ lybm: ctx.lybm, lymc: ctx.lymc || ctx.wsmc || ctx.lybm, batchNo: ctx.batchNo });
+      if (ctx?.reportId) {
+        // 资料独立报告任务上下文
+        unifiedChatState.reportId = ctx.reportId;
+        unifiedChatState.reportName = ctx.reportName || '';
+        unifiedChatState.reportMode =
+          ctx.reportMode === 'hybrid' ? 'hybrid' : ctx.reportMode === 'material' ? 'material' : ctx.lybm ? 'hybrid' : 'material';
+        unifiedChatState.activeBatchNo = ctx.activeBatchNo || ctx.batchNo || '';
+        unifiedChatState.lybm = ctx.lybm || '';
+        unifiedChatState.lymc = ctx.lymc || '';
+        reportTask.value = {
+          reportId: ctx.reportId,
+          reportName: ctx.reportName || '',
+          mode: unifiedChatState.reportMode,
+          reportMode: unifiedChatState.reportMode,
+          lybm: ctx.lybm,
+          lymc: ctx.lymc,
+          activeBatchNo: unifiedChatState.activeBatchNo,
+          batchNo: ctx.batchNo || unifiedChatState.activeBatchNo,
+          conversationId: convId,
+        };
+        if (!ctx.lymc) {
+          unifiedChatState.lymc = '';
+        }
       } else {
-        // 新会话没有绑定流域时清掉上一个会话残留的流域，避免跨流域串上下文
-        unifiedChatState.lybm = '';
-        unifiedChatState.lymc = '';
+        if (ctx?.lybm) {
+          applyReportContext({ lybm: ctx.lybm, lymc: ctx.lymc || ctx.wsmc || ctx.lybm, batchNo: ctx.batchNo });
+        } else {
+          // 新会话没有绑定流域时清掉上一个会话残留的流域，避免跨流域串上下文
+          unifiedChatState.lybm = '';
+          unifiedChatState.lymc = '';
+        }
+        // 没有 reportId：清掉旧资料任务字段
+        unifiedChatState.reportId = '';
+        unifiedChatState.reportName = '';
+        unifiedChatState.reportMode = ctx?.lybm ? 'watershed' : '';
+        unifiedChatState.activeBatchNo = '';
+        reportTask.value = null;
       }
       if (ctx?.thought) {
         unifiedChatState.thoughtLevel = normalizeThoughtLevel(ctx.thought);
@@ -209,6 +284,146 @@ function createReportSession() {
     } catch (e) {
       // 上下文恢复失败不阻塞章节面板
     }
+  }
+
+  /** 把后端任务响应同步到全局上下文（切换/新建/更新/关联流域后调用） */
+  function applyReportTask(task: IReportTask | null | undefined, opts?: { clear?: boolean }) {
+    if (!task) {
+      return;
+    }
+    const mode = task.reportMode || task.mode || (task.lybm ? 'hybrid' : 'material');
+    const changed = !!unifiedChatState.reportId && unifiedChatState.reportId !== task.reportId;
+    reportTask.value = task;
+    unifiedChatState.reportId = task.reportId || '';
+    unifiedChatState.reportName = task.reportName || '';
+    unifiedChatState.reportMode = mode === 'hybrid' ? 'hybrid' : 'material';
+    unifiedChatState.activeBatchNo = task.activeBatchNo || task.batchNo || '';
+    if (task.activeBatchNo || task.batchNo) {
+      unifiedChatState.batchNo = task.activeBatchNo || task.batchNo || '';
+    }
+    if (mode === 'hybrid' && task.lybm) {
+      unifiedChatState.lybm = task.lybm;
+      unifiedChatState.lymc = task.lymc || '';
+    } else {
+      unifiedChatState.lybm = '';
+      unifiedChatState.lymc = '';
+    }
+    if (opts?.clear || changed) {
+      chapters.value = [];
+      issues.value = [];
+    }
+    emitReportEvent({ type: 'task', payload: task });
+  }
+
+  async function loadReportTasks() {
+    if (!conversationId.value || typeof listReportTasks !== 'function') {
+      reportTasks.value = [];
+      return reportTasks.value;
+    }
+    try {
+      reportTasks.value = (await listReportTasks(conversationId.value)) || [];
+    } catch {
+      reportTasks.value = [];
+    }
+    return reportTasks.value;
+  }
+
+  async function loadCurrentReportTask() {
+    if (!conversationId.value || typeof getCurrentReportTask !== 'function') {
+      return null;
+    }
+    try {
+      const task = await getCurrentReportTask(conversationId.value);
+      if (task && task.reportId) {
+        applyReportTask(task);
+        return task;
+      }
+    } catch {
+      // 查询当前任务失败不阻塞工作台
+    }
+    return null;
+  }
+
+  async function ensureConversationForTask() {
+    let cid = unifiedChatState.conversationId;
+    if (!cid) {
+      const { ensureUnifiedConversation } = await import('./unifiedChatBridge');
+      cid = await ensureUnifiedConversation();
+    }
+    return cid;
+  }
+
+  async function ensureMaterialTask(name?: string) {
+    const cid = await ensureConversationForTask();
+    if (typeof ensureReportTask !== 'function') {
+      throw new Error('资料报告任务接口不可用');
+    }
+    const task = await ensureReportTask({ conversationId: cid, reportName: name || undefined });
+    applyReportTask(task);
+    await loadReportTasks();
+    return task;
+  }
+
+  async function createMaterialTask(name?: string) {
+    const cid = await ensureConversationForTask();
+    if (typeof createReportTask !== 'function') {
+      throw new Error('资料报告任务接口不可用');
+    }
+    const task = await createReportTask({ conversationId: cid, reportName: name || undefined });
+    applyReportTask(task, { clear: true });
+    await loadReportTasks();
+    await loadChapters();
+    return task;
+  }
+
+  async function switchReportTaskById(rid: string) {
+    if (!rid) {
+      return null;
+    }
+    const cid = await ensureConversationForTask();
+    if (typeof switchReportTask !== 'function') {
+      throw new Error('资料报告任务接口不可用');
+    }
+    const task = await switchReportTask({ conversationId: cid, reportId: rid });
+    applyReportTask(task, { clear: true });
+    await loadChapters();
+    return task;
+  }
+
+  async function updateMaterialTask(patch: {
+    reportName?: string;
+    watershedName?: string;
+    countyName?: string;
+    surveyYear?: number;
+  }) {
+    if (!reportId.value || typeof updateReportTask !== 'function') {
+      throw new Error('当前没有资料报告任务');
+    }
+    const task = await updateReportTask({
+      reportId: reportId.value,
+      conversationId: conversationId.value,
+      ...patch,
+    });
+    applyReportTask(task);
+    return task;
+  }
+
+  async function linkTaskWatershed(lybmOrName: string, lymc?: string) {
+    if (!reportId.value || typeof linkReportTaskWatershed !== 'function') {
+      throw new Error('当前没有资料报告任务');
+    }
+    const task = await linkReportTaskWatershed({ reportId: reportId.value, lybm: lybmOrName, lymc });
+    applyReportTask(task);
+    return task;
+  }
+
+  async function unlinkTaskWatershed() {
+    if (!reportId.value || typeof unlinkReportTaskWatershed !== 'function') {
+      throw new Error('当前没有资料报告任务');
+    }
+    const task = await unlinkReportTaskWatershed({ reportId: reportId.value });
+    applyReportTask(task);
+    return task;
   }
 
   async function loadModels() {
@@ -280,6 +495,11 @@ async function rebindWatershed(ws: { lybm: string; lymc: string }) {
     unifiedChatState.conversationId = cid;
   }
   applyReportContext({ lybm: ws.lybm, lymc: ws.lymc, batchNo: '' });
+  unifiedChatState.reportId = '';
+  unifiedChatState.reportName = '';
+  unifiedChatState.reportMode = 'watershed';
+  unifiedChatState.activeBatchNo = '';
+  reportTask.value = null;
   chapters.value = [];
   issues.value = [];
   await loadWatersheds();
@@ -296,6 +516,11 @@ async function createNewConversation() {
       unifiedChatState.batchNo = res.batchNo || '';
       unifiedChatState.lybm = '';
       unifiedChatState.lymc = '';
+      unifiedChatState.reportId = '';
+      unifiedChatState.reportName = '';
+      unifiedChatState.reportMode = '';
+      unifiedChatState.activeBatchNo = '';
+      reportTask.value = null;
       chapters.value = [];
       issues.value = [];
       await restoreContext(res.conversationId);
@@ -312,15 +537,18 @@ async function createNewConversation() {
   }
 
   async function loadQcIssues() {
-    if (!boundWatershed.value?.lybm) {
+    const rid = reportId.value || undefined;
+    const lybm = boundWatershed.value?.lybm || undefined;
+    if (!rid && !lybm && !batchNo.value) {
       issues.value = [];
       return;
     }
     try {
-      const rows = await getQcIssues(batchNo.value || undefined, boundWatershed.value.lybm);
+      const rows = await getQcIssues(batchNo.value || undefined, lybm, rid);
       issues.value = (rows || []).map((r: any) => ({
         id: r.id,
         batchNo: r.batchNo ?? r.batch_no,
+        reportId: r.reportId ?? r.report_id,
         lybm: r.lybm,
         chapterNo: Number(r.chapterNo ?? r.chapter_no),
         level: r.level,
@@ -333,21 +561,32 @@ async function createNewConversation() {
   }
 
   async function loadChapters(_opts?: { fallbackAllInBatch?: boolean }) {
+    const rid = reportId.value || undefined;
     const lybm = boundWatershed.value?.lybm || undefined;
-    if (!batchNo.value && !lybm) {
+    if (!batchNo.value && !lybm && !rid) {
       chapters.value = [];
       return;
     }
     try {
-      // batchNo 已弱化为可选：有则按批次查；没有则后端按 lybm 解析当前有效批次
-      const rows = (await getChapterList(batchNo.value || undefined, lybm)) || [];
+      // reportId 优先（资料独立任务）；旧流域模式按 batchNo/lybm 解析当前有效批次
+      const rows = (await getChapterList(batchNo.value || undefined, lybm, rid)) || [];
       chapters.value = rows;
       // 同步后端解析出的当前有效批次，后续编辑/导出可复用；没有章节时保留空/当前值
       const activeBatch = rows.find((r) => r.batchNo)?.batchNo;
       if (activeBatch && activeBatch !== unifiedChatState.batchNo) {
         unifiedChatState.batchNo = activeBatch;
       }
-      bindWatershedFromChapters(rows);
+      if (rid) {
+        if (activeBatch && activeBatch !== unifiedChatState.activeBatchNo) {
+          unifiedChatState.activeBatchNo = activeBatch;
+        }
+        const rowName = rows.find((r) => r.lymc)?.lymc;
+        if (!unifiedChatState.reportName && rowName) {
+          unifiedChatState.reportName = rowName;
+        }
+      } else {
+        bindWatershedFromChapters(rows);
+      }
       await loadQcIssues();
       scheduleGenerationPoll();
     } catch (e) {
@@ -389,16 +628,30 @@ async function createNewConversation() {
     }
   }
 
-  async function queryChapters(bn: string, lybm?: string): Promise<number> {
+  async function queryChapters(bn: string, lybm?: string, rid?: string): Promise<number> {
     const batch = (bn || '').trim();
     const code = (lybm || '').trim();
-    if (!batch) {
-      message.warning('请填写批次号');
+    const report = (rid || '').trim();
+    if (!batch && !report) {
+      message.warning('请填写批次号或报告任务 ID');
       return 0;
     }
     refreshing.value = true;
     try {
-      unifiedChatState.batchNo = batch;
+      if (batch) {
+        unifiedChatState.batchNo = batch;
+      }
+      if (report) {
+        unifiedChatState.reportId = report;
+        unifiedChatState.reportMode = 'material';
+        reportTask.value = { reportId: report, reportName: unifiedChatState.reportName || '', mode: 'material' };
+      } else {
+        unifiedChatState.reportId = '';
+        unifiedChatState.reportName = '';
+        unifiedChatState.reportMode = '';
+        unifiedChatState.activeBatchNo = '';
+        reportTask.value = null;
+      }
       if (code) {
         applyReportContext({ lybm: code, lymc: boundWatershed.value?.lymc || code });
       } else {
@@ -500,6 +753,9 @@ async function createNewConversation() {
   }
 
   function currentLymc() {
+    if (unifiedChatState.reportName) {
+      return unifiedChatState.reportName;
+    }
     const lybm = boundWatershed.value?.lybm || '';
     const w = watersheds.value.find((x) => x.wscd === lybm);
     const ch = chapters.value.find((c) => c.lybm === lybm);
@@ -524,11 +780,17 @@ async function createNewConversation() {
         return;
       }
       reset();
+      reportTask.value = null;
+      reportTasks.value = [];
       unifiedChatState.conversationId = '';
       unifiedChatState.title = '';
       unifiedChatState.batchNo = '';
+      unifiedChatState.activeBatchNo = '';
       unifiedChatState.lybm = '';
       unifiedChatState.lymc = '';
+      unifiedChatState.reportId = '';
+      unifiedChatState.reportName = '';
+      unifiedChatState.reportMode = '';
       unifiedChatState.thoughtLevel = 'off';
       unifiedChatState.modelId = '';
       unifiedChatState.modelLabel = '';
@@ -540,16 +802,25 @@ async function createNewConversation() {
     async (id) => {
       if (id) {
         await restoreContext(id);
+        if (!unifiedChatState.reportId) {
+          await loadCurrentReportTask();
+        }
         await loadWatersheds();
         await loadChapters({ fallbackAllInBatch: true });
       } else {
         reset();
+        reportTask.value = null;
+        reportTasks.value = [];
+        unifiedChatState.reportId = '';
+        unifiedChatState.reportName = '';
+        unifiedChatState.reportMode = '';
+        unifiedChatState.activeBatchNo = '';
       }
     }
   );
 
   watch(
-    () => [unifiedChatState.batchNo, unifiedChatState.lybm],
+    () => [unifiedChatState.batchNo, unifiedChatState.lybm, unifiedChatState.reportId],
     () => {
       if (unifiedChatState.conversationId) {
         loadWatersheds();
@@ -581,11 +852,21 @@ async function createNewConversation() {
       }
       if (evt.type === 'progress' && evt.payload) {
         const p = evt.payload;
-        if (!p.batchNo || p.batchNo === batchNo.value || !batchNo.value) {
+        const batchHit = !p.batchNo || p.batchNo === batchNo.value || p.batchNo === activeBatchNo.value || !batchNo.value;
+        const reportHit = !p.reportId || p.reportId === reportId.value;
+        if (batchHit && reportHit) {
           setProgress(Number(p.chapterNo), String(p.status || ''));
         }
       } else if (evt.type === 'refresh') {
-        const bn = evt.payload?.batchNo;
+        const p = evt.payload || {};
+        if (p.reportId) {
+          applyReportContext({
+            reportId: p.reportId,
+            reportName: p.reportName,
+            reportMode: p.reportMode,
+          });
+        }
+        const bn = p.batchNo;
         if (bn && bn !== batchNo.value) {
           unifiedChatState.batchNo = bn;
         }
@@ -593,9 +874,40 @@ async function createNewConversation() {
         loadWatersheds();
       } else if (evt.type === 'watershed' && evt.payload) {
         const p = evt.payload;
-        applyReportContext({ lybm: p.lybm, lymc: p.lymc, batchNo: p.batchNo || batchNo.value });
+        applyReportContext({
+          lybm: p.lybm,
+          lymc: p.lymc,
+          batchNo: p.batchNo || batchNo.value,
+          reportId: p.reportId,
+          reportName: p.reportName,
+          reportMode: p.reportMode,
+          activeBatchNo: p.activeBatchNo,
+        });
+        if (p.reportId) {
+          reportTask.value = {
+            ...(reportTask.value || {}),
+            reportId: p.reportId,
+            reportName: p.reportName || reportTask.value?.reportName || '',
+            mode: p.reportMode,
+            reportMode: p.reportMode,
+            activeBatchNo: p.activeBatchNo || p.batchNo,
+            lybm: p.lybm,
+            lymc: p.lymc,
+          };
+        }
         loadWatersheds();
         loadChapters({ fallbackAllInBatch: true });
+      } else if (evt.type === 'reportContext' && evt.payload) {
+        const p = evt.payload;
+        applyReportContext({
+          reportId: p.reportId,
+          reportName: p.reportName,
+          reportMode: p.reportMode,
+          activeBatchNo: p.activeBatchNo,
+          batchNo: p.batchNo,
+          lybm: p.lybm,
+          lymc: p.lymc,
+        });
       } else if (evt.type === 'generating' && evt.payload) {
         noteGenerationActivity();
       }
@@ -619,6 +931,9 @@ async function createNewConversation() {
     }
     if (unifiedChatState.conversationId) {
       await restoreContext(unifiedChatState.conversationId);
+      if (!unifiedChatState.reportId) {
+        await loadCurrentReportTask();
+      }
       await loadWatersheds();
       await loadChapters({ fallbackAllInBatch: true });
     }
@@ -638,6 +953,21 @@ async function createNewConversation() {
   return {
     conversationId,
     batchNo,
+    reportId,
+    reportName,
+    reportMode,
+    activeBatchNo,
+    reportTask,
+    reportTasks,
+    isMaterialTask,
+    loadCurrentReportTask,
+    loadReportTasks,
+    ensureMaterialTask,
+    createMaterialTask,
+    switchReportTaskById,
+    updateMaterialTask,
+    linkTaskWatershed,
+    unlinkTaskWatershed,
     activeMessages: ref<IChatMsg[]>([]),
     loading,
     boundWatershed,

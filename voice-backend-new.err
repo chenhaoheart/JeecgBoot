@@ -1,0 +1,3 @@
+23:53:38,930 |-WARN in ch.qos.logback.core.model.processor.AppenderModelHandler - Appender named [FILE] not referenced. Skipping further processing.
+23:53:38,952 |-WARN in ch.qos.logback.core.model.processor.AppenderModelHandler - Appender named [HTML] not referenced. Skipping further processing.
+23:53:38,952 |-WARN in ch.qos.logback.core.model.processor.AppenderModelHandler - Appender named [FILE_HTML] not referenced. Skipping further processing.

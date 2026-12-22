@@ -67,6 +67,12 @@ public class MaterialReportAgentNodes {
     @Autowired(required = false)
     private MaterialReportTraceStore traceStore;
 
+    @Autowired(required = false)
+    private org.jeecg.modules.airag.shreport.task.ReportTaskService reportTaskService;
+
+    @Autowired(required = false)
+    private ReportMetaInferenceService metaInferenceService;
+
     @Value("${shreport.material-agent.chapter-threads:2}")
     private int chapterThreads = 2;
 
@@ -101,20 +107,24 @@ public class MaterialReportAgentNodes {
                 out.put(MaterialReportAgentState.BLOCKED, true);
                 return out;
             }
+            String reportId = state.reportId();
             String lybm = state.lybm();
-            if (lybm == null || lybm.isBlank()) {
-                l.text("还没有绑定流域，请先在对话中告诉我要生成哪个流域的报告。");
+            if ((reportId == null || reportId.isBlank()) && (lybm == null || lybm.isBlank())) {
+                l.text("未找到资料报告任务，请先上传资料或选择要生成报告的流域。");
                 out.put(MaterialReportAgentState.BLOCKED, true);
-                out.put(MaterialReportAgentState.ERROR, "未绑定流域");
+                out.put(MaterialReportAgentState.ERROR, "未找到报告任务或流域");
                 return out;
             }
-            List<Map<String, Object>> ready = evidenceService.readyMaterials(lybm, state.batchNo());
-            int unready = evidenceService.countUnready(lybm, state.batchNo());
+            boolean materialOnly = state.materialOnly();
+            String displayName = state.reportName().isBlank()
+                    ? (materialOnly ? "资料报告" : "当前流域") : state.reportName();
+            List<Map<String, Object>> ready = evidenceService.readyMaterialsFor(reportId, lybm, state.batchNo());
+            int unready = evidenceService.countUnreadyFor(reportId, lybm, state.batchNo());
             if (ready.isEmpty()) {
                 if (unready > 0) {
-                    l.text("当前流域有 " + unready + " 份资料仍在解析中，请稍后刷新资料面板，解析完成后再生成报告。");
+                    l.text("《" + displayName + "》有 " + unready + " 份资料仍在解析中，请稍后刷新资料面板，解析完成后再生成报告。");
                 } else {
-                    l.text("当前流域还没有已解析的资料。请先在报告工作台的「流域资料」面板上传资料，解析完成后我再根据资料生成报告。");
+                    l.text("《" + displayName + "》还没有已解析的资料。请先在报告工作台的「资料」面板上传资料，解析完成后我再根据资料生成报告。");
                 }
                 out.put(MaterialReportAgentState.BLOCKED, true);
                 out.put(MaterialReportAgentState.ERROR, "无已解析资料");
@@ -127,7 +137,7 @@ public class MaterialReportAgentNodes {
             // 仅生成资料分析/提纲计划时不改动章节状态
             if (!state.planOnly()) {
                 List<Integer> targets = state.targetChapters().isEmpty() ? List.of(1, 2, 3, 4, 5, 6) : state.targetChapters();
-                if (metricService != null) {
+                if (!materialOnly && metricService != null && lybm != null && !lybm.isBlank()) {
                     try {
                         metricService.lockDataMetrics(state.batchNo(), lybm);
                     } catch (Exception e) {
@@ -135,10 +145,12 @@ public class MaterialReportAgentNodes {
                     }
                 }
                 for (int ch : targets) {
-                    store.markGenerating(state.batchNo(), lybm, state.lymc(), ch, MaterialChapterWriter.AGENT_VERSION);
+                    store.markGeneratingFor(reportId, state.batchNo(), lybm, state.lymc(), ch,
+                            MaterialChapterWriter.AGENT_VERSION);
                     l.progress(ch, ShReportConstants.STATUS_GENERATING, "开始生成", state.batchNo());
                 }
                 l.refresh(state.batchNo());
+                updateTaskStatus(reportId, "generating");
             }
             return out;
         });
@@ -152,11 +164,19 @@ public class MaterialReportAgentNodes {
                 out.put(MaterialReportAgentState.CANCELLED, true);
                 return out;
             }
-            int count = evidenceService.analyzeAll(state.lybm(), state.batchNo(), state.modelId(),
-                    state.thoughtLevel(), l::text, l::isCancelled);
+            int count = evidenceService.analyzeAllFor(state.reportId(), state.lybm(), state.batchNo(),
+                    state.modelId(), state.thoughtLevel(), l::text, l::isCancelled);
             out.put(MaterialReportAgentState.EVIDENCE_COUNT, count);
+            if (!state.reportId().isBlank() && metaInferenceService != null) {
+                try {
+                    metaInferenceService.inferAndApply(state.reportId(), false);
+                } catch (Exception ignore) {
+                }
+            }
             if (count == 0) {
-                l.text("未从资料中抽取到结构化证据，将主要依据实测数据包写作，缺失数据统一写「暂无调查数据」。");
+                l.text(state.materialOnly()
+                        ? "未从资料中抽取到结构化证据，缺失数据统一写「暂无调查数据」，严禁编造。"
+                        : "未从资料中抽取到结构化证据，将主要依据实测数据包写作，缺失数据统一写「暂无调查数据」。");
             } else {
                 l.text("资料证据抽取完成，共获得 " + count + " 条结构化证据。");
             }
@@ -172,7 +192,8 @@ public class MaterialReportAgentNodes {
                 out.put(MaterialReportAgentState.CANCELLED, true);
                 return out;
             }
-            JSONObject coverage = coverageService.buildCoverage(state.lybm(), state.lymc(), state.batchNo());
+            JSONObject coverage = coverageService.buildCoverageFor(state.reportId(), state.lybm(),
+                    state.lymc(), state.batchNo(), state.reportMode());
             out.put(MaterialReportAgentState.COVERAGE_JSON, coverage.toJSONString());
             l.coverage(coverage);
             String summary = coverage.getString("summary");
@@ -256,9 +277,13 @@ public class MaterialReportAgentNodes {
                 citations.put(String.valueOf(ch), r.citations.toJSONString());
             }
             if (targets.contains(7)) {
+                Map<Integer, String> all = new LinkedHashMap<>(chapters);
+                if (all.size() < 6) {
+                    all.putAll(store.loadChapterContentsFor(state.reportId(), state.batchNo(), state.lybm()));
+                }
                 MaterialReportAgentState withChapters = new MaterialReportAgentState(
                         merge(state.data(), Map.of(MaterialReportAgentState.CHAPTERS,
-                                MaterialReportAgentState.chaptersPayload(chapters))));
+                                MaterialReportAgentState.chaptersPayload(all))));
                 MaterialChapterWriter.Result r = writeOne(withChapters, 7, state.requirement(), l);
                 chapters.put(7, r.content);
                 citations.put("7", r.citations.toJSONString());
@@ -285,7 +310,7 @@ public class MaterialReportAgentNodes {
         boolean failed = ShReportTextChecker.isPlaceholder(result.content);
         String status = failed ? ShReportConstants.STATUS_FAILED : ShReportConstants.STATUS_PENDING;
         String failReason = failed ? placeholderReason(result.content) : null;
-        store.saveChapter(batchNo, state.lybm(), state.lymc(), chapterNo, result.content, status,
+        store.saveChapterFor(state.reportId(), batchNo, state.lybm(), state.lymc(), chapterNo, result.content, status,
                 null, failReason, MaterialChapterWriter.AGENT_VERSION, result.materialVer,
                 result.citations.toJSONString(), Boolean.TRUE);
         l.progress(chapterNo, status, failed ? "生成失败" : "正文已生成，核验中", batchNo);
@@ -304,9 +329,9 @@ public class MaterialReportAgentNodes {
             List<Integer> targets = state.targetChapters().isEmpty() ? List.of(1, 2, 3, 4, 5, 6) : state.targetChapters();
             Map<Integer, String> chapters = state.chapters();
             Map<Integer, List<ShReportQcIssue>> all = new LinkedHashMap<>(state.qcIssues());
-            boolean hasHistory = evidenceService.hasHistoryMaterials(state.lybm(), state.batchNo());
+            boolean hasHistory = evidenceService.hasHistoryMaterialsFor(state.reportId(), state.lybm(), state.batchNo());
             Set<String> knownFiles = new LinkedHashSet<>();
-            for (Map<String, Object> m : evidenceService.readyMaterials(state.lybm(), state.batchNo())) {
+            for (Map<String, Object> m : evidenceService.readyMaterialsFor(state.reportId(), state.lybm(), state.batchNo())) {
                 String fn = m.get("file_name") == null ? "" : String.valueOf(m.get("file_name"));
                 if (!fn.isBlank()) {
                     knownFiles.add(fn);
@@ -316,9 +341,10 @@ public class MaterialReportAgentNodes {
                 String content = chapters.getOrDefault(ch, "");
                 List<ShReportQcIssue> issues = new ArrayList<>(qualityChecker.check(content, ch, state.lymc(), hasHistory));
                 MaterialEvidenceService.EvidenceBundle bundle =
-                        evidenceService.bundleForChapter(state.lybm(), state.batchNo(), ch);
+                        evidenceService.bundleForChapterFor(state.reportId(), state.lybm(), state.batchNo(), ch);
                 String packet = "";
-                if (dataPacketService != null) {
+                if (dataPacketService != null && !state.materialOnly()
+                        && state.lybm() != null && !state.lybm().isBlank()) {
                     try {
                         packet = dataPacketService.buildPacket(ch, state.lybm(), state.lymc(), hasHistory);
                     } catch (Exception ignore) {
@@ -346,7 +372,7 @@ public class MaterialReportAgentNodes {
             }
             Map<Integer, String> chapters = new LinkedHashMap<>(state.chapters());
             if (chapters.size() < 6) {
-                chapters.putAll(store.loadChapterContents(state.batchNo(), state.lybm()));
+                chapters.putAll(store.loadChapterContentsFor(state.reportId(), state.batchNo(), state.lybm()));
             }
             for (int i = 1; i <= 6; i++) {
                 String c = chapters.get(i);
@@ -357,7 +383,8 @@ public class MaterialReportAgentNodes {
             MaterialReportAgentState withChapters = new MaterialReportAgentState(
                     merge(state.data(), Map.of(MaterialReportAgentState.CHAPTERS,
                             MaterialReportAgentState.chaptersPayload(chapters))));
-            store.markGenerating(state.batchNo(), state.lybm(), state.lymc(), 7, MaterialChapterWriter.AGENT_VERSION);
+            store.markGeneratingFor(state.reportId(), state.batchNo(), state.lybm(), state.lymc(), 7,
+                    MaterialChapterWriter.AGENT_VERSION);
             MaterialChapterWriter.Result result = writeOne(withChapters, 7, state.requirement(), l);
             chapters.put(7, result.content);
             Map<String, String> citations = new LinkedHashMap<>(state.citations());
@@ -376,13 +403,17 @@ public class MaterialReportAgentNodes {
                 out.put(MaterialReportAgentState.CANCELLED, true);
                 return out;
             }
-            Map<Integer, String> chapters = new LinkedHashMap<>(state.chapters());
-            if (chapters.size() < 2) {
-                chapters.putAll(store.loadChapterContents(state.batchNo(), state.lybm()));
+            List<ShReportQcIssue> issues = new ArrayList<>();
+            if (!state.singleChapterRewrite()) {
+                Map<Integer, String> chapters = new LinkedHashMap<>(state.chapters());
+                if (chapters.size() < 2) {
+                    chapters.putAll(store.loadChapterContentsFor(state.reportId(), state.batchNo(), state.lybm()));
+                }
+                Map<String, String> metrics = (metricService == null || state.materialOnly()
+                        || state.lybm() == null || state.lybm().isBlank())
+                        ? Map.of() : metricService.metricMap(state.batchNo(), state.lybm());
+                issues = ShReportConsistencyChecker.check(chapters, metrics);
             }
-            Map<String, String> metrics = metricService == null
-                    ? Map.of() : metricService.metricMap(state.batchNo(), state.lybm());
-            List<ShReportQcIssue> issues = ShReportConsistencyChecker.check(chapters, metrics);
             out.put(MaterialReportAgentState.CONSISTENCY_ISSUES, issues);
             if (!issues.isEmpty()) {
                 l.text("跨章一致性校验发现 " + issues.size() + " 处疑似矛盾："
@@ -428,7 +459,8 @@ public class MaterialReportAgentNodes {
             Map<String, Object> out = new HashMap<>();
             boolean cancelled = l.isCancelled() || state.cancelled();
             if (cancelled) {
-                store.cancelGenerating(state.batchNo(), state.lybm(), "用户取消");
+                store.cancelGeneratingFor(state.reportId(), state.batchNo(), state.lybm(), "用户取消");
+                updateTaskStatus(state.reportId(), "ready");
                 out.put(MaterialReportAgentState.CANCELLED, true);
                 out.put(MaterialReportAgentState.SUCCESS, false);
                 l.text("已停止生成。已生成的章节会保留。");
@@ -438,7 +470,7 @@ public class MaterialReportAgentNodes {
             Map<Integer, String> chapters = state.chapters();
             Map<Integer, List<ShReportQcIssue>> qc = state.qcIssues();
             Map<String, String> citations = state.citations();
-            String materialVer = evidenceService.materialVersion(state.lybm(), state.batchNo());
+            String materialVer = evidenceService.materialVersionFor(state.reportId(), state.lybm(), state.batchNo());
             boolean success = chapters.values().stream().noneMatch(ShReportTextChecker::isPlaceholder);
             if (state.fullReport() && !chapters.containsKey(7)) {
                 success = false;
@@ -451,11 +483,12 @@ public class MaterialReportAgentNodes {
                 String status = failed ? ShReportConstants.STATUS_FAILED : ShReportConstants.STATUS_PENDING;
                 String note = toNote(issues);
                 String failReason = failed ? (placeholderReason(content) == null ? "生成失败" : placeholderReason(content)) : null;
-                store.saveChapter(state.batchNo(), state.lybm(), state.lymc(), ch, content, status, null,
+                store.saveChapterFor(state.reportId(), state.batchNo(), state.lybm(), state.lymc(), ch, content, status, null,
                         failReason, MaterialChapterWriter.AGENT_VERSION, materialVer,
                         citations.get(String.valueOf(ch)), Boolean.TRUE);
-                store.persistIssues(state.batchNo(), state.lybm(), ch, issues);
-                if (ch == 1 && !failed && metricService != null) {
+                store.persistIssuesFor(state.reportId(), state.batchNo(), state.lybm(), ch, issues);
+                if (ch == 1 && !failed && metricService != null && !state.materialOnly()
+                        && state.lybm() != null && !state.lybm().isBlank()) {
                     try {
                         metricService.lockFromChapterOne(state.batchNo(), state.lybm(), content);
                     } catch (Exception ignore) {
@@ -467,8 +500,9 @@ public class MaterialReportAgentNodes {
             }
             List<ShReportQcIssue> cons = state.consistencyIssues();
             if (!cons.isEmpty()) {
-                store.replaceConsistencyIssues(state.batchNo(), state.lybm(), cons);
+                store.replaceConsistencyIssuesFor(state.reportId(), state.batchNo(), state.lybm(), cons);
             }
+            updateTaskStatus(state.reportId(), success ? "reviewing" : "ready");
             l.refresh(state.batchNo());
             l.text(success ? "资料报告生成完成，已保存为待审核章节，请在工作台审核。"
                     : "资料报告生成结束，部分章节失败或无内容，请在章节面板检查后重新生成。");
@@ -479,6 +513,17 @@ public class MaterialReportAgentNodes {
     }
 
     // ==================================================== 内部工具
+
+    private void updateTaskStatus(String reportId, String status) {
+        if (reportTaskService == null || reportId == null || reportId.isBlank()) {
+            return;
+        }
+        try {
+            reportTaskService.updateStatus(reportId, status);
+        } catch (Exception e) {
+            log.debug("更新资料任务状态失败 task={} status={}: {}", reportId, status, e.getMessage());
+        }
+    }
 
     private Map<String, Object> traced(String node, MaterialReportAgentState state, RunnableConfig config,
                                        Supplier<Map<String, Object>> body) {
@@ -494,6 +539,9 @@ public class MaterialReportAgentNodes {
         Map<String, Object> snap = new LinkedHashMap<>();
         snap.put("batchNo", state.batchNo());
         snap.put("runId", state.runId());
+        snap.put("reportId", state.reportId());
+        snap.put("reportName", state.reportName());
+        snap.put("reportMode", state.reportMode());
         snap.put("retryCount", state.retryCount());
         snap.put("maxRetry", state.maxRetry());
         snap.put("targetChapters", state.targetChapters());

@@ -9,13 +9,13 @@
         </button>
         <button type="button" class="cp-tab" :class="{ active: panelTab === 'materials' }" role="tab" @click="switchTab('materials')">
           <FolderOpenOutlined />
-          <span>流域资料</span>
+          <span>资料</span>
         </button>
       </div>
       <div class="cp-head-right">
         <template v-if="panelTab === 'chapters'">
           <span v-if="allPassed" class="cp-done"><CheckCircleFilled /> 全部章节已通过</span>
-          <span v-else class="cp-hint">{{ boundWatershed?.lymc || '未绑定流域' }}</span>
+          <span v-else class="cp-hint">{{ reportName || boundWatershed?.lymc || '资料报告' }}</span>
         </template>
         <span v-else class="cp-hint">上传调查资料，AI 写章节时自动引用</span>
       </div>
@@ -28,7 +28,9 @@
       <div class="sum-main">
         <div class="sum-head">
           <span class="sum-label">报告进度</span>
-          <span v-if="boundWatershed" class="sum-ws" :title="boundWatershed.lymc">{{ boundWatershed.lymc }}</span>
+          <span v-if="reportName || boundWatershed" class="sum-ws" :title="reportName || boundWatershed?.lymc">
+            {{ reportName || boundWatershed?.lymc }}
+          </span>
           <span class="sum-passed">已通过 {{ passedCount }}/{{ chapters.length }} 章</span>
         </div>
         <div class="sum-bar">
@@ -68,7 +70,7 @@
       <div class="empty-icon"><FileTextOutlined /></div>
       <div class="empty-title">暂无章节</div>
       <div class="empty-desc">
-        {{ boundWatershed?.lybm ? '当前流域还没有生成章节，对话写完后可点刷新拉取，或按批次单独查询' : '请先在顶部选择流域，或按批次号单独查询已生成的章节' }}
+        {{ reportId || boundWatershed?.lybm ? '当前报告还没有生成章节，上传资料并生成后可点刷新拉取，或按批次/报告任务 ID 单独查询' : '请先在「资料」面板上传资料并生成报告，或按批次号/报告任务 ID 单独查询已生成的章节' }}
       </div>
       <div class="empty-actions">
         <a-button type="primary" :loading="refreshing" @click="onRefresh">
@@ -78,8 +80,9 @@
       </div>
       <div class="empty-query">
         <div class="eq-title">单独查询已生成内容</div>
-        <a-input v-model:value="queryBatch" size="small" placeholder="批次号，例如 B1790882445918" allow-clear />
-        <a-input v-model:value="queryLybm" size="small" placeholder="流域编码（可空，按整批次查）" allow-clear />
+        <a-input v-model:value="queryBatch" size="small" placeholder="批次号，例如 B1790882445918 / BM..." allow-clear />
+        <a-input v-model:value="queryReportId" size="small" placeholder="报告任务 ID（可空，如 RPT...）" allow-clear />
+        <a-input v-model:value="queryLybm" size="small" placeholder="流域编码（可空，旧流域模式）" allow-clear />
         <a-button size="small" :loading="refreshing" @click="onQuery">查询</a-button>
       </div>
       <div class="empty-pipeline">
@@ -87,7 +90,7 @@
       </div>
     </div>
 
-    <div class="chapter-list">
+    <div v-if="sortedChapters.length" class="chapter-list">
       <div v-for="ch in sortedChapters" :key="ch.id || ch.chapterNo" class="chapter-card" :class="{ open: expanded[ch.id || ch.chapterNo] }">
         <span class="card-rail" :style="{ background: statusMeta(ch.status).color }"></span>
         <div class="card-header" @click="toggleExpand(ch)">
@@ -326,6 +329,8 @@
   const {
     conversationId,
     batchNo,
+    reportId,
+    reportName,
     boundWatershed,
     currentModelId,
     chapters,
@@ -349,12 +354,14 @@
 
   const queryBatch = ref(batchNo.value || '');
   const queryLybm = ref(boundWatershed.value?.lybm || '');
+  const queryReportId = ref(reportId.value || '');
 
   watch(
-    () => [batchNo.value, boundWatershed.value?.lybm],
+    () => [batchNo.value, boundWatershed.value?.lybm, reportId.value],
     () => {
       queryBatch.value = batchNo.value || queryBatch.value;
       queryLybm.value = boundWatershed.value?.lybm || queryLybm.value;
+      queryReportId.value = reportId.value || queryReportId.value;
     }
   );
 
@@ -363,7 +370,7 @@
   }
 
   async function onQuery() {
-    await queryChapters(queryBatch.value, queryLybm.value);
+    await queryChapters(queryBatch.value, queryLybm.value, queryReportId.value);
   }
 
   const sortedChapters = computed(() => chapters.value.slice().sort((a, b) => a.chapterNo - b.chapterNo));
@@ -485,8 +492,9 @@
   }
 
   function openRegenerate(ch: IChapter) {
-    if (!boundWatershed.value?.lybm) {
-      message.warning('请先选择流域');
+    // 章节存在即可重新生成：资料任务按 reportId，旧流域模式按 lybm
+    if (!reportId.value && !boundWatershed.value?.lybm && !batchNo.value) {
+      message.warning('当前没有可用的报告上下文');
       return;
     }
     // 后端对「生成中」的章节会直接跳过且不改状态，提前拦截避免前端空轮询
@@ -503,7 +511,12 @@
     const ch = regenChapter.value!;
     const no = ch.chapterNo;
     try {
-      const mats = await listMaterials(conversationId.value, boundWatershed.value?.lybm, batchNo.value || undefined);
+      const mats = await listMaterials(
+        conversationId.value,
+        boundWatershed.value?.lybm,
+        batchNo.value || undefined,
+        reportId.value || undefined
+      );
       const pending = (mats || []).filter((m) => m.parseStatus === 'pending' || m.parseStatus === 'parsing').length;
       if (pending > 0) {
         const ok = await new Promise<boolean>((resolve) => {
@@ -524,7 +537,8 @@
     try {
       await regenerateChapter({
         batchNo: batchNo.value || undefined,
-        lybm: boundWatershed.value!.lybm,
+        reportId: reportId.value || undefined,
+        lybm: boundWatershed.value?.lybm || undefined,
         lymc: currentLymc(),
         chapterNo: no,
         auditNote: regenNote.value || undefined,
@@ -566,8 +580,8 @@
   }
 
   function openEdit(ch: IChapter) {
-    if (!boundWatershed.value?.lybm) {
-      message.warning('请先选择流域');
+    if (!reportId.value && !boundWatershed.value?.lybm && !batchNo.value) {
+      message.warning('当前没有可用的报告上下文');
       return;
     }
     editChapter.value = ch;
@@ -593,7 +607,8 @@
     }
     await saveChapter({
       batchNo: batchNo.value || undefined,
-      lybm: boundWatershed.value!.lybm,
+      reportId: reportId.value || undefined,
+      lybm: boundWatershed.value?.lybm || undefined,
       lymc: currentLymc(),
       chapterNo: editChapter.value!.chapterNo,
       content: editContent.value,
@@ -932,7 +947,9 @@
       flex: 1;
       flex-direction: column;
       align-items: center;
-      justify-content: center;
+      /* safe center：内容高于容器时从顶部开始排，避免图标/标题被裁掉 */
+      justify-content: safe center;
+      min-height: 0;
       padding: 30px 24px;
       overflow-y: auto;
 

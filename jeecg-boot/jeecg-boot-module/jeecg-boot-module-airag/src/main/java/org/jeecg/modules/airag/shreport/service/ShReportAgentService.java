@@ -86,6 +86,9 @@ public class ShReportAgentService {
     @Autowired(required = false)
     private ShReportMaterialService materialService;
 
+    @Autowired(required = false)
+    private org.jeecg.modules.airag.shreport.materialagent.MaterialReportAgentService materialReportAgentService;
+
     /** 会话消息服务端落库：对齐通用 AI 助手「后端单点写」的设计，客户端推送只作补充 */
     @Autowired
     private ShReportAgentSessionService agentSessionDao;
@@ -346,6 +349,11 @@ public class ShReportAgentService {
         ctx.put("lybm", lybm);
         ctx.put("lymc", lymc);
         ctx.put("wsmc", lymc);
+        // 显式绑定流域切回旧模式：清掉资料报告任务字段
+        ctx.remove("reportId");
+        ctx.remove("reportName");
+        ctx.remove("reportMode");
+        ctx.remove("activeBatchNo");
         if (changed) {
             // 切换流域后清掉旧流域的批次/提纲/待办，避免跨流域串上下文
             ctx.remove("batchNo");
@@ -417,7 +425,13 @@ public class ShReportAgentService {
     public void cancel(String conversationId) {
         JSONObject ctx = sessionStore.getOrCreate(conversationId, null);
         sessionStore.setCancelled(conversationId, true);
-        generateService.cancelGenerating(ctx.getString("batchNo"), ctx.getString("lybm"), "用户取消");
+        String reportId = ctx.getString("reportId");
+        if (materialReportAgentService != null && reportId != null && !reportId.isBlank()) {
+            materialReportAgentService.markCancelled(conversationId, ctx.getString("batchNo"),
+                    ctx.getString("lybm"), reportId);
+        } else {
+            generateService.cancelGenerating(ctx.getString("batchNo"), ctx.getString("lybm"), "用户取消");
+        }
         LiveChat live = liveChats.get(conversationId);
         if (live == null) {
             return;
@@ -447,6 +461,10 @@ public class ShReportAgentService {
         }
         JSONObject out = new JSONObject();
         out.put("batchNo", ctx.getString("batchNo"));
+        out.put("reportId", ctx.getString("reportId"));
+        out.put("reportName", ctx.getString("reportName"));
+        out.put("reportMode", ctx.getString("reportMode"));
+        out.put("activeBatchNo", ctx.getString("activeBatchNo"));
         out.put("lybm", ctx.getString("lybm"));
         out.put("lymc", ctx.getString("lymc"));
         out.put("wsmc", ctx.getString("wsmc"));
@@ -458,11 +476,12 @@ public class ShReportAgentService {
             out.put("usage", usage);
         }
         if (materialService != null && materialService.enabled()) {
+            String reportId = ctx.getString("reportId");
             String lybm = ctx.getString("lybm");
             String batchNo = ctx.getString("batchNo");
             try {
-                out.put("materials", materialService.list(conversationId, lybm, batchNo));
-                out.put("materialPending", materialService.countUnready(lybm, batchNo));
+                out.put("materials", materialService.list(conversationId, reportId, lybm, batchNo));
+                out.put("materialPending", materialService.countUnreadyFor(reportId, lybm, batchNo));
             } catch (Exception e) {
                 log.debug("资料快照失败: {}", e.getMessage());
             }
@@ -1040,11 +1059,17 @@ public class ShReportAgentService {
     }
 
     public String buildStatusReply(String batchNo, String lybm, String modelReply) {
+        return buildStatusReply(batchNo, lybm, null, modelReply);
+    }
+
+    public String buildStatusReply(String batchNo, String lybm, String reportId, String modelReply) {
         if (batchNo == null || batchNo.isBlank()) {
             // 新会话还没绑批次就问进度（快捷指令「查看当前进度」任何时候都可点），给引导而不是空括号
-            return "还没有开始生成报告。请先在顶部选择流域，然后说「生成整份报告」，或点对话区的快捷指令「生成整份报告」。";
+            return reportId != null && !reportId.isBlank()
+                    ? "还没有开始生成报告。请先上传资料，然后说「根据上传资料生成报告」。"
+                    : "还没有开始生成报告。请先在顶部选择流域，然后说「生成整份报告」，或点对话区的快捷指令「生成整份报告」。";
         }
-        List<Map<String, Object>> rows = generateService.listChapters(batchNo, lybm);
+        List<Map<String, Object>> rows = generateService.listChapters(batchNo, lybm, reportId);
         if (rows.isEmpty()) {
             return "当前批次（" + batchNo + "）还没有生成任何章节。你可以说「生成整份报告」开始。";
         }

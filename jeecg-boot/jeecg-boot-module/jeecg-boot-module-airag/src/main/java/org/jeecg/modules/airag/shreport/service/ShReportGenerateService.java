@@ -158,6 +158,7 @@ public class ShReportGenerateService {
         ensureColumn("gen_engine", "text", "生成引擎(material_agent=资料报告Agent，空=ai_flow章节流程)");
         ensureColumn("agent_ver", "text", "资料报告Agent版本");
         ensureColumn("citation_json", "text", "章节引用证据明细JSON");
+        ensureColumn("report_id", "text", "资料独立报告任务ID(可空，旧流域章节按lybm兼容)");
     }
 
     private void ensureColumn(String column, String type, String comment) {
@@ -303,12 +304,38 @@ public class ShReportGenerateService {
         }
     }
 
+    /** 某资料报告任务当前有效报告批次：该任务最近更新的章节所在批次 */
+    public String currentBatchNoByReport(String reportId) {
+        if (reportId == null || reportId.isBlank()) {
+            return null;
+        }
+        try {
+            List<String> rows = pgQuery.queryForList(
+                    "SELECT batch_no FROM sh_report_chapter WHERE report_id=? "
+                            + "AND batch_no IS NOT NULL AND batch_no<>'' "
+                            + "ORDER BY update_time DESC NULLS LAST, create_time DESC LIMIT 1",
+                    String.class, reportId);
+            return rows.isEmpty() ? null : rows.get(0);
+        } catch (Exception e) {
+            log.debug("解析资料任务当前批次失败 reportId={}: {}", reportId, e.getMessage());
+            return null;
+        }
+    }
+
     /** batchNo 可选：传了就用；没传则按流域解析当前有效批次，仍没有返回 null */
     public String resolveBatchNo(String batchNo, String lybm) {
         if (batchNo != null && !batchNo.isBlank()) {
             return batchNo.trim();
         }
         return currentBatchNo(lybm);
+    }
+
+    /** 资料任务批次解析：显式 batchNo 优先，否则按 report_id 取当前有效批次 */
+    public String resolveBatchNoByReport(String batchNo, String reportId) {
+        if (batchNo != null && !batchNo.isBlank()) {
+            return batchNo.trim();
+        }
+        return currentBatchNoByReport(reportId);
     }
 
     /** batchNo 可选：传了就用；没传则复用流域当前批次；都没有时新建一个批次号 */
@@ -320,19 +347,42 @@ public class ShReportGenerateService {
         return (prefix == null || prefix.isBlank() ? "B" : prefix) + System.currentTimeMillis();
     }
 
+    public String resolveOrCreateBatchNoByReport(String batchNo, String reportId, String prefix) {
+        String resolved = resolveBatchNoByReport(batchNo, reportId);
+        if (resolved != null) {
+            return resolved;
+        }
+        return (prefix == null || prefix.isBlank() ? "BM" : prefix) + System.currentTimeMillis();
+    }
+
     public List<Map<String, Object>> listChapters(String batchNo, String lybm) {
+        return listChapters(batchNo, lybm, null);
+    }
+
+    /** 章节列表：reportId 优先（资料独立任务），否则按旧流域 batch/lybm 兼容 */
+    public List<Map<String, Object>> listChapters(String batchNo, String lybm, String reportId) {
+        String cols = "SELECT id, report_id, batch_no, lybm, lymc, chapter_no, chapter_name, content, content_prev, status, "
+                + "audit_note, fail_reason, flow_ver, gen_engine, agent_ver, material_ver, citation_json, gen_cost_ms, update_time ";
+        if (reportId != null && !reportId.isBlank()) {
+            String resolvedBatch = resolveBatchNoByReport(batchNo, reportId);
+            if (resolvedBatch == null) {
+                return pgQuery.queryForList(cols
+                        + "FROM sh_report_chapter WHERE report_id=? ORDER BY update_time DESC, chapter_no", reportId);
+            }
+            return pgQuery.queryForList(cols
+                    + "FROM sh_report_chapter WHERE report_id=? AND batch_no=? ORDER BY chapter_no",
+                    reportId, resolvedBatch);
+        }
         String resolvedBatch = resolveBatchNo(batchNo, lybm);
         if (resolvedBatch == null) {
             return List.of();
         }
         if (lybm == null || lybm.isEmpty()) {
-            return pgQuery.queryForList(
-                    "SELECT id, batch_no, lybm, lymc, chapter_no, chapter_name, content, content_prev, status, audit_note, fail_reason, flow_ver, gen_engine, agent_ver, material_ver, citation_json, gen_cost_ms, update_time " +
-                            "FROM sh_report_chapter WHERE batch_no=? ORDER BY lybm NULLS FIRST, chapter_no", resolvedBatch);
+            return pgQuery.queryForList(cols
+                    + "FROM sh_report_chapter WHERE batch_no=? ORDER BY lybm NULLS FIRST, chapter_no", resolvedBatch);
         }
-        return pgQuery.queryForList(
-                "SELECT id, batch_no, lybm, lymc, chapter_no, chapter_name, content, content_prev, status, audit_note, fail_reason, flow_ver, gen_engine, agent_ver, material_ver, citation_json, gen_cost_ms, update_time " +
-                        "FROM sh_report_chapter WHERE batch_no=? AND lybm=? ORDER BY chapter_no", resolvedBatch, lybm);
+        return pgQuery.queryForList(cols
+                + "FROM sh_report_chapter WHERE batch_no=? AND lybm=? ORDER BY chapter_no", resolvedBatch, lybm);
     }
 
     public String queryWatershedName(String wscd) {
@@ -498,6 +548,48 @@ public class ShReportGenerateService {
         }
     }
 
+    /** 资料任务章节保存（在线编辑）：按 report_id + batch_no 定位，lybm 可空；不覆盖 gen_engine */
+    public void saveChapterForReport(String reportId, String batchNo, String lybm, String lymc, int chapterNo,
+                                     String content, String status, String auditNote) {
+        content = trimToChapter(content, chapterNo);
+        boolean failed = ShReportConstants.STATUS_FAILED.equals(status);
+        if (failed && (content == null || content.isBlank() || ShReportTextChecker.isPlaceholder(content))) {
+            content = "";
+        } else if (content == null || content.trim().isEmpty()) {
+            content = "【系统默认内容】本章内容生成结果为空，请重新生成本章节。";
+        }
+        String chapterName = ShReportConstants.chapterName(chapterNo);
+        List<Map<String, Object>> exist = pgQuery.queryForList(
+                "SELECT id, content, status FROM sh_report_chapter WHERE report_id=? AND batch_no=? AND chapter_no=?",
+                reportId, batchNo, chapterNo);
+        java.sql.Timestamp now = new java.sql.Timestamp(System.currentTimeMillis());
+        if (!exist.isEmpty()) {
+            String oldContent = exist.get(0).get("content") == null ? "" : exist.get(0).get("content").toString();
+            String oldStatus = exist.get(0).get("status") == null ? "" : exist.get(0).get("status").toString();
+            boolean keepPrev = ShReportTextChecker.isPlaceholder(oldContent)
+                    || ShReportConstants.STATUS_GENERATING.equals(status)
+                    || ShReportConstants.STATUS_GENERATING.equals(oldStatus);
+            if (keepPrev) {
+                pgQuery.update(
+                        "UPDATE sh_report_chapter SET content=?, lymc=COALESCE(?, lymc), status=?, audit_note=?, update_time=? "
+                                + "WHERE report_id=? AND batch_no=? AND chapter_no=?",
+                        content, lymc, status, auditNote, now, reportId, batchNo, chapterNo);
+            } else {
+                pgQuery.update(
+                        "UPDATE sh_report_chapter SET content_prev=content, content=?, lymc=COALESCE(?, lymc), status=?, "
+                                + "audit_note=?, update_time=? WHERE report_id=? AND batch_no=? AND chapter_no=?",
+                        content, lymc, status, auditNote, now, reportId, batchNo, chapterNo);
+            }
+        } else {
+            pgQuery.update(
+                    "INSERT INTO sh_report_chapter (id, report_id, batch_no, lybm, lymc, chapter_no, chapter_name, content, "
+                            + "content_prev, status, audit_note, fail_reason, flow_ver, create_time, update_time) "
+                            + "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    UUID.randomUUID().toString(), reportId, batchNo, lybm, lymc, chapterNo, chapterName,
+                    content, null, status, auditNote, null, null, now, now);
+        }
+    }
+
     /** Markdown 标题行里的中文数字章节编号（一、二、…），七 章 + 附录/附件 */
     private static final Pattern CHAPTER_HEADING = Pattern.compile("(?m)^#{1,6}\\s*([一二三四五六七八])\\s*、");
     private static final Pattern APPENDIX_HEADING = Pattern.compile("(?m)^#{1,6}\\s*(附录|附件)\\s*(：|:|$)");
@@ -575,19 +667,36 @@ public class ShReportGenerateService {
         return content.substring(0, m.start()) + "# " + m.group(2) + content.substring(m.end());
     }
 
-    /** 查询章节质检问题（供面板展示） */
+    /** 查询章节质检问题（供面板展示；旧流域模式） */
     public List<Map<String, Object>> listQcIssues(String batchNo, String lybm) {
-        String resolvedBatch = resolveBatchNo(batchNo, lybm);
-        if (resolvedBatch == null) {
-            return List.of();
-        }
+        return listQcIssues(batchNo, lybm, null);
+    }
+
+    /** 查询章节质检问题：reportId 优先，否则按旧流域 batch/lybm 兼容 */
+    public List<Map<String, Object>> listQcIssues(String batchNo, String lybm, String reportId) {
         try {
+            if (reportId != null && !reportId.isBlank()) {
+                String resolvedBatch = resolveBatchNoByReport(batchNo, reportId);
+                if (resolvedBatch == null) {
+                    return pgQuery.queryForList(
+                            "SELECT id,batch_no AS batchNo,lybm,report_id AS reportId,chapter_no AS chapterNo,level,type,message,create_time AS createTime "
+                                    + "FROM sh_report_qc_issue WHERE report_id=? ORDER BY chapter_no, level DESC", reportId);
+                }
+                return pgQuery.queryForList(
+                        "SELECT id,batch_no AS batchNo,lybm,report_id AS reportId,chapter_no AS chapterNo,level,type,message,create_time AS createTime "
+                                + "FROM sh_report_qc_issue WHERE report_id=? AND COALESCE(batch_no,'')=COALESCE(?,'') ORDER BY chapter_no, level DESC",
+                        reportId, resolvedBatch);
+            }
+            String resolvedBatch = resolveBatchNo(batchNo, lybm);
+            if (resolvedBatch == null) {
+                return List.of();
+            }
             return lybm == null || lybm.isEmpty()
                     ? pgQuery.queryForList(
-                            "SELECT id,batch_no AS batchNo,lybm,chapter_no AS chapterNo,level,type,message,create_time AS createTime " +
+                            "SELECT id,batch_no AS batchNo,lybm,report_id AS reportId,chapter_no AS chapterNo,level,type,message,create_time AS createTime " +
                                     "FROM sh_report_qc_issue WHERE batch_no=? ORDER BY chapter_no, level DESC", resolvedBatch)
                     : pgQuery.queryForList(
-                            "SELECT id,batch_no AS batchNo,lybm,chapter_no AS chapterNo,level,type,message,create_time AS createTime " +
+                            "SELECT id,batch_no AS batchNo,lybm,report_id AS reportId,chapter_no AS chapterNo,level,type,message,create_time AS createTime " +
                                     "FROM sh_report_qc_issue WHERE batch_no=? AND COALESCE(lybm,'')=COALESCE(?,'') ORDER BY chapter_no, level DESC",
                             resolvedBatch, lybm);
         } catch (Exception e) {

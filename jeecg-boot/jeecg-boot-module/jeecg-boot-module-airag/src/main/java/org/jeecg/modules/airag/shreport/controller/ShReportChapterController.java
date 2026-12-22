@@ -12,8 +12,12 @@ import org.jeecg.modules.airag.shreport.util.ShReportCellPhotos;
 import org.jeecg.modules.airag.shreport.constants.ShReportConstants;
 import org.jeecg.modules.airag.onemap.service.ShFileObjectService;
 import org.jeecg.modules.airag.shreport.mapper.ShReportPgMapper;
+import org.jeecg.modules.airag.shreport.service.ReportEventSink;
 import org.jeecg.modules.airag.shreport.service.ShReportGenerateService;
 import org.jeecg.modules.airag.shreport.service.ShReportPgQueryService;
+import org.jeecg.modules.airag.shreport.materialagent.MaterialReportAgentService;
+import org.jeecg.modules.airag.shreport.task.ReportTask;
+import org.jeecg.modules.airag.shreport.task.ReportTaskService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
@@ -55,6 +59,12 @@ public class ShReportChapterController {
     @Autowired
     private ShFileObjectService fileObjectService;
 
+    @Autowired(required = false)
+    private MaterialReportAgentService materialReportAgentService;
+
+    @Autowired(required = false)
+    private ReportTaskService reportTaskService;
+
     /** 后台任务等待并发额度的最长时间 */
     private static final long TASK_WAIT_MILLIS = TimeUnit.MINUTES.toMillis(10);
 
@@ -87,21 +97,25 @@ public class ShReportChapterController {
 
     @GetMapping("/list")
     public Result<List<Map<String, Object>>> list(@RequestParam(required = false) String batchNo,
-                                                  @RequestParam(required = false) String lybm) {
-        if ((batchNo == null || batchNo.isBlank()) && (lybm == null || lybm.isBlank())) {
-            return Result.error("batchNo 与 lybm 至少提供一个");
+                                                  @RequestParam(required = false) String lybm,
+                                                  @RequestParam(required = false) String reportId) {
+        if ((batchNo == null || batchNo.isBlank()) && (lybm == null || lybm.isBlank())
+                && (reportId == null || reportId.isBlank())) {
+            return Result.error("batchNo、lybm、reportId 至少提供一个");
         }
-        return Result.OK(generateService.listChapters(batchNo, lybm));
+        return Result.OK(generateService.listChapters(batchNo, lybm, reportId));
     }
 
-    /** 章节自动质检问题：BLOCK 阻断 / HINT 提示（含跨章一致性）；batchNo 可选，按流域取当前批次 */
+    /** 章节自动质检问题：BLOCK 阻断 / HINT 提示（含跨章一致性）；batchNo/lybm/reportId 至少一个 */
     @GetMapping("/qc/issues")
     public Result<List<Map<String, Object>>> qcIssues(@RequestParam(required = false) String batchNo,
-                                                      @RequestParam(required = false) String lybm) {
-        if ((batchNo == null || batchNo.isBlank()) && (lybm == null || lybm.isBlank())) {
-            return Result.error("batchNo 与 lybm 至少提供一个");
+                                                      @RequestParam(required = false) String lybm,
+                                                      @RequestParam(required = false) String reportId) {
+        if ((batchNo == null || batchNo.isBlank()) && (lybm == null || lybm.isBlank())
+                && (reportId == null || reportId.isBlank())) {
+            return Result.error("batchNo、lybm、reportId 至少提供一个");
         }
-        return Result.OK(generateService.listQcIssues(batchNo, lybm));
+        return Result.OK(generateService.listQcIssues(batchNo, lybm, reportId));
     }
 
     @PostMapping("/save")
@@ -109,10 +123,37 @@ public class ShReportChapterController {
         String batchNo = (String) body.get("batchNo");
         String lybm = (String) body.get("lybm");
         String lymc = (String) body.get("lymc");
+        String reportId = (String) body.get("reportId");
         int chapterNo = Integer.parseInt(String.valueOf(body.get("chapterNo")));
         String content = (String) body.get("content");
+        if (reportId != null && !reportId.isBlank()) {
+            if (reportTaskService != null) {
+                ReportTask task = reportTaskService.get(reportId);
+                if (task == null) {
+                    return Result.error("资料报告任务不存在");
+                }
+                if (batchNo == null || batchNo.isBlank()) {
+                    batchNo = reportTaskService.resolveBatchNo(reportId, null);
+                }
+                if (lymc == null || lymc.isBlank()) {
+                    lymc = ReportTaskService.displayName(task);
+                }
+                if (lybm == null || lybm.isBlank()) {
+                    lybm = task.isHybrid() ? task.getLybm() : null;
+                }
+            }
+            if (batchNo == null || batchNo.isBlank()) {
+                batchNo = generateService.resolveBatchNoByReport(batchNo, reportId);
+            }
+            if (batchNo == null) {
+                return Result.error("该资料报告任务还没有可编辑的章节批次");
+            }
+            generateService.saveChapterForReport(reportId, batchNo, lybm, lymc, chapterNo, content,
+                    ShReportConstants.STATUS_PENDING, null);
+            return Result.OK("章节已保存，状态：待审核");
+        }
         if (lybm == null || lybm.isEmpty()) {
-            return Result.error("lybm 不能为空");
+            return Result.error("lybm 或 reportId 不能为空");
         }
         batchNo = generateService.resolveBatchNo(batchNo, lybm);
         if (batchNo == null) {
@@ -140,16 +181,70 @@ public class ShReportChapterController {
         String batchNo = (String) body.get("batchNo");
         String lybm = (String) body.get("lybm");
         String lymc = (String) body.get("lymc");
+        String reportId = (String) body.get("reportId");
         int chapterNo = Integer.parseInt(String.valueOf(body.get("chapterNo")));
-        if (lybm == null || lybm.isEmpty()) {
-            return Result.error("lybm 不能为空");
-        }
         if (chapterNo < 1 || chapterNo > ShReportConstants.CHAPTER_COUNT) {
             return Result.error("章节号必须在 1-7 之间");
         }
+        String auditNote = (String) body.get("auditNote");
+        // 资料报告任务优先：reportId 显式传入，或目标章节 gen_engine=material_agent / 任务为 material/hybrid
+        String engineReportId = null;
+        String engine = null;
+        try {
+            if (reportId != null && !reportId.isBlank()) {
+                engineReportId = reportId;
+            } else if (batchNo != null && !batchNo.isBlank()) {
+                List<Map<String, Object>> rows = lybm != null && !lybm.isBlank()
+                        ? pgQuery.queryForList(
+                        "SELECT report_id, gen_engine FROM sh_report_chapter WHERE batch_no=? AND lybm=? AND chapter_no=? "
+                                + "ORDER BY update_time DESC NULLS LAST LIMIT 1", batchNo, lybm, chapterNo)
+                        : pgQuery.queryForList(
+                        "SELECT report_id, gen_engine FROM sh_report_chapter WHERE batch_no=? AND chapter_no=? "
+                                + "ORDER BY update_time DESC NULLS LAST LIMIT 1", batchNo, chapterNo);
+                if (!rows.isEmpty()) {
+                    Object rid = rows.get(0).get("report_id");
+                    Object ge = rows.get(0).get("gen_engine");
+                    engineReportId = rid == null ? null : String.valueOf(rid);
+                    engine = ge == null ? null : String.valueOf(ge);
+                }
+                if (engineReportId == null && "material_agent".equals(engine) && lymc != null && !lymc.isBlank()) {
+                    // 无 reportId 的历史资料章：提示按报告任务重新生成
+                    engineReportId = null;
+                }
+            }
+        } catch (Exception e) {
+            log.debug("查询章节生成引擎失败：{}", e.getMessage());
+        }
+        ReportTask materialTask = reportTaskService != null && engineReportId != null
+                ? reportTaskService.get(engineReportId) : null;
+        boolean materialEngine = materialReportAgentService != null
+                && (engineReportId != null && (materialTask != null || "material_agent".equals(engine))
+                || (materialTask != null && (materialTask.isMaterial() || materialTask.isHybrid())));
+        if (materialEngine && engineReportId != null) {
+            if (materialTask == null) {
+                return Result.error("资料报告任务不存在：" + engineReportId);
+            }
+            String resolvedBatch = reportTaskService.resolveBatchNo(engineReportId, batchNo);
+            String reportName = ReportTaskService.displayName(materialTask);
+            ReportEventSink sink = new ReportEventSink() {
+                @Override
+                public void text(String text) {
+                    log.info("[资料报告单章重写] {}", text);
+                }
+            };
+            String runId = materialReportAgentService.rewriteChapter(null, engineReportId, resolvedBatch,
+                    chapterNo, auditNote, (String) body.get("modelId"), null, sink, null);
+            if (runId == null) {
+                return Result.error("重新生成未能启动，请稍后重试或查看资料/章节状态");
+            }
+            return Result.OK("重新生成已触发（资料报告 Agent，批次：" + resolvedBatch + "，报告：" + reportName
+                    + "，第" + chapterNo + "章）");
+        }
+        if (lybm == null || lybm.isEmpty()) {
+            return Result.error("lybm 或 reportId 不能为空");
+        }
         // batchNo 可选：未指定时复用该流域当前批次，没有则新建
         batchNo = generateService.resolveOrCreateBatchNo(batchNo, lybm, "B");
-        String auditNote = (String) body.get("auditNote");
         if (auditNote == null || auditNote.isEmpty()) {
             List<String> notes = pgQuery.queryForList(
                     "SELECT audit_note FROM sh_report_chapter WHERE batch_no=? AND lybm=? AND chapter_no=? ORDER BY update_time DESC LIMIT 1",
@@ -159,6 +254,7 @@ public class ShReportChapterController {
         if (lymc == null || lymc.isEmpty()) {
             lymc = generateService.queryWatershedName(lybm);
         }
+        final String fAuditNote = auditNote;
         // 页面模型选择：透传选中的 modelId，未选择时为 null（走基础流程模型）
         String modelId = (String) body.get("modelId");
         // 同批次+流域已有生成任务（对话整份生成 / 另一个页面的重生成）时直接拒绝，避免章节互相覆盖
@@ -169,7 +265,7 @@ public class ShReportChapterController {
         final String fLybm = lybm;
         final String fLymc = lymc == null ? lybm : lymc;
         final int chNo = chapterNo;
-        final String note = auditNote;
+        final String note = fAuditNote;
         final String fModelId = modelId;
         worker.submit(() -> {
             // 并发闸门：排队等待额度，避免与对话入口的任务叠加把模型打满
@@ -231,25 +327,73 @@ public class ShReportChapterController {
     }
 
     @GetMapping("/download")
-    public void download(@RequestParam(required = false) String batchNo, @RequestParam String lybm,
+    public void download(@RequestParam(required = false) String batchNo,
+                         @RequestParam(required = false) String lybm,
+                         @RequestParam(required = false) String reportId,
                          @RequestParam(required = false) String chapterNos,
                          HttpServletResponse response) throws Exception {
-        // batchNo 可选：未指定时导出该流域当前有效批次
-        String resolvedBatch = generateService.resolveBatchNo(batchNo, lybm);
-        if (resolvedBatch == null) {
-            response.sendError(400, "该流域还没有可导出的报告");
-            return;
+        List<Map<String, Object>> rows;
+        String fallbackName = lybm;
+        if (reportId != null && !reportId.isBlank()) {
+            ReportTask task = reportTaskService == null ? null : reportTaskService.get(reportId);
+            if (task == null) {
+                response.sendError(400, "资料报告任务不存在");
+                return;
+            }
+            fallbackName = ReportTaskService.displayName(task);
+            String resolvedBatch = batchNo != null && !batchNo.isBlank()
+                    ? batchNo.trim() : generateService.resolveBatchNoByReport(null, reportId);
+            if (resolvedBatch == null && reportTaskService != null) {
+                resolvedBatch = reportTaskService.resolveBatchNo(reportId, null);
+            }
+            if (resolvedBatch != null) {
+                rows = pgQuery.queryForList(
+                        "SELECT chapter_no, chapter_name, content, status, lymc FROM sh_report_chapter "
+                                + "WHERE report_id=? AND batch_no=? ORDER BY chapter_no",
+                        reportId, resolvedBatch);
+            } else {
+                rows = pgQuery.queryForList(
+                        "SELECT chapter_no, chapter_name, content, status, lymc FROM sh_report_chapter "
+                                + "WHERE report_id=? ORDER BY chapter_no",
+                        reportId);
+            }
+            if (rows.isEmpty()) {
+                // 旧数据兼容：若任务关联流域且有旧流域章节，可按 lybm 兜底查询
+                if (task.isHybrid() && task.getLybm() != null && !task.getLybm().isBlank()
+                        && resolvedBatch != null) {
+                    rows = pgQuery.queryForList(
+                            "SELECT chapter_no, chapter_name, content, status, lymc FROM sh_report_chapter "
+                                    + "WHERE batch_no=? AND lybm=? ORDER BY chapter_no",
+                            resolvedBatch, task.getLybm());
+                }
+            }
+        } else {
+            if (lybm == null || lybm.isBlank()) {
+                response.sendError(400, "reportId 与 lybm 至少提供一个");
+                return;
+            }
+            // batchNo 可选：未指定时导出该流域当前有效批次
+            String resolvedBatch = generateService.resolveBatchNo(batchNo, lybm);
+            if (resolvedBatch == null) {
+                response.sendError(400, "该流域还没有可导出的报告");
+                return;
+            }
+            rows = pgQuery.queryForList(
+                    "SELECT chapter_no, chapter_name, content, status, lymc FROM sh_report_chapter WHERE batch_no=? AND lybm=? ORDER BY chapter_no",
+                    resolvedBatch, lybm);
         }
-        List<Map<String, Object>> rows = pgQuery.queryForList(
-                "SELECT chapter_no, chapter_name, content, status, lymc FROM sh_report_chapter WHERE batch_no=? AND lybm=? ORDER BY chapter_no",
-                resolvedBatch, lybm);
         List<Map<String, Object>> exportRows = ReportWordBuilder.selectExportChapters(rows, chapterNos);
         if (exportRows.isEmpty()) {
             response.sendError(400, "没有可导出的章节内容（请先生成，生成中的章节会跳过）");
             return;
         }
-        String lymc = exportRows.get(0).get("lymc") == null
-                ? lybm : String.valueOf(exportRows.get(0).get("lymc"));
+        String lymc = reportId != null && !reportId.isBlank() && fallbackName != null && !fallbackName.isBlank()
+                ? fallbackName
+                : (exportRows.get(0).get("lymc") == null
+                ? fallbackName : String.valueOf(exportRows.get(0).get("lymc")));
+        if (lymc == null || lymc.isBlank()) {
+            lymc = fallbackName;
+        }
         String suffix = sanitize(lymc);
         if (exportRows.size() < rows.size() || !ReportWordBuilder.parseChapterNos(chapterNos).isEmpty()) {
             StringBuilder nos = new StringBuilder();

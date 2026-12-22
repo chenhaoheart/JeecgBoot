@@ -1,0 +1,21 @@
+{
+  "data": {
+    "lifecycle": {
+      "effectiveLaunch": {
+        "browserLaunched": true,
+        "engine": "chrome",
+        "launchHash": 1283128698249208000
+      },
+      "launched": false,
+      "relaunchedBrowser": false,
+      "restartedBackground": false,
+      "restoreStatus": "not_configured",
+      "reused": true,
+      "saveStatus": "not_attempted"
+    },
+    "origin": "http://127.0.0.1:3100/dashboard/analysis",
+    "result": "{\"keys\":[\"PROJ__CFG__KEY__\",\"TOKEN__\",\"TENANT_ID\",\"ROLES__KEY__\",\"USER__INFO__\",\"UI_CACHE_DB_DICT_DATA\",\"UI_CACHE_DB_DICT_VERSION\",\"LOGIN__INFO__\"],\"hasToken\":0,\"status\":401,\"body\":\"{\\\"success\\\":false,\\\"message\\\":\\\"token为空!\\\",\\\"code\\\":401,\\\"result\\\":null,\\\"timestamp\\\":1797868034357}\"}"
+  },
+  "id": "cmd_4",
+  "success": true
+}

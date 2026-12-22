@@ -93,10 +93,25 @@ public class MaterialReportAgentRunner {
         for (int i = 1; i <= 6; i++) {
             targets.add(i);
         }
-        Map<String, Object> init = MaterialReportAgentState.initial(runId, batchNo, lybm, lymc, requirement,
-                outline, modelId, thoughtLevel, targets, true, maxRetry, planOnly);
+        return runForTask(runId, batchNo, null, lymc, null, lybm, lymc, requirement, outline,
+                modelId, thoughtLevel, targets, true, planOnly, listener);
+    }
+
+    /**
+     * 资料独立任务运行入口：reportId/reportName/reportMode 贯穿；支持指定章节集合（单章重写）。
+     */
+    public boolean runForTask(String runId, String batchNo, String reportId, String reportName, String reportMode,
+                              String linkedLybm, String linkedLymc, String requirement, String outline,
+                              String modelId, String thoughtLevel, List<Integer> targets, boolean fullReport,
+                              boolean planOnly, MaterialReportAgentListener listener) {
+        List<Integer> useTargets = targets == null || targets.isEmpty()
+                ? new ArrayList<>(List.of(1, 2, 3, 4, 5, 6)) : new ArrayList<>(targets);
+        Map<String, Object> init = MaterialReportAgentState.initialForTask(runId, batchNo, reportId, reportName,
+                reportMode, linkedLybm, linkedLymc, requirement, outline, modelId, thoughtLevel, useTargets,
+                fullReport, maxRetry, planOnly);
         RunnableConfig config = RunnableConfig.builder()
-                .threadId(batchNo + "-material-" + (runId == null ? "" : runId))
+                .threadId((batchNo == null ? "" : batchNo) + "-material-"
+                        + (reportId == null ? "" : reportId + "-") + (runId == null ? "" : runId))
                 .addMetadata(MaterialReportAgentNodes.META_LISTENER,
                         listener == null ? new MaterialReportAgentListener() {
                         } : listener)

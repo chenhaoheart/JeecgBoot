@@ -19,6 +19,11 @@ public class MaterialReportAgentState extends AgentState {
 
     public static final String RUN_ID = "runId";
     public static final String BATCH_NO = "batchNo";
+    public static final String REPORT_ID = "reportId";
+    public static final String REPORT_NAME = "reportName";
+    public static final String REPORT_MODE = "reportMode";
+    public static final String LINKED_LYBM = "linkedLybm";
+    public static final String LINKED_LYMC = "linkedLymc";
     public static final String LYBM = "lybm";
     public static final String LYMC = "lymc";
     public static final String REQUIREMENT = "requirement";
@@ -59,11 +64,30 @@ public class MaterialReportAgentState extends AgentState {
                                               String requirement, String outline, String modelId,
                                               String thoughtLevel, List<Integer> targetChapters,
                                               boolean fullReport, int maxRetry, boolean planOnly) {
+        return initialForTask(runId, batchNo, null, null, null, lybm, lymc, requirement, outline, modelId,
+                thoughtLevel, targetChapters, fullReport, maxRetry, planOnly);
+    }
+
+    /**
+     * 资料独立报告任务初始化：reportId/reportMode 贯穿；material 模式 lybm 可空，
+     * lymc 作为报告展示名（=reportName）。
+     */
+    public static Map<String, Object> initialForTask(String runId, String batchNo, String reportId,
+                                                     String reportName, String reportMode,
+                                                     String linkedLybm, String linkedLymc,
+                                                     String requirement, String outline, String modelId,
+                                                     String thoughtLevel, List<Integer> targetChapters,
+                                                     boolean fullReport, int maxRetry, boolean planOnly) {
         Map<String, Object> m = new HashMap<>();
         m.put(RUN_ID, nvl(runId));
         m.put(BATCH_NO, nvl(batchNo));
-        m.put(LYBM, nvl(lybm));
-        m.put(LYMC, nvl(lymc));
+        m.put(REPORT_ID, nvl(reportId));
+        m.put(REPORT_NAME, nvl(reportName));
+        m.put(REPORT_MODE, nvl(reportMode).isBlank() ? "material" : reportMode);
+        m.put(LINKED_LYBM, nvl(linkedLybm));
+        m.put(LINKED_LYMC, nvl(linkedLymc));
+        m.put(LYBM, nvl(linkedLybm));
+        m.put(LYMC, nvl(lymcOr(reportName, linkedLymc)));
         m.put(REQUIREMENT, nvl(requirement));
         m.put(BASE_REQUIREMENT, nvl(requirement));
         m.put(OUTLINE, nvl(outline));
@@ -94,6 +118,40 @@ public class MaterialReportAgentState extends AgentState {
 
     public String batchNo() {
         return str(BATCH_NO);
+    }
+
+    public String reportId() {
+        return str(REPORT_ID);
+    }
+
+    public String reportName() {
+        String rn = str(REPORT_NAME);
+        if (!rn.isBlank()) {
+            return rn;
+        }
+        String mc = str(LYMC);
+        return mc.isBlank() ? str(LINKED_LYMC) : mc;
+    }
+
+    public boolean hasReportTask() {
+        return !reportId().isBlank();
+    }
+
+    /** 资料独立模式：无 reportId 的旧流域模式按 hybrid 兼容处理 */
+    public String reportMode() {
+        String mode = str(REPORT_MODE);
+        if (mode.isBlank()) {
+            return reportId().isBlank() ? "hybrid" : "material";
+        }
+        return mode;
+    }
+
+    public boolean materialOnly() {
+        return hasReportTask() && "material".equalsIgnoreCase(reportMode());
+    }
+
+    public boolean hybridMode() {
+        return !materialOnly();
     }
 
     public String lybm() {
@@ -229,6 +287,11 @@ public class MaterialReportAgentState extends AgentState {
         return Boolean.TRUE.equals(value(PLAN_ONLY).orElse(false));
     }
 
+    /** 工作台单章重新生成：仅重写目标章节，跳过跨章校验避免连带改写其它章节 */
+    public boolean singleChapterRewrite() {
+        return !fullReport() && targetChapters().size() == 1;
+    }
+
     public String coverageJson() {
         return str(COVERAGE_JSON);
     }
@@ -356,5 +419,12 @@ public class MaterialReportAgentState extends AgentState {
 
     private static String nvl(String s) {
         return s == null ? "" : s;
+    }
+
+    private static String lymcOr(String reportName, String lymc) {
+        if (reportName != null && !reportName.isBlank()) {
+            return reportName;
+        }
+        return lymc == null ? "" : lymc;
     }
 }

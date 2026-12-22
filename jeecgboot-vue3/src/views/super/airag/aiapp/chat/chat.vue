@@ -836,7 +836,8 @@
     emitReportEvent({ type: 'download', payload: data });
     const batchNo = data?.batchNo;
     const lybm = data?.lybm;
-    if (!batchNo || !lybm) {
+    const reportId = data?.reportId;
+    if ((!batchNo && !reportId) || (!lybm && !reportId)) {
       return;
     }
     const chapterNos = data?.chapterNos
@@ -846,7 +847,7 @@
           .filter((n: number) => n >= 1 && n <= 7)
       : undefined;
     try {
-      const blob = await downloadReport(batchNo, lybm, chapterNos);
+      const blob = await downloadReport(batchNo, lybm, chapterNos, reportId);
       const url = window.URL.createObjectURL(new Blob([blob as any]));
       const link = document.createElement('a');
       link.href = url;
@@ -1451,11 +1452,24 @@
     }
     if (item.event == 'REPORT_WATERSHED') {
       const data = item.data || {};
-      if (data.lybm && data.lybm !== unifiedChatState.lybm) {
-        // 切换流域后旧批次失效，由工作台按新流域解析当前有效批次
+      if ((data.lybm && data.lybm !== unifiedChatState.lybm)
+        || (data.reportId && data.reportId !== unifiedChatState.reportId)) {
+        // 切换流域/资料报告任务后旧批次失效，由工作台按新上下文解析当前有效批次
         unifiedChatState.batchNo = '';
       }
-      applyReportContext({ lybm: data.lybm, lymc: data.lymc, batchNo: data.batchNo });
+      applyReportContext({
+        lybm: data.lybm,
+        lymc: data.lymc,
+        batchNo: data.batchNo,
+        reportId: data.reportId,
+        reportName: data.reportName,
+        reportMode: data.reportMode,
+        activeBatchNo: data.activeBatchNo,
+      });
+      if (data.reportMode === 'material' && !data.lybm) {
+        unifiedChatState.lybm = '';
+        unifiedChatState.lymc = '';
+      }
       emitReportEvent({ type: 'watershed', payload: data });
       return { returnText: text, conversationId };
     }
@@ -1463,6 +1477,14 @@
       const data = item.data || {};
       if (data.batchNo) {
         unifiedChatState.batchNo = data.batchNo;
+      }
+      if (data.reportId || data.reportName || data.reportMode) {
+        applyReportContext({
+          reportId: data.reportId,
+          reportName: data.reportName,
+          reportMode: data.reportMode,
+          batchNo: data.batchNo,
+        });
       }
       emitReportEvent({ type: 'refresh', payload: data });
       return { returnText: text, conversationId };
@@ -1491,7 +1513,15 @@
       if (data.conversationId) {
         unifiedChatState.conversationId = data.conversationId;
       }
-      applyReportContext({ batchNo: data.batchNo, lybm: data.lybm, lymc: data.lymc });
+      applyReportContext({
+        batchNo: data.batchNo,
+        lybm: data.lybm,
+        lymc: data.lymc,
+        reportId: data.reportId,
+        reportName: data.reportName,
+        reportMode: data.reportMode,
+        activeBatchNo: data.activeBatchNo,
+      });
       emit('agent-action', data);
       return { returnText: text, conversationId };
     }
@@ -2303,10 +2333,14 @@
     if (meta.reportContext) {
       applyReportContext(meta.reportContext);
     } else {
-      applyReportContext({ batchNo: '', lybm: '', lymc: '' });
+      applyReportContext({ batchNo: '', lybm: '', lymc: '', reportId: '', reportName: '', reportMode: '', activeBatchNo: '' });
       unifiedChatState.batchNo = '';
+      unifiedChatState.activeBatchNo = '';
       unifiedChatState.lybm = '';
       unifiedChatState.lymc = '';
+      unifiedChatState.reportId = '';
+      unifiedChatState.reportName = '';
+      unifiedChatState.reportMode = '';
     }
   }
 

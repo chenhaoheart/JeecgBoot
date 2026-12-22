@@ -91,6 +91,8 @@
     exporting,
     openExportPicker,
     boundWatershed,
+    reportName,
+    reportMode,
     activeSession,
     loading,
   } = useReportSession();
@@ -98,9 +100,15 @@
   const sortedChapters = computed(() => chapters.value.slice().sort((a, b) => a.chapterNo - b.chapterNo));
 
   const contextText = computed(() => {
-    const ws = boundWatershed.value?.lymc || '未绑定流域';
+    const ws = reportName.value || boundWatershed.value?.lymc || '资料报告';
+    const modeTag =
+      reportMode.value === 'hybrid'
+        ? '（资料+流域）'
+        : reportMode.value === 'material'
+          ? '（资料独立）'
+          : '';
     const title = activeSession()?.title || '新会话';
-    return `${ws} · ${title}`;
+    return `${ws}${modeTag} · ${title}`;
   });
 </script>
 

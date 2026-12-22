@@ -10,6 +10,10 @@ export interface AgentAction {
   title?: string;
   lybm?: string;
   lymc?: string;
+  reportId?: string;
+  reportName?: string;
+  reportMode?: string;
+  activeBatchNo?: string;
   batchNo?: string;
   conversationId?: string;
   action?: string;
@@ -49,6 +53,10 @@ export function runAgentAction(router: Router, action?: AgentAction | null) {
       batchNo: action.batchNo,
       lybm: action.lybm,
       lymc: action.lymc,
+      reportId: action.reportId,
+      reportName: action.reportName,
+      reportMode: action.reportMode,
+      activeBatchNo: action.activeBatchNo,
     });
     if (router.currentRoute.value.path !== path) {
       router.push(path);

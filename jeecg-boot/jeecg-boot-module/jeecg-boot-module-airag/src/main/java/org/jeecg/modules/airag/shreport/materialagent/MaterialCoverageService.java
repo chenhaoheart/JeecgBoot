@@ -5,6 +5,7 @@ import com.alibaba.fastjson.JSONObject;
 import lombok.extern.slf4j.Slf4j;
 import org.jeecg.modules.airag.shreport.constants.ShReportConstants;
 import org.jeecg.modules.airag.shreport.service.ShReportOutlineService;
+import org.jeecg.modules.airag.shreport.task.ReportTask;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -44,8 +45,16 @@ public class MaterialCoverageService {
     private MaterialTableService tableService;
 
     public JSONObject buildCoverage(String lybm, String lymc, String batchNo) {
+        return buildCoverageFor(null, lybm, lymc, batchNo, ReportTask.MODE_HYBRID);
+    }
+
+    /** 资料独立报告任务覆盖度：mode=material 时跳过实测数据包冲突检测；hybrid 保留 */
+    public JSONObject buildCoverageFor(String reportId, String lybm, String lymc, String batchNo, String mode) {
+        boolean hybrid = reportId == null || reportId.isBlank() || ReportTask.MODE_HYBRID.equalsIgnoreCase(mode);
         JSONObject out = new JSONObject(true);
-        List<Map<String, Object>> materials = evidenceService.allMaterialsStatus(lybm, batchNo);
+        out.put("reportMode", hybrid ? ReportTask.MODE_HYBRID : ReportTask.MODE_MATERIAL);
+        out.put("mode", hybrid ? ReportTask.MODE_HYBRID : ReportTask.MODE_MATERIAL);
+        List<Map<String, Object>> materials = evidenceService.allMaterialsStatusFor(reportId, lybm, batchNo);
         int ready = 0;
         int parsing = 0;
         int failed = 0;
@@ -66,7 +75,7 @@ public class MaterialCoverageService {
         stat.put("failed", failed);
         out.put("materials", stat);
 
-        List<Map<String, Object>> evidence = evidenceService.allEvidenceRows(lybm, batchNo);
+        List<Map<String, Object>> evidence = evidenceService.allEvidenceRowsFor(reportId, lybm, batchNo);
         List<Map<String, Object>> conflicts = new ArrayList<>();
         JSONArray chapters = new JSONArray();
         List<Integer> gapChapters = new ArrayList<>();
@@ -92,7 +101,27 @@ public class MaterialCoverageService {
             c.put("chapterName", CHAPTER_NAMES[ch - 1]);
             c.put("evidenceCount", evidenceCount);
             c.put("files", new ArrayList<>(files));
-            JSONArray tables = ch == 3 && tableService != null ? tableService.tableSummaries(lybm, batchNo) : null;
+            JSONArray tables = null;
+            if (tableService != null) {
+                if (reportId != null && !reportId.isBlank()) {
+                    if (ch == 3) {
+                        tables = tableService.tableSummariesForTask(reportId, batchNo);
+                    } else {
+                        JSONArray all = tableService.tableSummariesForTask(reportId, batchNo);
+                        tables = new JSONArray();
+                        if (all != null) {
+                            for (int ti = 0; ti < all.size(); ti++) {
+                                JSONObject to = all.getJSONObject(ti);
+                                if (to != null && to.getIntValue("chapterNo") == ch) {
+                                    tables.add(to);
+                                }
+                            }
+                        }
+                    }
+                } else if (ch == 3) {
+                    tables = tableService.tableSummaries(lybm, batchNo);
+                }
+            }
             boolean hasTables = tables != null && !tables.isEmpty();
             if (hasTables) {
                 c.put("tables", tables);
@@ -109,12 +138,12 @@ public class MaterialCoverageService {
             } else {
                 c.put("gapText", "");
             }
-            // 与实测数据包冲突检测（仅对非通用 key 的数值事实）
-            if (dataPacketService != null && evidenceCount > 0) {
+            // 与实测数据包冲突检测（仅 hybrid/旧流域模式；纯资料模式跳过）
+            if (hybrid && dataPacketService != null && evidenceCount > 0 && lybm != null && !lybm.isBlank()) {
                 String packet = "";
                 try {
                     packet = dataPacketService.buildPacket(ch, lybm, lymc,
-                            evidenceService.hasHistoryMaterials(lybm, batchNo));
+                            evidenceService.hasHistoryMaterialsFor(reportId, lybm, batchNo));
                 } catch (Exception e) {
                     log.debug("构建第{}章数据包失败: {}", ch, e.getMessage());
                 }
@@ -132,7 +161,11 @@ public class MaterialCoverageService {
         out.put("chapters", chapters);
         out.put("conflicts", conflicts);
         out.put("gaps", gapChapters);
-        out.put("summary", summaryText(out));
+        String summary = summaryText(out);
+        if (!hybrid) {
+            summary = "【资料独立模式】" + summary;
+        }
+        out.put("summary", summary);
         return out;
     }
 

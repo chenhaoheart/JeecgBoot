@@ -11,7 +11,9 @@ export type ReportEventType =
   | 'download'
   | 'error'
   | 'generating'
-  | 'materialAnalysis';
+  | 'materialAnalysis'
+  | 'reportContext'
+  | 'task';
 
 export interface ReportEvent {
   type: ReportEventType;

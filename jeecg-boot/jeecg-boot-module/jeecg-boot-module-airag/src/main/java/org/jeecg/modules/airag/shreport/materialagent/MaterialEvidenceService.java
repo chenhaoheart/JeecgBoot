@@ -77,11 +77,28 @@ public class MaterialEvidenceService {
     // ==================================================== 资料查询
 
     public List<Map<String, Object>> readyMaterials(String lybm, String batchNo) {
+        return readyMaterialsFor(null, lybm, batchNo);
+    }
+
+    public List<Map<String, Object>> readyMaterialsByReport(String reportId, String batchNo) {
+        return readyMaterialsFor(reportId, null, batchNo);
+    }
+
+    /** 已解析资料：reportId 优先（资料独立任务），否则按旧流域 lybm 兼容 */
+    public List<Map<String, Object>> readyMaterialsFor(String reportId, String lybm, String batchNo) {
+        if (!empty(reportId)) {
+            return pgQuery.queryForList(
+                    "SELECT id, report_id, lybm, lymc, batch_no, file_name, file_type, ext, category, chapter_nos, "
+                            + "data_override, parse_status, analysis_status, analysis_version, extracted_text, update_time "
+                            + "FROM sh_report_material WHERE deleted=0 AND parse_status='ready' AND report_id=? "
+                            + "ORDER BY data_override DESC, create_time DESC",
+                    reportId);
+        }
         if (empty(lybm)) {
             return List.of();
         }
         return pgQuery.queryForList(
-                "SELECT id, lybm, lymc, batch_no, file_name, file_type, ext, category, chapter_nos, data_override, "
+                "SELECT id, report_id, lybm, lymc, batch_no, file_name, file_type, ext, category, chapter_nos, data_override, "
                         + "parse_status, analysis_status, analysis_version, extracted_text, update_time "
                         + "FROM sh_report_material WHERE deleted=0 AND parse_status='ready' "
                         + "AND COALESCE(lybm,'')=COALESCE(?,'') "
@@ -90,11 +107,27 @@ public class MaterialEvidenceService {
     }
 
     public List<Map<String, Object>> allMaterialsStatus(String lybm, String batchNo) {
+        return allMaterialsStatusFor(null, lybm, batchNo);
+    }
+
+    public List<Map<String, Object>> allMaterialsStatusByReport(String reportId, String batchNo) {
+        return allMaterialsStatusFor(reportId, null, batchNo);
+    }
+
+    public List<Map<String, Object>> allMaterialsStatusFor(String reportId, String lybm, String batchNo) {
+        if (!empty(reportId)) {
+            return pgQuery.queryForList(
+                    "SELECT id, report_id, file_name, file_type, category, chapter_nos, data_override, parse_status, "
+                            + "analysis_status, analyzed_at, update_time "
+                            + "FROM sh_report_material WHERE deleted=0 AND report_id=? "
+                            + "ORDER BY create_time DESC",
+                    reportId);
+        }
         if (empty(lybm)) {
             return List.of();
         }
         return pgQuery.queryForList(
-                "SELECT id, file_name, file_type, category, chapter_nos, data_override, parse_status, "
+                "SELECT id, report_id, file_name, file_type, category, chapter_nos, data_override, parse_status, "
                         + "analysis_status, analyzed_at, update_time "
                         + "FROM sh_report_material WHERE deleted=0 "
                         + "AND COALESCE(lybm,'')=COALESCE(?,'') "
@@ -103,6 +136,21 @@ public class MaterialEvidenceService {
     }
 
     public int countUnready(String lybm, String batchNo) {
+        return countUnreadyFor(null, lybm, batchNo);
+    }
+
+    public int countUnreadyByReport(String reportId, String batchNo) {
+        return countUnreadyFor(reportId, null, batchNo);
+    }
+
+    public int countUnreadyFor(String reportId, String lybm, String batchNo) {
+        if (!empty(reportId)) {
+            Integer n = pgQuery.queryForObject(
+                    "SELECT COUNT(*) FROM sh_report_material WHERE deleted=0 AND report_id=? "
+                            + "AND parse_status IN ('pending','parsing')",
+                    Integer.class, reportId);
+            return n == null ? 0 : n;
+        }
         if (empty(lybm)) {
             return 0;
         }
@@ -114,6 +162,18 @@ public class MaterialEvidenceService {
     }
 
     public boolean hasHistoryMaterials(String lybm, String batchNo) {
+        return hasHistoryMaterialsFor(null, lybm, batchNo);
+    }
+
+    public boolean hasHistoryMaterialsFor(String reportId, String lybm, String batchNo) {
+        if (!empty(reportId)) {
+            Integer n = pgQuery.queryForObject(
+                    "SELECT COUNT(*) FROM sh_report_material WHERE deleted=0 AND parse_status='ready' "
+                            + "AND report_id=? "
+                            + "AND (category='历史山洪调查' OR COALESCE(chapter_nos,'') LIKE '%5%')",
+                    Integer.class, reportId);
+            return n != null && n > 0;
+        }
         if (empty(lybm)) {
             return false;
         }
@@ -134,7 +194,12 @@ public class MaterialEvidenceService {
      */
     public int analyzeAll(String lybm, String batchNo, String modelId, String thought,
                           Consumer<String> progress, BooleanSupplier cancelled) {
-        List<Map<String, Object>> materials = readyMaterials(lybm, batchNo);
+        return analyzeAllFor(null, lybm, batchNo, modelId, thought, progress, cancelled);
+    }
+
+    public int analyzeAllFor(String reportId, String lybm, String batchNo, String modelId, String thought,
+                             Consumer<String> progress, BooleanSupplier cancelled) {
+        List<Map<String, Object>> materials = readyMaterialsFor(reportId, lybm, batchNo);
         int total = 0;
         for (Map<String, Object> m : materials) {
             if (cancelled != null && cancelled.getAsBoolean()) {
@@ -540,12 +605,21 @@ public class MaterialEvidenceService {
     }
 
     public EvidenceBundle bundleForChapter(String lybm, String batchNo, int chapterNo) {
-        return bundleForChapter(lybm, batchNo, chapterNo, chapterEvidences, chapterEvidenceChars);
+        return bundleForChapterFor(null, lybm, batchNo, chapterNo, chapterEvidences, chapterEvidenceChars);
     }
 
     public EvidenceBundle bundleForChapter(String lybm, String batchNo, int chapterNo, int maxItems, int maxChars) {
+        return bundleForChapterFor(null, lybm, batchNo, chapterNo, maxItems, maxChars);
+    }
+
+    public EvidenceBundle bundleForChapterFor(String reportId, String lybm, String batchNo, int chapterNo) {
+        return bundleForChapterFor(reportId, lybm, batchNo, chapterNo, chapterEvidences, chapterEvidenceChars);
+    }
+
+    public EvidenceBundle bundleForChapterFor(String reportId, String lybm, String batchNo, int chapterNo,
+                                              int maxItems, int maxChars) {
         EvidenceBundle bundle = new EvidenceBundle();
-        List<Map<String, Object>> rows = chapterEvidenceRows(lybm, batchNo, chapterNo);
+        List<Map<String, Object>> rows = chapterEvidenceRowsFor(reportId, lybm, batchNo, chapterNo);
         if (rows.isEmpty()) {
             return bundle;
         }
@@ -597,7 +671,11 @@ public class MaterialEvidenceService {
     }
 
     public List<Map<String, Object>> chapterEvidenceRows(String lybm, String batchNo, int chapterNo) {
-        List<Map<String, Object>> all = allEvidenceRows(lybm, batchNo);
+        return chapterEvidenceRowsFor(null, lybm, batchNo, chapterNo);
+    }
+
+    public List<Map<String, Object>> chapterEvidenceRowsFor(String reportId, String lybm, String batchNo, int chapterNo) {
+        List<Map<String, Object>> all = allEvidenceRowsFor(reportId, lybm, batchNo);
         List<Map<String, Object>> hits = new ArrayList<>();
         List<Map<String, Object>> fallback = new ArrayList<>();
         for (Map<String, Object> r : all) {
@@ -623,6 +701,22 @@ public class MaterialEvidenceService {
     }
 
     public List<Map<String, Object>> allEvidenceRows(String lybm, String batchNo) {
+        return allEvidenceRowsFor(null, lybm, batchNo);
+    }
+
+    public List<Map<String, Object>> allEvidenceRowsFor(String reportId, String lybm, String batchNo) {
+        if (!empty(reportId)) {
+            return pgQuery.queryForList(
+                    "SELECT e.id, e.material_id, e.chapter_nos AS evidence_chapters, e.fact_type, e.fact_key, "
+                            + "e.fact_value, e.unit, e.year, e.quote, e.source_anchor, e.confidence, "
+                            + "m.file_name, m.category, m.chapter_nos AS material_chapters, m.data_override, "
+                            + "m.batch_no, m.update_time "
+                            + "FROM sh_report_material_evidence e "
+                            + "JOIN sh_report_material m ON m.id=e.material_id "
+                            + "WHERE m.deleted=0 AND m.parse_status='ready' AND m.report_id=? "
+                            + "ORDER BY e.id",
+                    reportId);
+        }
         if (empty(lybm)) {
             return List.of();
         }
@@ -641,10 +735,20 @@ public class MaterialEvidenceService {
 
     /** 第七章写作提示用：读取已落库章节正文（不依赖现有生成服务）。 */
     public List<Map<String, Object>> chapterRowsForPrompt(String batchNo, String lybm) {
+        return chapterRowsForPromptFor(null, batchNo, lybm);
+    }
+
+    public List<Map<String, Object>> chapterRowsForPromptFor(String reportId, String batchNo, String lybm) {
         if (batchNo == null || batchNo.isBlank()) {
             return List.of();
         }
         try {
+            if (!empty(reportId)) {
+                return pgQuery.queryForList(
+                        "SELECT chapter_no, content FROM sh_report_chapter WHERE batch_no=? "
+                                + "AND report_id=? AND status<>'失败' ORDER BY chapter_no",
+                        batchNo, reportId);
+            }
             return pgQuery.queryForList(
                     "SELECT chapter_no, content FROM sh_report_chapter WHERE batch_no=? "
                             + "AND COALESCE(lybm,'')=COALESCE(?,'') AND status<>'失败' ORDER BY chapter_no",
@@ -655,8 +759,12 @@ public class MaterialEvidenceService {
     }
 
     public Map<Integer, String> loadChapterContentsForPrompt(String batchNo, String lybm) {
+        return loadChapterContentsForPromptFor(null, batchNo, lybm);
+    }
+
+    public Map<Integer, String> loadChapterContentsForPromptFor(String reportId, String batchNo, String lybm) {
         Map<Integer, String> out = new LinkedHashMap<>();
-        for (Map<String, Object> r : chapterRowsForPrompt(batchNo, lybm)) {
+        for (Map<String, Object> r : chapterRowsForPromptFor(reportId, batchNo, lybm)) {
             Object no = r.get("chapter_no");
             if (no instanceof Number n) {
                 out.put(n.intValue(), str(r.get("content")));
@@ -666,7 +774,11 @@ public class MaterialEvidenceService {
     }
 
     public String materialVersion(String lybm, String batchNo) {
-        List<Map<String, Object>> rows = readyMaterials(lybm, batchNo);
+        return materialVersionFor(null, lybm, batchNo);
+    }
+
+    public String materialVersionFor(String reportId, String lybm, String batchNo) {
+        List<Map<String, Object>> rows = readyMaterialsFor(reportId, lybm, batchNo);
         List<String> out = new ArrayList<>();
         for (Map<String, Object> r : rows) {
             out.add(str(r.get("file_name")) + "@" + str(r.get("update_time")));

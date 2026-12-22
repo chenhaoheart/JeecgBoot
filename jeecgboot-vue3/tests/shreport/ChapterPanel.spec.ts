@@ -21,6 +21,16 @@ jest.mock('/@/views/super/airag/shreport/ShReportAssistant.api', () => ({
   reparseMaterial: jest.fn(),
   previewMaterialBlob: jest.fn(),
   materialAccept: '.xlsx,.pdf,.jpg',
+  getCurrentReportTask: jest.fn().mockResolvedValue(null),
+  getMaterialAnalysis: jest.fn().mockResolvedValue(null),
+  analyzeMaterials: jest.fn().mockResolvedValue({}),
+  ensureReportTask: jest.fn(),
+  createReportTask: jest.fn(),
+  switchReportTask: jest.fn(),
+  updateReportTask: jest.fn(),
+  linkReportTaskWatershed: jest.fn(),
+  unlinkReportTaskWatershed: jest.fn(),
+  listReportTasks: jest.fn().mockResolvedValue([]),
 }));
 
 jest.mock('/@/store/modules/user', () => ({
@@ -32,8 +42,12 @@ jest.mock('/@/views/super/airag/shreport/unifiedChatBridge', () => ({
     conversationId: 'c-1',
     title: '博拉河',
     batchNo: 'B-1',
+    activeBatchNo: '',
     lybm: '',
     lymc: '',
+    reportId: '',
+    reportName: '',
+    reportMode: '',
     thoughtLevel: 'off',
     modelId: '',
     modelLabel: '',
@@ -43,8 +57,12 @@ jest.mock('/@/views/super/airag/shreport/unifiedChatBridge', () => ({
   applyReportContext: jest.fn((ctx: any) => {
     const state = require('/@/views/super/airag/shreport/unifiedChatBridge').unifiedChatState;
     if (ctx?.batchNo != null) state.batchNo = String(ctx.batchNo || '');
+    if (ctx?.activeBatchNo != null) state.activeBatchNo = String(ctx.activeBatchNo || '');
     if (ctx?.lybm != null) state.lybm = String(ctx.lybm || '');
     if (ctx?.lymc != null) state.lymc = String(ctx.lymc || '');
+    if (ctx?.reportId != null) state.reportId = String(ctx.reportId || '');
+    if (ctx?.reportName != null) state.reportName = String(ctx.reportName || '');
+    if (ctx?.reportMode != null) state.reportMode = String(ctx.reportMode || '');
   }),
   applySessionMeta: jest.fn(),
   ensureUnifiedConversation: jest.fn().mockResolvedValue('c-1'),
@@ -144,6 +162,9 @@ describe('山洪报告助手 - 章节面板刷新与查询', () => {
     unifiedChatState.batchNo = 'B-1';
     unifiedChatState.lybm = '';
     unifiedChatState.lymc = '';
+    unifiedChatState.reportId = '';
+    unifiedChatState.reportName = '';
+    unifiedChatState.reportMode = '';
     unifiedChatState.generating = false;
     apiMock.getChapterList.mockReset().mockResolvedValue([]);
     apiMock.getContext.mockResolvedValue({ batchNo: 'B-1', lybm: 'W1', lymc: '甲流域' });
@@ -182,6 +203,29 @@ describe('山洪报告助手 - 章节面板刷新与查询', () => {
     await queryBtn!.trigger('click');
     await flush();
     expect(wrapper.text()).toContain('七、成果与建议');
+    wrapper.unmount();
+  });
+
+  test('资料报告任务：标题显示报告名，未绑定流域也可重新生成', async () => {
+    unifiedChatState.reportId = 'RPT1';
+    unifiedChatState.reportName = '北川河020小流域';
+    unifiedChatState.reportMode = 'material';
+    apiMock.getChapterList.mockResolvedValue(sampleChapters());
+    const wrapper = await mountPanel();
+    useReportSession().chapters.value = sampleChapters() as any;
+    await flush();
+    expect(wrapper.text()).toContain('北川河020小流域');
+    expect(wrapper.text()).not.toContain('未绑定流域');
+    const header = wrapper.find('.card-header');
+    expect(header.exists()).toBe(true);
+    await header.trigger('click');
+    await flush();
+    const regenBtn = wrapper.findAll('.btn-stub').find((b) => b.text().includes('重新生成'));
+    expect(regenBtn).toBeTruthy();
+    await regenBtn!.trigger('click');
+    await flush();
+    expect(message.warning).not.toHaveBeenCalledWith('请先选择流域');
+    expect(wrapper.text()).toContain('将重新调用 AI 生成');
     wrapper.unmount();
   });
 });

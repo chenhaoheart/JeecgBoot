@@ -35,11 +35,41 @@ enum Api {
   materialAnalyze = '/sh/report/material-agent/analyze',
   materialAgentSchema = '/sh/report/material-agent/schema',
   materialAgentTrace = '/sh/report/material-agent/trace',
+  taskCurrent = '/sh/report/task/current',
+  taskEnsure = '/sh/report/task/ensure',
+  taskCreate = '/sh/report/task/create',
+  taskSwitch = '/sh/report/task/switch',
+  taskUpdate = '/sh/report/task/update',
+  taskLinkWatershed = '/sh/report/task/linkWatershed',
+  taskUnlinkWatershed = '/sh/report/task/unlinkWatershed',
+  taskList = '/sh/report/task/list',
+}
+
+export interface IReportTask {
+  id?: number;
+  reportId: string;
+  reportName: string;
+  watershedName?: string;
+  countyName?: string;
+  surveyYear?: number;
+  mode?: 'material' | 'hybrid' | '';
+  reportMode?: 'material' | 'hybrid' | '';
+  lybm?: string;
+  lymc?: string;
+  conversationId?: string;
+  activeBatchNo?: string;
+  batchNo?: string;
+  status?: string;
+  metaJson?: string;
+  createBy?: string;
+  createTime?: string;
+  updateTime?: string;
 }
 
 export interface IChapter {
   id: string;
   batchNo: string;
+  reportId?: string;
   lybm?: string;
   lymc?: string;
   chapterNo: number;
@@ -67,6 +97,9 @@ export interface IChapter {
 
 export interface IMaterial {
   id: number;
+  reportId?: string;
+  reportName?: string;
+  reportMode?: string;
   lybm?: string;
   lymc?: string;
   batchNo?: string;
@@ -149,6 +182,7 @@ function normalizeChapter(r: any): IChapter {
   return {
     id: r.id,
     batchNo: r.batchNo ?? r.batch_no,
+    reportId: r.reportId ?? r.report_id,
     lybm: r.lybm,
     lymc: r.lymc,
     chapterNo: Number(r.chapterNo ?? r.chapter_no),
@@ -170,41 +204,58 @@ function normalizeChapter(r: any): IChapter {
 }
 
 /** 查询批次（+流域）下章节列表 */
-/** 查询章节列表：batchNo 可选，不传时后端按 lybm 取当前有效批次 */
-export const getChapterList = (batchNo?: string, lybm?: string) =>
+/** 查询章节列表：reportId 优先（资料独立任务），batchNo 可选，旧模式按 lybm 取当前有效批次 */
+export const getChapterList = (batchNo?: string, lybm?: string, reportId?: string) =>
   defHttp
     .get<any[]>({
       url: Api.chapterList,
-      params: { batchNo: batchNo || undefined, lybm: lybm || undefined },
+      params: {
+        batchNo: batchNo || undefined,
+        lybm: lybm || undefined,
+        reportId: reportId || undefined,
+      },
     })
     .then((rows) => (rows || []).map(normalizeChapter));
 
-/** 在线编辑保存章节（保存后回到待审核）；batchNo 可选 */
-export const saveChapter = (params: { batchNo?: string; lybm: string; lymc?: string; chapterNo: number; content: string }) =>
-  defHttp.post({ url: Api.chapterSave, params: { ...params, batchNo: params.batchNo || undefined } });
+/** 在线编辑保存章节（保存后回到待审核）；reportId/batchNo 可选 */
+export const saveChapter = (params: {
+  batchNo?: string;
+  reportId?: string;
+  lybm?: string;
+  lymc?: string;
+  chapterNo: number;
+  content: string;
+}) => defHttp.post({ url: Api.chapterSave, params: { ...params, batchNo: params.batchNo || undefined } });
 
 /** 审核：通过 / 驳回 */
 export const auditChapter = (params: { id: string; status: string; auditNote?: string }) =>
   defHttp.post({ url: Api.chapterAudit, params });
 
-/** 单章重新生成（异步执行，必须携带流域编码；batchNo 可选；modelId 为页面选中的模型） */
+/** 单章重新生成（异步执行；资料任务传 reportId，旧流域模式传 lybm；batchNo 可选；modelId 为页面选中的模型） */
 export const regenerateChapter = (params: {
   batchNo?: string;
-  lybm: string;
+  reportId?: string;
+  lybm?: string;
   lymc?: string;
   chapterNo: number;
   auditNote?: string;
   modelId?: string;
 }) => defHttp.post({ url: Api.chapterRegenerate, params: { ...params, batchNo: params.batchNo || undefined } });
 
-/** 合并导出 Word（可指定章节号；batchNo 可选，不传按 lybm 取当前批次），返回 Blob */
-export const downloadReport = (batchNo: string | undefined, lybm: string, chapterNos?: number[]): Promise<Blob> =>
+/** 合并导出 Word（可指定章节号；资料任务传 reportId，旧流域传 lybm；batchNo 可选），返回 Blob */
+export const downloadReport = (
+  batchNo: string | undefined,
+  lybm: string | undefined,
+  chapterNos?: number[],
+  reportId?: string
+): Promise<Blob> =>
   defHttp.get(
     {
       url: Api.chapterDownload,
       params: {
         batchNo: batchNo || undefined,
-        lybm,
+        lybm: lybm || undefined,
+        reportId: reportId || undefined,
         chapterNos: chapterNos?.length ? chapterNos.join(',') : undefined,
       },
       responseType: 'blob',
@@ -216,11 +267,15 @@ export const downloadReport = (batchNo: string | undefined, lybm: string, chapte
 export const getWatersheds = (batchNo?: string) =>
   defHttp.get<IWatershed[]>({ url: Api.watersheds, params: { batchNo: batchNo || undefined } });
 
-/** 查询章节质检问题 */
-export const getQcIssues = (batchNo?: string, lybm?: string) =>
+/** 查询章节质检问题（资料任务传 reportId） */
+export const getQcIssues = (batchNo?: string, lybm?: string, reportId?: string) =>
   defHttp.get<any[]>({
     url: Api.qcIssues,
-    params: { batchNo: batchNo || undefined, lybm: lybm || undefined },
+    params: {
+      batchNo: batchNo || undefined,
+      lybm: lybm || undefined,
+      reportId: reportId || undefined,
+    },
   });
 
 /** 创建助手会话 */
@@ -231,6 +286,10 @@ export const createConversation = () =>
 export const getContext = (conversationId: string) =>
   defHttp.get<{
     batchNo?: string;
+    reportId?: string;
+    reportName?: string;
+    reportMode?: string;
+    activeBatchNo?: string;
     lybm?: string;
     lymc?: string;
     wsmc?: string;
@@ -458,35 +517,43 @@ export const runGraphDemo = (scenario: string): Promise<ReadableStream<Uint8Arra
 
 export const materialAccept = '.xlsx,.xls,.pdf,.doc,.docx,.txt,.md,.jpg,.jpeg,.png,.webp,.bmp';
 
-export const listMaterials = (conversationId?: string, lybm?: string, batchNo?: string) =>
+export const listMaterials = (conversationId?: string, lybm?: string, batchNo?: string, reportId?: string) =>
   defHttp.get<IMaterial[]>({
     url: Api.materialList,
-    params: { conversationId, lybm, batchNo },
+    params: { conversationId, lybm, batchNo, reportId },
   });
 
-export const uploadMaterial = (file: File, conversationId: string, lybm?: string, lymc?: string) =>
+export const uploadMaterial = (
+  file: File,
+  conversationId: string,
+  reportId?: string,
+  lybm?: string,
+  lymc?: string,
+  batchNo?: string
+) =>
   defHttp.uploadFile<IMaterial>(
     { url: Api.materialUpload },
-    { file, name: 'file', filename: file.name, data: { conversationId, lybm, lymc } }
+    { file, name: 'file', filename: file.name, data: { conversationId, reportId, lybm, lymc, batchNo } }
   );
 
 export const updateMaterial = (params: {
   id: number;
   conversationId?: string;
+  reportId?: string;
   category?: string;
   chapterNos?: string;
   dataOverride?: boolean;
 }) => defHttp.post({ url: Api.materialUpdate, params });
 
-export const deleteMaterial = (id: number, conversationId?: string) =>
-  defHttp.post({ url: Api.materialDelete, params: { id, conversationId } });
+export const deleteMaterial = (id: number, conversationId?: string, reportId?: string) =>
+  defHttp.post({ url: Api.materialDelete, params: { id, conversationId, reportId } });
 
-export const reparseMaterial = (id: number, conversationId?: string) =>
-  defHttp.post({ url: Api.materialReparse, params: { id, conversationId } });
+export const reparseMaterial = (id: number, conversationId?: string, reportId?: string) =>
+  defHttp.post({ url: Api.materialReparse, params: { id, conversationId, reportId } });
 
-export const previewMaterialBlob = (id: number, conversationId?: string) =>
+export const previewMaterialBlob = (id: number, conversationId?: string, reportId?: string) =>
   defHttp.get(
-    { url: Api.materialPreview, params: { id, conversationId }, responseType: 'blob' },
+    { url: Api.materialPreview, params: { id, conversationId, reportId }, responseType: 'blob' },
     { isTransformResponse: false }
   );
 
@@ -495,12 +562,17 @@ export interface IMaterialCoverageChapter {
   chapterName: string;
   evidenceCount: number;
   files?: string[];
+  tables?: any[];
+  tableCount?: number;
   status: string;
   gap?: boolean;
   gapText?: string;
 }
 
 export interface IMaterialAnalysis {
+  reportId?: string;
+  reportName?: string;
+  reportMode?: string;
   lybm?: string;
   lymc?: string;
   batchNo?: string;
@@ -511,6 +583,7 @@ export interface IMaterialAnalysis {
     failed: number;
   };
   coverage?: {
+    reportMode?: string;
     materials?: { total: number; ready: number; parsing: number; failed: number };
     chapters?: IMaterialCoverageChapter[];
     conflicts?: any[];
@@ -519,6 +592,8 @@ export interface IMaterialAnalysis {
   };
   lastRun?: {
     runId?: string;
+    reportId?: string;
+    reportName?: string;
     status?: string;
     batchNo?: string;
     planOnly?: boolean;
@@ -526,22 +601,66 @@ export interface IMaterialAnalysis {
   };
 }
 
-/** 资料解析/分析状态 + 覆盖度快照（不触发模型） */
-export const getMaterialAnalysis = (conversationId?: string, lybm?: string, batchNo?: string) =>
+/** 资料解析/分析状态 + 覆盖度快照（不触发模型；资料任务传 reportId） */
+export const getMaterialAnalysis = (conversationId?: string, lybm?: string, batchNo?: string, reportId?: string) =>
   defHttp.get<IMaterialAnalysis>({
     url: Api.materialAnalysis,
-    params: { conversationId, lybm, batchNo },
+    params: { conversationId, lybm, batchNo, reportId },
   });
 
 /** 触发资料分析与覆盖度评估 */
 export const analyzeMaterials = (params: {
   conversationId?: string;
+  reportId?: string;
   lybm?: string;
   lymc?: string;
   batchNo?: string;
   modelId?: string;
   thought?: string;
 }) => defHttp.post<IMaterialAnalysis>({ url: Api.materialAnalyze, params });
+
+// ==================================================== 资料独立报告任务（ReportTask）
+
+/** 当前会话资料报告任务（不存在返回 null） */
+export const getCurrentReportTask = (conversationId?: string) =>
+  defHttp.get<IReportTask | null>(
+    { url: Api.taskCurrent, params: { conversationId } },
+    { errorMessageMode: 'none', successMessageMode: 'none' }
+  );
+
+/** 确保当前会话存在资料报告任务 */
+export const ensureReportTask = (params: { conversationId: string; reportName?: string }) =>
+  defHttp.post<IReportTask>({ url: Api.taskEnsure, params });
+
+/** 新建资料报告任务并设为当前 */
+export const createReportTask = (params: { conversationId: string; reportName?: string }) =>
+  defHttp.post<IReportTask>({ url: Api.taskCreate, params });
+
+/** 切换当前资料报告任务 */
+export const switchReportTask = (params: { conversationId: string; reportId: string }) =>
+  defHttp.post<IReportTask>({ url: Api.taskSwitch, params });
+
+/** 修改报告名/识别字段（流域名、区县、年度） */
+export const updateReportTask = (params: {
+  reportId: string;
+  conversationId?: string;
+  reportName?: string;
+  watershedName?: string;
+  countyName?: string;
+  surveyYear?: number;
+}) => defHttp.post<IReportTask>({ url: Api.taskUpdate, params });
+
+/** 可选关联一张图流域（hybrid 模式） */
+export const linkReportTaskWatershed = (params: { reportId: string; lybm?: string; lymc?: string }) =>
+  defHttp.post<IReportTask>({ url: Api.taskLinkWatershed, params });
+
+/** 取消关联一张图流域（回到纯资料模式） */
+export const unlinkReportTaskWatershed = (params: { reportId: string }) =>
+  defHttp.post<IReportTask>({ url: Api.taskUnlinkWatershed, params });
+
+/** 当前会话的资料报告任务列表 */
+export const listReportTasks = (conversationId?: string) =>
+  defHttp.get<IReportTask[]>({ url: Api.taskList, params: { conversationId } });
 
 /** 资料报告 Agent 图拓扑 */
 export const getMaterialAgentGraphSchema = () =>
