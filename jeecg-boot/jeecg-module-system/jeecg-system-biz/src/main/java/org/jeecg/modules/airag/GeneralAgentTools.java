@@ -102,6 +102,19 @@ public class GeneralAgentTools {
         return tools;
     }
 
+    /**
+     * 只读描述本工具集里定义的全部工具规格（不执行、不依赖当前登录用户）。
+     * 供路由运营台能力台账使用；实际可执行工具仍由 {@link #build(String)} 按用户菜单授权动态注册。
+     */
+    public List<ToolSpecification> describeToolSpecs() {
+        List<ToolSpecification> specs = new ArrayList<>();
+        specs.add(openPageSpec());
+        specs.add(generateReportSpec());
+        specs.add(reportStatusSpec());
+        specs.add(reportMaterialSpec());
+        return specs;
+    }
+
     // ============================================================ 打开页面 ============================================================
 
     private ToolSpecification openPageSpec() {

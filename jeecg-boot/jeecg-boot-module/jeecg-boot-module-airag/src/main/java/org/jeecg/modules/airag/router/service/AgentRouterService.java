@@ -11,6 +11,8 @@ import org.jeecg.modules.airag.router.model.RouteCandidate;
 import org.jeecg.modules.airag.router.model.RouteClarify;
 import org.jeecg.modules.airag.router.model.RouteContext;
 import org.jeecg.modules.airag.router.model.RouteDecision;
+import org.jeecg.modules.airag.router.model.RoutePreviewOptions;
+import org.jeecg.modules.airag.router.model.RoutePreviewResult;
 import org.jeecg.modules.airag.router.model.RouteSettings;
 import org.jeecg.modules.airag.router.model.RouteSnapshot;
 import org.jeecg.modules.airag.router.model.RouteTrace;
@@ -66,6 +68,169 @@ public class AgentRouterService {
 
     @Autowired(required = false)
     private LlmRouteLayer llmRouteLayer;
+
+    /** 试路由选项（仅 preview 执行期间存在）；正常 route() 链路为 null，不记录调试步骤 */
+    private final ThreadLocal<RoutePreviewOptions> previewOptionsHolder = new ThreadLocal<>();
+
+    /**
+     * 试路由（沙盒预览）：执行与真实路由一致的分层漏斗并返回分层步骤，但不执行任何工具/子智能体/工作流，
+     * 不保存 pendingRoute、不读写会话、不写 ai_agent_route_log。仅启用决策/LLM 层时会真实调用模型。
+     */
+    public RoutePreviewResult preview(RouteContext ctx, RoutePreviewOptions options) {
+        long start = System.currentTimeMillis();
+        if (ctx == null) {
+            ctx = new RouteContext();
+        }
+        if (options == null) {
+            options = new RoutePreviewOptions();
+        }
+        RoutePreviewResult result = new RoutePreviewResult();
+        String traceId = "preview-" + UUID.randomUUID().toString().replace("-", "");
+        ctx.setTraceId(traceId);
+        result.setTraceId(traceId);
+        RouteTrace trace = new RouteTrace(traceId);
+        RouteSnapshot snapshot = routeRegistry.load();
+        RouteSettings settings = snapshot.getSettings();
+        RouteDecision decision = null;
+        previewOptionsHolder.set(options);
+        try {
+            Set<String> permissions = resolvePermissions(ctx);
+            Set<String> allowedCodes = options.isIgnorePermissions()
+                    ? allRouteCodes(snapshot) : allowedCodes(snapshot, permissions);
+            trace.addStep("PERMISSION", "OK", 0, permissionDetail(snapshot, allowedCodes, options.isIgnorePermissions()));
+
+            long ruleStart = System.currentTimeMillis();
+            decision = tryRule(ctx, snapshot, allowedCodes, trace);
+            long ruleCost = System.currentTimeMillis() - ruleStart;
+            if (decision != null) {
+                Map<String, Object> ruleDetail = new LinkedHashMap<>();
+                ruleDetail.put("routeCode", decision.getRouteCode());
+                ruleDetail.put("args", decision.getArgs());
+                ruleDetail.put("reason", decision.getReason());
+                ruleDetail.put("missingArgs", decision.getMissingArgs());
+                ruleDetail.put("denied", decision.isDenied());
+                trace.addStep(RouteConstants.LAYER_RULE, decision.isDenied() ? "DENIED" : (decision.isClarify() ? "CLARIFY" : "HIT"),
+                        ruleCost, ruleDetail);
+            } else {
+                trace.addStep(RouteConstants.LAYER_RULE, "MISS", ruleCost, "无规则命中");
+            }
+            if (decision == null) {
+                decision = routeAfterRules(ctx, snapshot, allowedCodes, trace);
+            }
+            if (decision == null) {
+                decision = fallbackDecision(settings);
+                trace.putCandidate(RouteConstants.LAYER_FALLBACK, "no layer matched");
+            }
+            decision.setTraceId(traceId);
+        } catch (Exception e) {
+            log.warn("[AgentRouter]试路由异常，返回兜底结果: {}", e.getMessage());
+            decision = fallbackDecision(snapshot.getSettings());
+            decision.setTraceId(traceId);
+            decision.setReason("preview error: " + e.getMessage());
+            result.getWarnings().add("试路由过程异常，已返回兜底结果：" + e.getMessage());
+        } finally {
+            previewOptionsHolder.remove();
+        }
+        ensurePreviewLayerSteps(trace, decision);
+        Map<String, Object> finalDetail = new LinkedHashMap<>();
+        finalDetail.put("routeCode", decision.getRouteCode());
+        finalDetail.put("targetType", decision.getTargetType());
+        finalDetail.put("layer", decision.getLayer());
+        finalDetail.put("confidence", decision.getConfidence());
+        finalDetail.put("reason", decision.getReason());
+        finalDetail.put("denied", decision.isDenied());
+        finalDetail.put("fallback", decision.isFallback());
+        finalDetail.put("clarify", decision.isClarify());
+        finalDetail.put("missingArgs", decision.getMissingArgs());
+        trace.addStep("FINAL", decisionStatus(decision), 0, finalDetail);
+        result.setDecision(decision);
+        result.setSteps(trace.getSteps());
+        result.setCandidates(trace.getCandidates());
+        result.setTokenUsage(trace.getTokenUsage());
+        result.setLatencyMs(System.currentTimeMillis() - start);
+        if (options.isSemantic() || options.isDecision() || options.isLlm()) {
+            result.getWarnings().add("已启用模型相关层，试路由会真实调用模型并消耗 token；不会执行工具、子智能体或工作流，不写 pendingRoute 与路由日志");
+        } else {
+            result.getWarnings().add("未启用模型相关层，仅解析规则与权限（不消耗 token）；不会执行任何真实动作");
+        }
+        return result;
+    }
+
+    private Set<String> allRouteCodes(RouteSnapshot snapshot) {
+        Set<String> codes = new LinkedHashSet<>();
+        for (AgentRoute route : snapshot.getRoutes()) {
+            if (route != null && StringUtils.isNotBlank(route.getCode())) {
+                codes.add(route.getCode());
+            }
+        }
+        return codes;
+    }
+
+    private Map<String, Object> permissionDetail(RouteSnapshot snapshot, Set<String> allowedCodes, boolean ignorePermissions) {
+        Map<String, Object> detail = new LinkedHashMap<>();
+        List<String> filtered = new ArrayList<>();
+        int total = 0;
+        for (AgentRoute route : snapshot.getRoutes()) {
+            if (route == null || StringUtils.isBlank(route.getCode())) {
+                continue;
+            }
+            total++;
+            if (!allowedCodes.contains(route.getCode())) {
+                filtered.add(route.getCode());
+            }
+        }
+        detail.put("totalRoutes", total);
+        detail.put("visibleRoutes", allowedCodes.size());
+        detail.put("filteredRoutes", filtered);
+        detail.put("ignorePermissions", ignorePermissions);
+        return detail;
+    }
+
+    private void ensurePreviewLayerSteps(RouteTrace trace, RouteDecision decision) {
+        Set<String> existing = new LinkedHashSet<>();
+        for (org.jeecg.modules.airag.router.model.RouteLayerStep step : trace.getSteps()) {
+            if (step != null && step.getLayer() != null) {
+                existing.add(step.getLayer());
+            }
+        }
+        String[] layers = {RouteConstants.LAYER_SEMANTIC, RouteConstants.LAYER_DECISION, RouteConstants.LAYER_LLM};
+        for (String layer : layers) {
+            if (existing.contains(layer)) {
+                continue;
+            }
+            String detail = "前置层已命中或未到达该层";
+            if (decision != null && layer.equals(decision.getLayer())) {
+                detail = "已命中该层";
+            }
+            trace.addStep(layer, "SKIP", 0, detail);
+        }
+        // 按固定漏斗顺序重排步骤（PERMISSION/RULE/SEMANTIC/DECISION/LLM/FINAL）
+        List<String> order = List.of("PERMISSION", RouteConstants.LAYER_RULE, RouteConstants.LAYER_SEMANTIC,
+                RouteConstants.LAYER_DECISION, RouteConstants.LAYER_LLM, "FINAL");
+        trace.getSteps().sort((a, b) -> Integer.compare(orderIndex(order, a == null ? null : a.getLayer()),
+                orderIndex(order, b == null ? null : b.getLayer())));
+    }
+
+    private static int orderIndex(List<String> order, String layer) {
+        int index = order.indexOf(layer);
+        return index < 0 ? order.size() : index;
+    }
+
+    private static String decisionStatus(RouteDecision decision) {
+        if (decision == null) {
+            return "ERROR";
+        }
+        if (decision.isDenied()) {
+            return "DENIED";
+        }
+        if (decision.isClarify()) {
+            return "CLARIFY";
+        }
+        if (decision.isFallback()) {
+            return "FALLBACK";
+        }
+        return "HIT";
+    }
 
     //update-begin---author:zcode---date:20261219---for:【通用智能体】路由阶段2/3/4 语义层、决策层与LLM路由层接入-----------
     public RouteDecision route(RouteContext ctx) {
@@ -132,8 +297,14 @@ public class AgentRouterService {
      * 规则层之后的扩展点：阶段 2 语义层；后续阶段继续接决策层、LLM 路由层。
      */
     protected RouteDecision routeAfterRules(RouteContext ctx, RouteSnapshot snapshot, Set<String> allowedCodes, RouteTrace trace) {
+        RoutePreviewOptions options = previewOptionsHolder.get();
+        boolean preview = options != null;
         List<RouteCandidate> semanticCandidates = new ArrayList<>();
-        if (semanticRouteLayer != null) {
+        if (preview && !options.isSemantic()) {
+            trace.addStep(RouteConstants.LAYER_SEMANTIC, "SKIP", 0, "试路由已关闭语义层");
+        } else if (semanticRouteLayer != null) {
+            long start = System.currentTimeMillis();
+            boolean errored = false;
             try {
                 SemanticRouteLayer.SemanticResult semantic = semanticRouteLayer.match(ctx, snapshot, allowedCodes, trace);
                 if (semantic != null) {
@@ -143,8 +314,13 @@ public class AgentRouterService {
                         if (route != null && allowedCodes.contains(route.getCode())) {
                             RouteParamValidator.Result validated = paramValidator.validate(route, ctx, new LinkedHashMap<>(), snapshot);
                             if (validated.isValid()) {
-                                return routedDecision(route, validated.getArgs(), RouteConstants.LAYER_SEMANTIC,
+                                RouteDecision decision = routedDecision(route, validated.getArgs(), RouteConstants.LAYER_SEMANTIC,
                                         top.getScore(), semantic.getReason(), snapshot, trace);
+                                if (preview) {
+                                    trace.addStep(RouteConstants.LAYER_SEMANTIC, "HIT",
+                                            System.currentTimeMillis() - start, routeStepDetail(decision, trace));
+                                }
+                                return decision;
                             }
                             trace.putCandidate(RouteConstants.LAYER_SEMANTIC + "_MISSING_ARGS", validated.getMissingArgs());
                             semanticCandidates.add(top);
@@ -154,9 +330,17 @@ public class AgentRouterService {
                     }
                 }
             } catch (Exception e) {
+                errored = true;
                 log.warn("[AgentRouter]语义层异常已跳过: {}", e.getMessage());
                 trace.putCandidate(RouteConstants.LAYER_SEMANTIC + "_ERROR", e.getMessage());
             }
+            if (preview) {
+                Object detail = trace.getCandidates().get(RouteConstants.LAYER_SEMANTIC);
+                String status = errored ? "ERROR" : previewStatusFromCandidate(detail, semanticCandidates);
+                trace.addStep(RouteConstants.LAYER_SEMANTIC, status, System.currentTimeMillis() - start, detail);
+            }
+        } else if (preview) {
+            trace.addStep(RouteConstants.LAYER_SEMANTIC, "SKIP", 0, "语义层不可用");
         }
         return routeAfterSemantic(ctx, snapshot, allowedCodes, trace, semanticCandidates);
     }
@@ -166,16 +350,27 @@ public class AgentRouterService {
      */
     protected RouteDecision routeAfterSemantic(RouteContext ctx, RouteSnapshot snapshot, Set<String> allowedCodes,
                                                RouteTrace trace, List<RouteCandidate> semanticCandidates) {
+        RoutePreviewOptions options = previewOptionsHolder.get();
+        boolean preview = options != null;
         List<RouteCandidate> nextCandidates = semanticCandidates == null ? new ArrayList<>() : new ArrayList<>(semanticCandidates);
-        if (decisionRouteLayer != null && !nextCandidates.isEmpty()) {
+        if (preview && !options.isDecision()) {
+            trace.addStep(RouteConstants.LAYER_DECISION, "SKIP", 0, "试路由已关闭决策层");
+        } else if (decisionRouteLayer != null && !nextCandidates.isEmpty()) {
+            long start = System.currentTimeMillis();
+            boolean errored = false;
             try {
                 DecisionRouteLayer.DecisionOutcome outcome = decisionRouteLayer.decide(ctx, snapshot, allowedCodes, nextCandidates, trace);
                 if (outcome != null && outcome.getRouteCode() != null) {
                     AgentRoute route = snapshot.route(outcome.getRouteCode());
                     if (route != null && allowedCodes.contains(route.getCode())) {
                         if (outcome.isValid()) {
-                            return routedDecision(route, outcome.getArgs(), RouteConstants.LAYER_DECISION,
+                            RouteDecision decision = routedDecision(route, outcome.getArgs(), RouteConstants.LAYER_DECISION,
                                     outcome.getConfidence(), outcome.getReason(), snapshot, trace);
+                            if (preview) {
+                                trace.addStep(RouteConstants.LAYER_DECISION, "HIT",
+                                        System.currentTimeMillis() - start, routeStepDetail(decision, trace));
+                            }
+                            return decision;
                         }
                         // 决策已选定路由但缺必填参数：把该路由作为建议路由交给后续 LLM 路由层补参
                         nextCandidates = new ArrayList<>();
@@ -184,9 +379,18 @@ public class AgentRouterService {
                     }
                 }
             } catch (Exception e) {
+                errored = true;
                 log.warn("[AgentRouter]决策层异常已跳过: {}", e.getMessage());
                 trace.putCandidate(RouteConstants.LAYER_DECISION + "_ERROR", e.getMessage());
             }
+            if (preview) {
+                Object detail = trace.getCandidates().get(RouteConstants.LAYER_DECISION);
+                trace.addStep(RouteConstants.LAYER_DECISION, errored ? "ERROR" : previewDecisionStatus(detail),
+                        System.currentTimeMillis() - start, detail);
+            }
+        } else if (preview) {
+            trace.addStep(RouteConstants.LAYER_DECISION, "SKIP", 0,
+                    decisionRouteLayer == null ? "决策层不可用" : "无候选进入决策层");
         }
         return routeAfterDecision(ctx, snapshot, allowedCodes, trace, nextCandidates);
     }
@@ -197,12 +401,26 @@ public class AgentRouterService {
      */
     protected RouteDecision routeAfterDecision(RouteContext ctx, RouteSnapshot snapshot, Set<String> allowedCodes,
                                                RouteTrace trace, List<RouteCandidate> suggestedCandidates) {
-        if (llmRouteLayer == null) {
+        RoutePreviewOptions options = previewOptionsHolder.get();
+        boolean preview = options != null;
+        if (preview && !options.isLlm()) {
+            trace.addStep(RouteConstants.LAYER_LLM, "SKIP", 0, "试路由已关闭 LLM 路由层");
             return null;
         }
+        if (llmRouteLayer == null) {
+            if (preview) {
+                trace.addStep(RouteConstants.LAYER_LLM, "SKIP", 0, "LLM 路由层不可用");
+            }
+            return null;
+        }
+        long start = System.currentTimeMillis();
         try {
             LlmRouteLayer.LlmOutcome outcome = llmRouteLayer.route(ctx, snapshot, allowedCodes, trace, suggestedCandidates);
             if (outcome == null || outcome.isFailed()) {
+                if (preview) {
+                    trace.addStep(RouteConstants.LAYER_LLM, outcome == null ? "SKIP" : "ERROR",
+                            System.currentTimeMillis() - start, trace.getCandidates().get(RouteConstants.LAYER_LLM));
+                }
                 return null;
             }
             RouteSettings settings = snapshot.getSettings();
@@ -242,27 +460,100 @@ public class AgentRouterService {
                 decision.setReason(StringUtils.defaultIfBlank(outcome.getReason(), "llm clarify"));
                 decision.setClarify(new RouteClarify(StringUtils.defaultString(question), normalized));
                 trace.putCandidate(RouteConstants.LAYER_CLARIFY, "options=" + normalized.size());
+                if (preview) {
+                    trace.addStep(RouteConstants.LAYER_LLM, "CLARIFY",
+                            System.currentTimeMillis() - start, trace.getCandidates().get(RouteConstants.LAYER_LLM));
+                }
                 return decision;
             }
             if (StringUtils.isNotBlank(outcome.getRouteCode())) {
                 AgentRoute route = snapshot.route(outcome.getRouteCode());
                 if (route == null || !allowedCodes.contains(route.getCode())) {
+                    if (preview) {
+                        trace.addStep(RouteConstants.LAYER_LLM, "MISS",
+                                System.currentTimeMillis() - start, trace.getCandidates().get(RouteConstants.LAYER_LLM));
+                    }
                     return null;
                 }
                 RouteParamValidator.Result validated = paramValidator.validate(route, ctx, outcome.getArgs(), snapshot);
                 if (!validated.isValid()) {
                     RouteDecision decision = missingArgDecision(route, validated, snapshot, RouteConstants.LAYER_LLM, trace);
                     decision.setArgs(validated.getArgs());
+                    if (preview) {
+                        trace.addStep(RouteConstants.LAYER_LLM, "CLARIFY",
+                                System.currentTimeMillis() - start, trace.getCandidates().get(RouteConstants.LAYER_LLM));
+                    }
                     return decision;
                 }
-                return routedDecision(route, validated.getArgs(), RouteConstants.LAYER_LLM,
+                RouteDecision decision = routedDecision(route, validated.getArgs(), RouteConstants.LAYER_LLM,
                         outcome.getConfidence(), outcome.getReason(), snapshot, trace);
+                if (preview) {
+                    trace.addStep(RouteConstants.LAYER_LLM, "HIT",
+                            System.currentTimeMillis() - start, routeStepDetail(decision, trace));
+                }
+                return decision;
+            }
+            if (preview) {
+                trace.addStep(RouteConstants.LAYER_LLM, "MISS",
+                        System.currentTimeMillis() - start, trace.getCandidates().get(RouteConstants.LAYER_LLM));
             }
         } catch (Exception e) {
             log.warn("[AgentRouter]LLM 路由层异常已降级: {}", e.getMessage());
             trace.putCandidate(RouteConstants.LAYER_LLM + "_ERROR", e.getMessage());
+            if (preview) {
+                trace.addStep(RouteConstants.LAYER_LLM, "ERROR", System.currentTimeMillis() - start, e.getMessage());
+            }
         }
         return null;
+    }
+
+    private static String previewStatusFromCandidate(Object candidate, List<RouteCandidate> candidates) {
+        if (candidate instanceof Map<?, ?> map) {
+            Object status = map.get("status");
+            if ("skipped".equals(status)) {
+                return "SKIP";
+            }
+            if ("error".equals(status)) {
+                return "ERROR";
+            }
+        }
+        if (candidates != null && !candidates.isEmpty()) {
+            return "CANDIDATES";
+        }
+        return "MISS";
+    }
+
+    private static String previewDecisionStatus(Object candidate) {
+        if (candidate instanceof Map<?, ?> map) {
+            Object result = map.get("result");
+            Object status = map.get("status");
+            if ("missing_args".equals(result)) {
+                return "CANDIDATES";
+            }
+            if ("error".equals(status)) {
+                return "ERROR";
+            }
+            if ("skipped".equals(status) || "empty".equals(status)) {
+                return "SKIP";
+            }
+            if ("selected".equals(result)) {
+                return "HIT";
+            }
+        }
+        return "MISS";
+    }
+
+    private static Map<String, Object> routeStepDetail(RouteDecision decision, RouteTrace trace) {
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("routeCode", decision.getRouteCode());
+        detail.put("confidence", decision.getConfidence());
+        detail.put("reason", decision.getReason());
+        detail.put("args", decision.getArgs());
+        Object candidate = trace.getCandidates().get(decision.getLayer());
+        if (candidate != null) {
+            detail.put("trace", candidate);
+        }
+        return detail;
     }
 
     private List<ClarifyOption> filterClarifyOptions(List<ClarifyOption> rawOptions, RouteSnapshot snapshot, Set<String> allowedCodes) {

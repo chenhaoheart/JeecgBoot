@@ -27,6 +27,8 @@ import org.jeecg.modules.airag.llm.handler.EmbeddingHandler;
 import org.jeecg.modules.airag.llm.handler.JeecgToolsProvider;
 import org.jeecg.modules.airag.llm.service.IAiragKnowledgeDocService;
 import org.jeecg.modules.airag.llm.service.IAiragKnowledgeService;
+import org.jeecg.modules.airag.router.model.CapabilityDescriptor;
+import org.jeecg.modules.airag.router.spi.CapabilityDescriptorProvider;
 import org.jeecg.modules.base.service.BaseCommonService;
 import org.jeecg.modules.system.entity.SysRole;
 import org.jeecg.modules.system.entity.SysUser;
@@ -48,7 +50,66 @@ import java.util.*;
 @Component
 // AI工具提供者：仅在classpath存在airag模块(JeecgToolsProvider接口)时装配，去AI依赖后跳过注册，不影响应用启动
 @ConditionalOnClass(name = "org.jeecg.modules.airag.llm.handler.JeecgToolsProvider")
-public class JeecgBizToolsProvider implements JeecgToolsProvider {
+public class JeecgBizToolsProvider implements JeecgToolsProvider, CapabilityDescriptorProvider {
+
+    /**
+     * 只读描述系统内注册的全部 Java 工具规格，供路由运营台能力台账使用。
+     * 通过空权限集合调用各工具构造器，只取 ToolSpecification，不执行任何工具与数据库操作。
+     */
+    @Override
+    public List<CapabilityDescriptor> describeJavaTools() {
+        List<CapabilityDescriptor> out = new ArrayList<>();
+        Set<String> none = Collections.emptySet();
+        addDescriptor(out, queryUserTool(none).getToolSpecification(), "JeecgBizToolsProvider", "system:user:listAll", false);
+        addDescriptor(out, addUserTool(none).getToolSpecification(), "JeecgBizToolsProvider", "system:user:add", false);
+        addDescriptor(out, queryAllRolesTool(none).getToolSpecification(), "JeecgBizToolsProvider", "system:role:list", false);
+        addDescriptor(out, grantUserRolesTool(none).getToolSpecification(), "JeecgBizToolsProvider", "system:user:addUserRole 或 system:user:edit", false);
+        addDescriptor(out, listKnowledgeTool(none).getToolSpecification(), "JeecgBizToolsProvider", "airag:knowledge:list", false);
+        addDescriptor(out, queryKnowledgeTool(none).getToolSpecification(), "JeecgBizToolsProvider", "airag:knowledge:list", false);
+        if (generalAgentTools != null) {
+            List<ToolSpecification> specs = generalAgentTools.describeToolSpecs();
+            if (specs != null) {
+                for (ToolSpecification spec : specs) {
+                    if (spec == null) {
+                        continue;
+                    }
+                    addDescriptor(out, spec, "GeneralAgentTools", generalAgentToolAuth(spec.name()), true);
+                }
+            }
+        }
+        return out;
+    }
+
+    private static void addDescriptor(List<CapabilityDescriptor> out, ToolSpecification spec, String source,
+                                      String auth, boolean generalAgentTool) {
+        if (spec == null || StringUtils.isBlank(spec.name())) {
+            return;
+        }
+        CapabilityDescriptor descriptor = new CapabilityDescriptor();
+        descriptor.setName(spec.name());
+        descriptor.setDescription(spec.description());
+        descriptor.setSource(source);
+        descriptor.setAuthDescription(auth);
+        descriptor.setGeneralAgentTool(generalAgentTool);
+        try {
+            descriptor.setParametersSchema(spec.parameters() == null ? null : JSON.toJSONString(spec.parameters()));
+        } catch (Exception e) {
+            descriptor.setParametersSchema(null);
+        }
+        out.add(descriptor);
+    }
+
+    private static String generalAgentToolAuth(String toolName) {
+        if ("open_page".equals(toolName)) {
+            return "按当前登录用户有权限的菜单动态匹配";
+        }
+        if ("generate_flood_report".equals(toolName)
+                || "get_flood_report_status".equals(toolName)
+                || "report_material".equals(toolName)) {
+            return "/super/airag/shreport/ShReportAssistant";
+        }
+        return "按当前用户菜单授权";
+    }
 
     @Autowired
     SysUserMapper userMapper;
